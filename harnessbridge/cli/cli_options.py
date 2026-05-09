@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
@@ -576,3 +576,21 @@ def _path_text(path: Path | None) -> str | None:
     if path is None:
         return None
     return str(path)
+
+
+_UNSET: object = object()
+
+
+def merge_cli_options(base: CLIOptions, **overrides: object) -> CLIOptions:
+    """Override base CLIOptions with non-None, non-_UNSET values.
+
+    Handles explicit ``False`` correctly: only ``None`` and ``_UNSET``
+    are treated as "not provided".
+    """
+    values: dict[str, object] = {
+        key: value
+        for key, value in overrides.items()
+        if value is not _UNSET and value is not None
+    }
+    # ``replace`` accepts field names matching dataclass fields.
+    return replace(base, **values)  # type: ignore[arg-type]

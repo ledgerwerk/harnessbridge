@@ -19,20 +19,27 @@ from harnessbridge.cli.cli_options import (
 )
 from harnessbridge.cli.cli_options import (
     json_requested as _json_requested,
-)
-from harnessbridge.cli.cli_options import (
+    merge_cli_options as _merge_cli_options,
     options_from_context as _options_from_context,
 )
 from harnessbridge.cli.cli_preview import preview_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
-from harnessbridge.adapters.copilot_sessions import delete_session as _delete_copilot_session
-from harnessbridge.adapters.copilot_sessions import list_sessions as _list_copilot_sessions
+from harnessbridge.adapters.copilot_sessions import (
+    delete_session as _delete_copilot_session,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    list_sessions as _list_copilot_sessions,
+)
 from harnessbridge.adapters.copilot_sessions import (
     session_matches_prefix as _copilot_session_matches_prefix,
 )
 from harnessbridge.models import CaptureStrategy, SessionMode
-from harnessbridge.adapters.opencode_sessions import delete_session as _delete_opencode_session
-from harnessbridge.adapters.opencode_sessions import list_sessions as _list_opencode_sessions
+from harnessbridge.adapters.opencode_sessions import (
+    delete_session as _delete_opencode_session,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    list_sessions as _list_opencode_sessions,
+)
 from harnessbridge.adapters.opencode_sessions import (
     session_matches_prefix as _opencode_session_matches_prefix,
 )
@@ -59,6 +66,9 @@ from harnessbridge.runtime.cli_root_output import (
     should_use_rich_output as _should_use_rich_output_impl,
 )
 from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copilot_home
+from harnessbridge.runtime._internal_cli import (
+    run_prompt_with_options as _run_prompt_with_options,
+)
 from harnessbridge.versioning import get_version
 
 __version__ = get_version()
@@ -75,13 +85,17 @@ copilot_app = typer.Typer(add_completion=False, help="Copilot-specific commands.
 copilot_sessions_app = typer.Typer(
     add_completion=False, help="Manage persistent Copilot sessions."
 )
+codex_app = typer.Typer(add_completion=False, help="Codex-specific commands.")
+pi_app = typer.Typer(add_completion=False, help="PI-specific commands.")
 
 _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("config", config_app),
     ("preview", preview_app),
     ("commands", commands_app),
+    ("codex", codex_app),
     ("opencode", opencode_app),
     ("copilot", copilot_app),
+    ("pi", pi_app),
 )
 
 
@@ -123,6 +137,367 @@ __all__ = [
 ]
 
 
+# --- Provider run wrappers ---
+
+
+@opencode_app.command("run")
+def opencode_run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name passed through to OpenCode."),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option("--variant", help="Reasoning variant: off, low, medium, high."),
+    ] = None,
+    session_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--session-mode", help="Session lifecycle: transient or persistent."
+        ),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option("--title", help="OpenCode session title."),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option("--cwd", help="Working directory for the child process."),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+    ] = None,
+    output_mode: Annotated[
+        str | None,
+        typer.Option("--output", help="Result output mode."),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option("--live", help="Render agent progress in real time."),
+    ] = False,
+    auto_title: Annotated[
+        bool | None,
+        typer.Option(
+            "--auto-title/--no-auto-title",
+            help="Enable automatic session title generation.",
+        ),
+    ] = None,
+    title_prefix: Annotated[
+        str | None,
+        typer.Option("--title-prefix", help="Prefix for OpenCode session titles."),
+    ] = None,
+    disable_prune: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-prune/--no-disable-prune", help="Control OPENCODE_DISABLE_PRUNE."
+        ),
+    ] = None,
+    disable_autocompact: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-autocompact/--no-disable-autocompact",
+            help="Control OPENCODE_DISABLE_AUTOCOMPACT.",
+        ),
+    ] = None,
+    disable_claude_code_skills: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-claude-code-skills/--no-disable-claude-code-skills",
+            help="Control OPENCODE_DISABLE_CLAUDE_CODE_SKILLS.",
+        ),
+    ] = None,
+    disable_default_plugins: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-default-plugins/--no-disable-default-plugins",
+            help="Control OPENCODE_DISABLE_DEFAULT_PLUGINS.",
+        ),
+    ] = None,
+    permission_json: Annotated[
+        str | None,
+        typer.Option("--permission-json", help="Pass OpenCode permission JSON."),
+    ] = None,
+) -> None:
+    options = _merge_cli_options(
+        _options_from_context(ctx),
+        harness="opencode",
+        model=model,
+        variant=variant,
+        session_mode=session_mode,
+        title=title,
+        cwd=cwd,
+        timeout=timeout,
+        output_mode=output_mode,
+        live_output=live_output,
+        opencode_auto_title=auto_title,
+        opencode_title_prefix=title_prefix,
+        opencode_disable_prune=disable_prune,
+        opencode_disable_autocompact=disable_autocompact,
+        opencode_disable_claude_code_skills=disable_claude_code_skills,
+        opencode_disable_default_plugins=disable_default_plugins,
+        opencode_permission_json=permission_json,
+    )
+    _run_prompt_with_options(options, prompt_text=prompt, harness="opencode")
+
+
+@copilot_app.command("run")
+def copilot_run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name passed through to Copilot."),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option("--variant", help="Reasoning variant."),
+    ] = None,
+    session_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--session-mode", help="Session lifecycle: transient or persistent."
+        ),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option("--title", help="Copilot session title."),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option("--cwd", help="Working directory for the child process."),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+    ] = None,
+    output_mode: Annotated[
+        str | None,
+        typer.Option("--output", help="Result output mode."),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option("--live", help="Render agent progress in real time."),
+    ] = False,
+    permission_preset: Annotated[
+        str | None,
+        typer.Option(
+            "--permission-preset",
+            help="Permission preset: default, allow-all-tools, or allow-all.",
+        ),
+    ] = None,
+    add_dirs: Annotated[
+        list[str] | None,
+        typer.Option("--add-dir", help="Additional directory to expose. Repeatable."),
+    ] = None,
+    allow_all_paths: Annotated[
+        bool | None,
+        typer.Option(
+            "--allow-all-paths/--no-allow-all-paths",
+            help="Allow unrestricted path access.",
+        ),
+    ] = None,
+    allow_tools: Annotated[
+        list[str] | None,
+        typer.Option("--allow-tool", help="Tool permission to allow. Repeatable."),
+    ] = None,
+    deny_tools: Annotated[
+        list[str] | None,
+        typer.Option("--deny-tool", help="Tool permission to deny. Repeatable."),
+    ] = None,
+    allow_urls: Annotated[
+        list[str] | None,
+        typer.Option("--allow-url", help="URL pattern to allow. Repeatable."),
+    ] = None,
+    deny_urls: Annotated[
+        list[str] | None,
+        typer.Option("--deny-url", help="URL pattern to deny. Repeatable."),
+    ] = None,
+    allow_all_urls: Annotated[
+        bool | None,
+        typer.Option(
+            "--allow-all-urls/--no-allow-all-urls",
+            help="Allow unrestricted URL access.",
+        ),
+    ] = None,
+    copilot_continue: Annotated[
+        bool | None,
+        typer.Option("--continue/--no-continue", help="Resume the latest session."),
+    ] = None,
+    copilot_resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume", help="Resume a session by id or 'picker' / 'continue'."
+        ),
+    ] = None,
+) -> None:
+    options = _merge_cli_options(
+        _options_from_context(ctx),
+        harness="copilot",
+        model=model,
+        variant=variant,
+        session_mode=session_mode,
+        title=title,
+        cwd=cwd,
+        timeout=timeout,
+        output_mode=output_mode,
+        live_output=live_output,
+        copilot_permission_preset=permission_preset,
+        copilot_add_dirs=add_dirs,
+        copilot_allow_all_paths=allow_all_paths,
+        copilot_allow_tools=allow_tools,
+        copilot_deny_tools=deny_tools,
+        copilot_allow_urls=allow_urls,
+        copilot_deny_urls=deny_urls,
+        copilot_allow_all_urls=allow_all_urls,
+        copilot_continue=copilot_continue,
+        copilot_resume=copilot_resume,
+    )
+    _run_prompt_with_options(options, prompt_text=prompt, harness="copilot")
+
+
+@pi_app.command("run")
+def pi_run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name passed through to PI."),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option("--variant", help="Reasoning variant: off, low, medium, high."),
+    ] = None,
+    session_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--session-mode", help="Session lifecycle: transient or persistent."
+        ),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option("--title", help="PI session title."),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option("--cwd", help="Working directory for the child process."),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+    ] = None,
+    output_mode: Annotated[
+        str | None,
+        typer.Option("--output", help="Result output mode."),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option("--live", help="Render agent progress in real time."),
+    ] = False,
+    provider: Annotated[
+        str | None,
+        typer.Option("--provider", help="PI provider name."),
+    ] = None,
+    tools: Annotated[
+        list[str] | None,
+        typer.Option("--tool", help="PI tool to enable. Repeatable."),
+    ] = None,
+    no_tools: Annotated[
+        bool | None,
+        typer.Option("--no-tools/--with-tools", help="Disable PI built-in tools."),
+    ] = None,
+    session_dir: Annotated[
+        Path | None,
+        typer.Option("--session-dir", help="PI session storage directory."),
+    ] = None,
+    pi_continue: Annotated[
+        bool | None,
+        typer.Option(
+            "--continue/--no-continue", help="Continue the latest PI session."
+        ),
+    ] = None,
+    pi_resume: Annotated[
+        str | None,
+        typer.Option("--resume", help="Resume a specific PI session."),
+    ] = None,
+    offline: Annotated[
+        bool | None,
+        typer.Option("--offline/--no-offline", help="Enable PI offline startup mode."),
+    ] = None,
+) -> None:
+    options = _merge_cli_options(
+        _options_from_context(ctx),
+        harness="pi",
+        model=model,
+        variant=variant,
+        session_mode=session_mode,
+        title=title,
+        cwd=cwd,
+        timeout=timeout,
+        output_mode=output_mode,
+        live_output=live_output,
+        pi_provider=provider,
+        pi_tools=tools,
+        pi_no_tools=no_tools,
+        pi_session_dir=session_dir,
+        pi_continue=pi_continue,
+        pi_resume=pi_resume,
+        pi_offline=offline,
+    )
+    _run_prompt_with_options(options, prompt_text=prompt, harness="pi")
+
+
+@codex_app.command("run")
+def codex_run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name passed through to Codex."),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option("--variant", help="Reasoning variant."),
+    ] = None,
+    session_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--session-mode", help="Session lifecycle: transient or persistent."
+        ),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option("--cwd", help="Working directory for the child process."),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+    ] = None,
+    output_mode: Annotated[
+        str | None,
+        typer.Option("--output", help="Result output mode."),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option("--live", help="Render agent progress in real time."),
+    ] = False,
+) -> None:
+    options = _merge_cli_options(
+        _options_from_context(ctx),
+        harness="codex",
+        model=model,
+        variant=variant,
+        session_mode=session_mode,
+        cwd=cwd,
+        timeout=timeout,
+        output_mode=output_mode,
+        live_output=live_output,
+    )
+    _run_prompt_with_options(options, prompt_text=prompt, harness="codex")
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
@@ -143,13 +518,16 @@ def main(
     ] = None,
     model: Annotated[
         str | None,
-        typer.Option("--model", help="Model name passed through to the harness CLI."),
+        typer.Option(
+            "--model", help="Model name passed through to the harness CLI.", hidden=True
+        ),
     ] = None,
     agent_name: Annotated[
         str | None,
         typer.Option(
             "--agent",
             help="Provider-specific agent name passed through to the harness CLI.",
+            hidden=True,
         ),
     ] = None,
     variant: Annotated[
@@ -160,6 +538,7 @@ def main(
                 "Normalized reasoning/model variant mapped per harness CLI. "
                 "On PI this maps to --thinking."
             ),
+            hidden=True,
         ),
     ] = None,
     session_mode: Annotated[
@@ -170,6 +549,7 @@ def main(
                 "Preferred shared session lifecycle control: transient leaves no "
                 "session behind, persistent keeps or reuses session state."
             ),
+            hidden=True,
         ),
     ] = None,
     title: Annotated[
@@ -177,6 +557,7 @@ def main(
         typer.Option(
             "--title",
             help="Optional provider session title or harnessbridge-managed session label.",
+            hidden=True,
         ),
     ] = None,
     codex_ephemeral: Annotated[
@@ -187,6 +568,7 @@ def main(
                 "Deprecated compatibility override for Codex ephemeral mode. "
                 "Prefer --session-mode."
             ),
+            hidden=True,
         ),
     ] = None,
     copilot_permission_preset: Annotated[
@@ -194,6 +576,7 @@ def main(
         typer.Option(
             "--copilot-permission-preset",
             help="Copilot permission preset: default, allow-all-tools, or allow-all.",
+            hidden=True,
         ),
     ] = None,
     copilot_add_dirs: Annotated[
@@ -201,6 +584,7 @@ def main(
         typer.Option(
             "--copilot-add-dir",
             help="Additional directory to expose to Copilot. Repeatable.",
+            hidden=True,
         ),
     ] = None,
     copilot_allow_all_paths: Annotated[
@@ -208,6 +592,7 @@ def main(
         typer.Option(
             "--copilot-allow-all-paths/--no-copilot-allow-all-paths",
             help="Allow or deny unrestricted path access for Copilot.",
+            hidden=True,
         ),
     ] = None,
     copilot_allow_tools: Annotated[
@@ -215,6 +600,7 @@ def main(
         typer.Option(
             "--copilot-allow-tool",
             help="Tool permission to allow for Copilot. Repeatable.",
+            hidden=True,
         ),
     ] = None,
     copilot_deny_tools: Annotated[
@@ -222,6 +608,7 @@ def main(
         typer.Option(
             "--copilot-deny-tool",
             help="Tool permission to deny for Copilot. Repeatable.",
+            hidden=True,
         ),
     ] = None,
     copilot_allow_urls: Annotated[
@@ -229,6 +616,7 @@ def main(
         typer.Option(
             "--copilot-allow-url",
             help="URL pattern to allow for Copilot. Repeatable.",
+            hidden=True,
         ),
     ] = None,
     copilot_deny_urls: Annotated[
@@ -236,6 +624,7 @@ def main(
         typer.Option(
             "--copilot-deny-url",
             help="URL pattern to deny for Copilot. Repeatable.",
+            hidden=True,
         ),
     ] = None,
     copilot_allow_all_urls: Annotated[
@@ -243,6 +632,7 @@ def main(
         typer.Option(
             "--copilot-allow-all-urls/--no-copilot-allow-all-urls",
             help="Allow or deny unrestricted URL access for Copilot.",
+            hidden=True,
         ),
     ] = None,
     copilot_continue: Annotated[
@@ -250,6 +640,7 @@ def main(
         typer.Option(
             "--copilot-continue/--no-copilot-continue",
             help="Resume the latest Copilot session instead of starting fresh.",
+            hidden=True,
         ),
     ] = None,
     copilot_resume: Annotated[
@@ -257,6 +648,7 @@ def main(
         typer.Option(
             "--copilot-resume",
             help="Resume a Copilot session by id, or use 'picker' / 'continue'.",
+            hidden=True,
         ),
     ] = None,
     opencode_auto_title: Annotated[
@@ -264,6 +656,7 @@ def main(
         typer.Option(
             "--opencode-auto-title/--no-opencode-auto-title",
             help="Enable or disable automatic OpenCode session title generation.",
+            hidden=True,
         ),
     ] = None,
     opencode_title_prefix: Annotated[
@@ -271,6 +664,7 @@ def main(
         typer.Option(
             "--opencode-title-prefix",
             help="Prefix used for OpenCode-generated session titles.",
+            hidden=True,
         ),
     ] = None,
     opencode_disable_prune: Annotated[
@@ -278,6 +672,7 @@ def main(
         typer.Option(
             "--opencode-disable-prune/--no-opencode-disable-prune",
             help="Control OPENCODE_DISABLE_PRUNE for the opencode harness.",
+            hidden=True,
         ),
     ] = None,
     opencode_disable_autocompact: Annotated[
@@ -285,6 +680,7 @@ def main(
         typer.Option(
             "--opencode-disable-autocompact/--no-opencode-disable-autocompact",
             help="Control OPENCODE_DISABLE_AUTOCOMPACT for the opencode harness.",
+            hidden=True,
         ),
     ] = None,
     opencode_disable_claude_code_skills: Annotated[
@@ -294,6 +690,7 @@ def main(
             help=(
                 "Control OPENCODE_DISABLE_CLAUDE_CODE_SKILLS for the opencode harness."
             ),
+            hidden=True,
         ),
     ] = None,
     opencode_disable_default_plugins: Annotated[
@@ -301,6 +698,7 @@ def main(
         typer.Option(
             "--opencode-disable-default-plugins/--no-opencode-disable-default-plugins",
             help="Control OPENCODE_DISABLE_DEFAULT_PLUGINS for the opencode harness.",
+            hidden=True,
         ),
     ] = None,
     opencode_permission_json: Annotated[
@@ -308,6 +706,7 @@ def main(
         typer.Option(
             "--opencode-permission-json",
             help="Pass OpenCode permission JSON through to OPENCODE_PERMISSION.",
+            hidden=True,
         ),
     ] = None,
     pi_provider: Annotated[
@@ -316,6 +715,7 @@ def main(
             "--pi-provider",
             "--provider",
             help="PI provider name forwarded via --provider.",
+            hidden=True,
         ),
     ] = None,
     pi_thinking: Annotated[
@@ -326,6 +726,7 @@ def main(
                 "Legacy PI thinking alias: off, minimal, low, medium, high, "
                 "or xhigh. Prefer --variant."
             ),
+            hidden=True,
         ),
     ] = None,
     pi_tools: Annotated[
@@ -337,6 +738,7 @@ def main(
                 "PI tool to enable. Repeatable; forwarded as a comma-separated "
                 "--tools list."
             ),
+            hidden=True,
         ),
     ] = None,
     pi_no_tools: Annotated[
@@ -344,6 +746,7 @@ def main(
         typer.Option(
             "--pi-no-tools/--no-pi-no-tools",
             help="Enable or disable PI built-in tools.",
+            hidden=True,
         ),
     ] = None,
     pi_no_session: Annotated[
@@ -354,6 +757,7 @@ def main(
                 "Deprecated compatibility override for PI session persistence. "
                 "Prefer --session-mode."
             ),
+            hidden=True,
         ),
     ] = None,
     pi_session_dir: Annotated[
@@ -361,6 +765,7 @@ def main(
         typer.Option(
             "--pi-session-dir",
             help="PI session storage directory.",
+            hidden=True,
         ),
     ] = None,
     pi_continue: Annotated[
@@ -368,6 +773,7 @@ def main(
         typer.Option(
             "--pi-continue/--no-pi-continue",
             help="Continue the latest PI session.",
+            hidden=True,
         ),
     ] = None,
     pi_resume: Annotated[
@@ -375,6 +781,7 @@ def main(
         typer.Option(
             "--pi-resume",
             help="Resume a specific PI session target or partial id.",
+            hidden=True,
         ),
     ] = None,
     pi_offline: Annotated[
@@ -382,6 +789,7 @@ def main(
         typer.Option(
             "--pi-offline/--no-pi-offline",
             help="Enable or disable PI offline startup mode.",
+            hidden=True,
         ),
     ] = None,
     config_file: Annotated[
@@ -390,7 +798,9 @@ def main(
     ] = None,
     cwd: Annotated[
         Path | None,
-        typer.Option("--cwd", help="Working directory for the child process."),
+        typer.Option(
+            "--cwd", help="Working directory for the child process.", hidden=True
+        ),
     ] = None,
     read_roots: Annotated[
         list[str] | None,
@@ -400,6 +810,7 @@ def main(
                 "Additional readable workspace roots to record in preview "
                 "and run metadata."
             ),
+            hidden=True,
         ),
     ] = None,
     write_roots: Annotated[
@@ -410,17 +821,19 @@ def main(
                 "Explicit writable workspace roots to record in preview and "
                 "run metadata."
             ),
+            hidden=True,
         ),
     ] = None,
     timeout: Annotated[
         float | None,
-        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+        typer.Option("--timeout", help="Hard runtime timeout in seconds.", hidden=True),
     ] = None,
     done_file: Annotated[
         Path | None,
         typer.Option(
             "--done-file",
             help="Optional sentinel file path for fallback completion detection.",
+            hidden=True,
         ),
     ] = None,
     prompt_template_file: Annotated[
@@ -431,6 +844,7 @@ def main(
                 "Optional Markdown/text template file used to wrap the prompt "
                 "before execution."
             ),
+            hidden=True,
         ),
     ] = None,
     artifact_dir: Annotated[
@@ -438,6 +852,7 @@ def main(
         typer.Option(
             "--artifact-dir",
             help="Write a one-shot artifact bundle under this directory.",
+            hidden=True,
         ),
     ] = None,
     transcript_dir: Annotated[
@@ -445,6 +860,7 @@ def main(
         typer.Option(
             "--transcript-dir",
             help="Write stdout, stderr, and event transcripts under this directory.",
+            hidden=True,
         ),
     ] = None,
     stdout_transcript_path: Annotated[
@@ -452,6 +868,7 @@ def main(
         typer.Option(
             "--stdout-transcript",
             help="Write raw stdout lines to this transcript file.",
+            hidden=True,
         ),
     ] = None,
     stderr_transcript_path: Annotated[
@@ -459,6 +876,7 @@ def main(
         typer.Option(
             "--stderr-transcript",
             help="Write raw stderr lines to this transcript file.",
+            hidden=True,
         ),
     ] = None,
     event_transcript_path: Annotated[
@@ -466,6 +884,7 @@ def main(
         typer.Option(
             "--event-transcript",
             help="Write structured runtime events and state changes to this file.",
+            hidden=True,
         ),
     ] = None,
     result_file: Annotated[
@@ -473,6 +892,7 @@ def main(
         typer.Option(
             "--result-file",
             help="Write the final normalized RunResult JSON to this file.",
+            hidden=True,
         ),
     ] = None,
     save_final_message_path: Annotated[
@@ -480,6 +900,7 @@ def main(
         typer.Option(
             "--save-final-message",
             help="Write the final message or best fallback text to this file.",
+            hidden=True,
         ),
     ] = None,
     markdown_report_path: Annotated[
@@ -487,6 +908,7 @@ def main(
         typer.Option(
             "--markdown-report",
             help="Write a Markdown report with summary, metadata, and outputs.",
+            hidden=True,
         ),
     ] = None,
     capture_strategy: Annotated[
@@ -494,21 +916,27 @@ def main(
         typer.Option(
             "--capture-strategy",
             help="Output capture mode: full, tail, or off.",
+            hidden=True,
         ),
     ] = None,
     max_stdout_bytes: Annotated[
         int | None,
-        typer.Option("--max-stdout-bytes", help="Cap captured stdout bytes."),
+        typer.Option(
+            "--max-stdout-bytes", help="Cap captured stdout bytes.", hidden=True
+        ),
     ] = None,
     max_stderr_bytes: Annotated[
         int | None,
-        typer.Option("--max-stderr-bytes", help="Cap captured stderr bytes."),
+        typer.Option(
+            "--max-stderr-bytes", help="Cap captured stderr bytes.", hidden=True
+        ),
     ] = None,
     max_combined_output_bytes: Annotated[
         int | None,
         typer.Option(
             "--max-combined-output-bytes",
             help="Cap captured stdout and stderr bytes combined.",
+            hidden=True,
         ),
     ] = None,
     collect_events: Annotated[
@@ -516,6 +944,7 @@ def main(
         typer.Option(
             "--collect-events/--no-collect-events",
             help="Collect parsed runtime events in the final result.",
+            hidden=True,
         ),
     ] = None,
     collect_usage: Annotated[
@@ -523,6 +952,7 @@ def main(
         typer.Option(
             "--collect-usage/--no-collect-usage",
             help="Collect harness-reported token usage in the final result.",
+            hidden=True,
         ),
     ] = None,
     event_filter: Annotated[
@@ -530,6 +960,7 @@ def main(
         typer.Option(
             "--event-filter",
             help="Comma-delimited structured event types to include.",
+            hidden=True,
         ),
     ] = None,
     show_events: Annotated[
@@ -537,6 +968,7 @@ def main(
         typer.Option(
             "--show-events/--no-show-events",
             help="Render structured events in human output.",
+            hidden=True,
         ),
     ] = False,
     hide_stdout: Annotated[
@@ -544,6 +976,7 @@ def main(
         typer.Option(
             "--hide-stdout/--show-stdout",
             help="Suppress stdout output in event-heavy workflows.",
+            hidden=True,
         ),
     ] = False,
     env_items: Annotated[
@@ -551,6 +984,7 @@ def main(
         typer.Option(
             "--env",
             help="Override or add an environment variable using KEY=VALUE.",
+            hidden=True,
         ),
     ] = None,
     env_file: Annotated[
@@ -558,6 +992,7 @@ def main(
         typer.Option(
             "--env-file",
             help="Read environment overrides from a newline-delimited KEY=VALUE file.",
+            hidden=True,
         ),
     ] = None,
     output_mode: Annotated[
@@ -568,6 +1003,7 @@ def main(
                 "Result output mode: human, json, jsonl, markdown, raw, "
                 "final-message, or quiet."
             ),
+            hidden=True,
         ),
     ] = None,
     view_mode: Annotated[
@@ -578,6 +1014,7 @@ def main(
                 "Human/markdown presentation preset: compact, standard, or audit. "
                 "Audit implies verbose detail and event rendering."
             ),
+            hidden=True,
         ),
     ] = None,
     json_output: Annotated[
@@ -592,6 +1029,7 @@ def main(
         typer.Option(
             "--live",
             help="Render agent progress while the child process is still running.",
+            hidden=True,
         ),
     ] = False,
     live_view: Annotated[
@@ -602,6 +1040,7 @@ def main(
                 "Live stream renderer: spinner, events, or presentation. "
                 "Passing this option implies --live."
             ),
+            hidden=True,
         ),
     ] = None,
     present_live: Annotated[
@@ -612,6 +1051,7 @@ def main(
                 "Shortcut for --live --live-view presentation. "
                 "Presentation output streams to stderr."
             ),
+            hidden=True,
         ),
     ] = False,
     live_style: Annotated[
@@ -619,6 +1059,7 @@ def main(
         typer.Option(
             "--live-style",
             help="Presentation style: plain or rich.",
+            hidden=True,
         ),
     ] = "plain",
     live_max_steps: Annotated[
@@ -627,6 +1068,7 @@ def main(
             "--live-max-steps",
             min=1,
             help="Maximum number of completed items retained in live presentation.",
+            hidden=True,
         ),
     ] = 12,
     live_include_stdout: Annotated[
@@ -634,6 +1076,7 @@ def main(
         typer.Option(
             "--live-include-stdout/--no-live-include-stdout",
             help="Include raw stdout snippets in live presentation mode.",
+            hidden=True,
         ),
     ] = False,
     rich_output: Annotated[
@@ -644,6 +1087,7 @@ def main(
                 "Use optional rich-based human rendering. When omitted, rich is "
                 "used automatically for human output on TTYs when installed."
             ),
+            hidden=True,
         ),
     ] = None,
     verbosity: Annotated[
@@ -651,6 +1095,7 @@ def main(
         typer.Option(
             "--verbosity",
             help="Human output detail level: compact, normal, or verbose.",
+            hidden=True,
         ),
     ] = "normal",
     verbose: Annotated[

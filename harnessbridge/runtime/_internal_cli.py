@@ -27,17 +27,22 @@ from harnessbridge.cli.cli_options import (
     requested_output_mode,
     resolve_output_mode,
 )
+from harnessbridge.cli.cli_options import merge_cli_options
 from harnessbridge.config import (
     RuntimeConfig,
     resolve_runtime_context,
 )
-from harnessbridge.adapters.copilot_sessions import list_sessions as list_copilot_sessions
+from harnessbridge.adapters.copilot_sessions import (
+    list_sessions as list_copilot_sessions,
+)
 from harnessbridge.errors import LaunchError, HarnessError
 from harnessbridge.events import normalize_event
 from harnessbridge.adapters import get_harness, iter_harnesses, supported_harnesses
 from harnessbridge.models import RunResult, RunStatus, RuntimeEventPayload
 from harnessbridge.next_steps import extend_suggested_command_lines
-from harnessbridge.adapters.opencode_sessions import list_sessions as list_opencode_sessions
+from harnessbridge.adapters.opencode_sessions import (
+    list_sessions as list_opencode_sessions,
+)
 from harnessbridge.rendering.cli import (
     LivePresentationRenderer,
     LiveRenderer,
@@ -51,7 +56,11 @@ from harnessbridge.rendering.cli import (
 from harnessbridge.rendering.common import event_matches_filter
 from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
-from harnessbridge.runtime._internal_supervisor import build_preview, run_once, run_stream
+from harnessbridge.runtime._internal_supervisor import (
+    build_preview,
+    run_once,
+    run_stream,
+)
 from harnessbridge.runtime.doctor import (
     build_doctor_payload,
     resolved_copilot_home,
@@ -75,7 +84,8 @@ from harnessbridge.utils import (
 
 
 def register_runtime_commands(app: typer.Typer) -> None:
-    app.command("prompt")(prompt_command)
+    app.command("run")(run_command)
+    app.command("prompt", hidden=True)(prompt_command)
     app.command("file")(file_command)
     app.command("replay")(replay_command)
     app.command("harnesses")(harnesses_command)
@@ -90,6 +100,392 @@ def prompt_command(
     prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
 ) -> None:
     run_prompt(ctx, prompt_text=prompt)
+
+
+def run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to execute.")],
+    harness: Annotated[
+        str | None,
+        typer.Option(
+            "--harness",
+            help="Harness name: codex, copilot, opencode, or pi.",
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="Model name passed through to the harness CLI.",
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    agent_name: Annotated[
+        str | None,
+        typer.Option(
+            "--agent",
+            help="Provider-specific agent name passed through to the harness CLI.",
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option(
+            "--variant",
+            help=(
+                "Normalized reasoning/model variant mapped per harness CLI. "
+                "On PI this maps to --thinking."
+            ),
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    session_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--session-mode",
+            help=(
+                "Preferred shared session lifecycle control: transient leaves no "
+                "session behind, persistent keeps or reuses session state."
+            ),
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option(
+            "--title",
+            help="Optional provider session title or harnessbridge-managed session label.",
+            rich_help_panel="Run selection",
+        ),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option(
+            "--cwd",
+            help="Working directory for the child process.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option(
+            "--timeout",
+            help="Hard runtime timeout in seconds.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    done_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--done-file",
+            help="Optional sentinel file path for fallback completion detection.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    prompt_template_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--prompt-template-file",
+            help="Optional template file used to wrap the prompt before execution.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    read_roots: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--read-root",
+            help="Additional readable workspace roots.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    write_roots: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--write-root",
+            help="Explicit writable workspace roots.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    env_items: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--env",
+            help="Override or add an environment variable using KEY=VALUE.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    env_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--env-file",
+            help="Read environment overrides from a newline-delimited KEY=VALUE file.",
+            rich_help_panel="Process/runtime",
+        ),
+    ] = None,
+    artifact_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--artifact-dir",
+            help="Write a one-shot artifact bundle under this directory.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    transcript_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--transcript-dir",
+            help="Write stdout, stderr, and event transcripts under this directory.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    stdout_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--stdout-transcript",
+            help="Write raw stdout lines to this transcript file.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    stderr_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--stderr-transcript",
+            help="Write raw stderr lines to this transcript file.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    event_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--event-transcript",
+            help="Write structured runtime events to this file.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    result_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--result-file",
+            help="Write the final normalized RunResult JSON to this file.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    save_final_message_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--save-final-message",
+            help="Write the final message or best fallback text to this file.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    markdown_report_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--markdown-report",
+            help="Write a Markdown report with summary, metadata, and outputs.",
+            rich_help_panel="Artifacts",
+        ),
+    ] = None,
+    capture_strategy: Annotated[
+        str | None,
+        typer.Option(
+            "--capture-strategy",
+            help="Output capture mode: full, tail, or off.",
+            rich_help_panel="Capture",
+        ),
+    ] = None,
+    max_stdout_bytes: Annotated[
+        int | None,
+        typer.Option("--max-stdout-bytes", help="Cap captured stdout bytes."),
+    ] = None,
+    max_stderr_bytes: Annotated[
+        int | None,
+        typer.Option("--max-stderr-bytes", help="Cap captured stderr bytes."),
+    ] = None,
+    max_combined_output_bytes: Annotated[
+        int | None,
+        typer.Option(
+            "--max-combined-output-bytes",
+            help="Cap captured stdout and stderr bytes combined.",
+        ),
+    ] = None,
+    collect_events: Annotated[
+        bool | None,
+        typer.Option(
+            "--collect-events/--no-collect-events",
+            help="Collect parsed runtime events in the final result.",
+            rich_help_panel="Capture",
+        ),
+    ] = None,
+    collect_usage: Annotated[
+        bool | None,
+        typer.Option(
+            "--collect-usage/--no-collect-usage",
+            help="Collect harness-reported token usage in the final result.",
+            rich_help_panel="Capture",
+        ),
+    ] = None,
+    event_filter: Annotated[
+        str | None,
+        typer.Option(
+            "--event-filter",
+            help="Comma-delimited structured event types to include.",
+            rich_help_panel="Capture",
+        ),
+    ] = None,
+    show_events: Annotated[
+        bool,
+        typer.Option(
+            "--show-events/--no-show-events",
+            help="Render structured events in human output.",
+            rich_help_panel="Capture",
+        ),
+    ] = False,
+    hide_stdout: Annotated[
+        bool,
+        typer.Option(
+            "--hide-stdout/--show-stdout",
+            help="Suppress stdout output in event-heavy workflows.",
+            rich_help_panel="Capture",
+        ),
+    ] = False,
+    output_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--output",
+            help="Result output mode: human, json, jsonl, markdown, raw, final-message, or quiet.",
+            rich_help_panel="Presentation",
+        ),
+    ] = None,
+    view_mode: Annotated[
+        str | None,
+        typer.Option(
+            "--view",
+            help="Human/markdown presentation preset: compact, standard, or audit.",
+            rich_help_panel="Presentation",
+        ),
+    ] = None,
+    json_output: Annotated[
+        bool | None,
+        typer.Option(
+            "--json/--no-json",
+            help="Print structured JSON to stdout.",
+            rich_help_panel="Presentation",
+        ),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option(
+            "--live",
+            help="Render agent progress while the child process is still running.",
+            rich_help_panel="Presentation",
+        ),
+    ] = False,
+    live_view: Annotated[
+        str | None,
+        typer.Option(
+            "--live-view",
+            help="Live stream renderer: spinner, events, or presentation. Implies --live.",
+            rich_help_panel="Presentation",
+        ),
+    ] = None,
+    present_live: Annotated[
+        bool,
+        typer.Option(
+            "--present-live",
+            help="Shortcut for --live --live-view presentation.",
+            rich_help_panel="Presentation",
+        ),
+    ] = False,
+    live_style: Annotated[
+        str,
+        typer.Option(
+            "--live-style",
+            help="Presentation style: plain or rich.",
+            rich_help_panel="Presentation",
+        ),
+    ] = "plain",
+    live_max_steps: Annotated[
+        int,
+        typer.Option(
+            "--live-max-steps",
+            min=1,
+            help="Maximum completed items retained in live presentation.",
+            rich_help_panel="Presentation",
+        ),
+    ] = 12,
+    live_include_stdout: Annotated[
+        bool,
+        typer.Option(
+            "--live-include-stdout/--no-live-include-stdout",
+            help="Include raw stdout snippets in live presentation mode.",
+            rich_help_panel="Presentation",
+        ),
+    ] = False,
+    rich_output: Annotated[
+        bool | None,
+        typer.Option(
+            "--rich/--no-rich",
+            help="Use optional rich-based human rendering.",
+            rich_help_panel="Presentation",
+        ),
+    ] = None,
+    verbosity: Annotated[
+        str,
+        typer.Option(
+            "--verbosity",
+            help="Human output detail level: compact, normal, or verbose.",
+            rich_help_panel="Presentation",
+        ),
+    ] = "normal",
+) -> None:
+    options = merge_cli_options(
+        options_from_context(ctx),
+        harness=harness,
+        model=model,
+        agent_name=agent_name,
+        variant=variant,
+        session_mode=session_mode,
+        title=title,
+        cwd=cwd,
+        timeout=timeout,
+        done_file=done_file,
+        prompt_template_file=prompt_template_file,
+        read_roots=read_roots,
+        write_roots=write_roots,
+        env_items=env_items,
+        env_file=env_file,
+        artifact_dir=artifact_dir,
+        transcript_dir=transcript_dir,
+        stdout_transcript_path=stdout_transcript_path,
+        stderr_transcript_path=stderr_transcript_path,
+        event_transcript_path=event_transcript_path,
+        result_file=result_file,
+        save_final_message_path=save_final_message_path,
+        markdown_report_path=markdown_report_path,
+        capture_strategy=capture_strategy,
+        max_stdout_bytes=max_stdout_bytes,
+        max_stderr_bytes=max_stderr_bytes,
+        max_combined_output_bytes=max_combined_output_bytes,
+        collect_events=collect_events,
+        collect_usage=collect_usage,
+        event_filter=event_filter,
+        show_events=show_events,
+        hide_stdout=hide_stdout,
+        output_mode=output_mode,
+        view_mode=view_mode,
+        json_output=json_output,
+        live_output=live_output,
+        live_view=live_view,
+        present_live=present_live,
+        live_style=live_style,
+        live_max_steps=live_max_steps,
+        live_include_stdout=live_include_stdout,
+        rich_output=rich_output,
+        verbosity=verbosity,
+    )
+    run_prompt_with_options(options, prompt_text=prompt)
 
 
 def file_command(
@@ -266,7 +662,17 @@ def run_prompt(
     prompt_text: str,
     harness: str | None = None,
 ) -> None:
-    options = options_from_context(ctx)
+    run_prompt_with_options(
+        options_from_context(ctx), prompt_text=prompt_text, harness=harness
+    )
+
+
+def run_prompt_with_options(
+    options: CLIOptions,
+    *,
+    prompt_text: str,
+    harness: str | None = None,
+) -> None:
     resolved_output_mode = requested_output_mode(options)
     live_renderer: LiveRenderer | LivePresentationRenderer | None = None
     filter_set = event_filter_set(options)

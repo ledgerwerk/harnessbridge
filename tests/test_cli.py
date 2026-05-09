@@ -767,7 +767,9 @@ def test_opencode_sessions_delete_calls_cli_with_yes(monkeypatch) -> None:
     assert captured["session_id"] == "ses_123"
 
 
-def test_opencode_sessions_clear_harnessbridge_uses_resolved_prefix(monkeypatch) -> None:
+def test_opencode_sessions_clear_harnessbridge_uses_resolved_prefix(
+    monkeypatch,
+) -> None:
     deleted: list[str] = []
     monkeypatch.setattr(
         f"{_CLI_ROOT_MOD}._resolved_opencode_title_prefix",
@@ -795,7 +797,9 @@ def test_opencode_sessions_clear_harnessbridge_uses_resolved_prefix(monkeypatch)
     assert "deleted 1 opencode session" in result.stdout
 
 
-def test_opencode_sessions_clear_harnessbridge_strict_filters_titles(monkeypatch) -> None:
+def test_opencode_sessions_clear_harnessbridge_strict_filters_titles(
+    monkeypatch,
+) -> None:
     deleted: list[str] = []
     monkeypatch.setattr(
         f"{_CLI_ROOT_MOD}._resolved_opencode_title_prefix",
@@ -1081,8 +1085,9 @@ def test_preview_file_reads_stdin(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "harnessbridge.cli.cli_preview.build_preview",
-        lambda **kwargs: captured.update(kwargs)
-        or _sample_preview(final_prompt=kwargs["prompt"]),
+        lambda **kwargs: (
+            captured.update(kwargs) or _sample_preview(final_prompt=kwargs["prompt"])
+        ),
     )
 
     result = runner.invoke(app, ["preview", "file", "-"], input="stdin preview")
@@ -3007,3 +3012,131 @@ def test_live_event_text_formats_opencode_session_events() -> None:
 
     assert created == "session created rtd:12345678: fix tests (ses_123)"
     assert compacted == "session compacted"
+
+
+# --- CLI refactor tests ---
+
+
+def test_root_help_is_small() -> None:
+    result = runner.invoke(app, ["--help"])
+    output = result.output
+
+    # Visible options
+    assert "--version" in output
+    assert "--config-file" in output or "--config_file" in output
+    assert "--harness" in output
+    assert "--json" in output
+    assert "--verbose" in output
+
+    # Hidden provider options should NOT appear
+    assert "--copilot-permission-preset" not in output
+    assert "--opencode-disable-autocompact" not in output
+    assert "--pi-tool" not in output
+    assert "--artifact-dir" not in output
+    assert "--capture-strategy" not in output
+
+    # Commands should be listed
+    assert "run" in output
+    assert "config" in output
+    assert "preview" in output
+
+
+def test_run_help_has_run_options() -> None:
+    result = runner.invoke(app, ["run", "--help"])
+    output = result.output
+
+    assert "--harness" in output
+    assert "--model" in output
+    assert "--session-mode" in output or "--session_mode" in output
+    assert "--cwd" in output
+    assert "--timeout" in output
+    assert "--output" in output
+    assert "--artifact-dir" in output or "--artifact_dir" in output
+    assert "--live" in output
+
+
+def test_run_command_works(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+    result = runner.invoke(app, ["run", "--harness", "codex", "Fix tests"])
+    assert result.exit_code == 0
+    assert "SUCCESS" in result.stdout
+
+
+def test_legacy_root_options_still_work(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+    result = runner.invoke(
+        app, ["--harness", "codex", "--capture-strategy", "full", "prompt", "Fix tests"]
+    )
+    assert result.exit_code == 0
+    assert "SUCCESS" in result.stdout
+
+
+def test_command_options_override_legacy_root_options(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured["harness"] = kwargs.get("harness")
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+    result = runner.invoke(
+        app, ["--harness", "codex", "run", "--harness", "opencode", "Fix tests"]
+    )
+    assert result.exit_code == 0
+    assert captured["harness"] == "opencode"
+
+
+def test_run_alias_matches_prompt(monkeypatch) -> None:
+    run_captured: dict[str, object] = {}
+    prompt_captured: dict[str, object] = {}
+
+    def fake_run_once_factory(store):
+        def fake_run_once(**kwargs):
+            store["prompt"] = kwargs.get("prompt")
+            store["harness"] = kwargs.get("harness")
+            return _sample_result()
+
+        return fake_run_once
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once_factory(run_captured))
+    runner.invoke(app, ["run", "--harness", "codex", "Fix tests"])
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once_factory(prompt_captured))
+    runner.invoke(app, ["--harness", "codex", "prompt", "Fix tests"])
+
+    assert run_captured["prompt"] == prompt_captured["prompt"]
+    assert run_captured["harness"] == prompt_captured["harness"]
+
+
+def test_provider_wrapper_sets_harness(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured["harness"] = kwargs.get("harness")
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+    result = runner.invoke(app, ["opencode", "run", "Fix tests"])
+    assert result.exit_code == 0
+    assert captured["harness"] == "opencode"
+
+
+def test_provider_wrapper_short_options() -> None:
+    result = runner.invoke(app, ["opencode", "run", "--help"])
+    output = result.output
+
+    # Short option names should be present
+    assert "--disable-autocompact" in output
+
+    # Prefixed names should NOT be present
+    assert "--opencode-disable-autocompact" not in output
+
+
+def test_config_example_includes_provider_sections() -> None:
+    result = runner.invoke(app, ["config", "example"])
+    output = result.output
+
+    assert "[opencode]" in output
+    assert "[copilot]" in output
+    assert "[pi]" in output
+    assert "[codex]" in output

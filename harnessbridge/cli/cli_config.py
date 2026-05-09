@@ -30,12 +30,50 @@ CONFIG_EXAMPLE = """harness = "codex"
 model = "gpt-4"
 variant = "high"
 timeout = 300
+session_mode = "transient"
 prompt_template_file = "templates/review.md"
 capture_strategy = "tail"
 max_combined_output_bytes = 65536
 collect_events = true
 collect_usage = false
 json = false
+
+[env]
+EXAMPLE = "1"
+
+[opencode]
+auto_title = true
+title_prefix = "rtd"
+disable_autocompact = true
+permission_json = '{"edit":"allow"}'
+
+[copilot]
+auto_title = true
+title_prefix = "rtd"
+permission_preset = "allow-all-tools"
+add_dirs = ["../shared"]
+allow_tools = ["shell(ls)"]
+deny_tools = ["shell(rm)"]
+allow_urls = ["github.com"]
+deny_urls = []
+allow_all_paths = false
+allow_all_urls = false
+
+[pi]
+provider = "openai"
+variant = "high"
+tools = ["shell", "web"]
+no_tools = false
+session_dir = ".harnessbridge/pi-sessions"
+offline = false
+
+[codex]
+ephemeral = true
+
+[harnesses.opencode]
+model = "github-copilot/gpt-5-mini"
+timeout = 180
+disable_autocompact = true
 
 [harnesses.codex]
 model = "gpt-4"

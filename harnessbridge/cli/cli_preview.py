@@ -39,7 +39,15 @@ def preview_callback(
     ctx.meta[_PREVIEW_SHELL_META_KEY] = shell
 
 
-@preview_app.command("prompt")
+@preview_app.command("run")
+def preview_run_command(
+    ctx: typer.Context,
+    prompt: Annotated[str, typer.Argument(..., help="Prompt text to preview.")],
+) -> None:
+    preview_prompt(ctx, prompt_text=prompt)
+
+
+@preview_app.command("prompt", hidden=True)
 def preview_prompt_command(
     ctx: typer.Context,
     prompt: Annotated[str, typer.Argument(..., help="Prompt text to preview.")],
