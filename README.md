@@ -24,16 +24,16 @@ print(result.usage)
 ## CLI
 
 ```bash
-# Run a one-shot prompt with any harness
-hbridge run --harness opencode "Create hello world"
-hbridge run --harness pi --live "Run tests"
-hbridge run --harness codex --output json "Fix tests"
+# Provider run commands
+hbridge opencode run "Create hello world"
+hbridge pi run --live "Run tests"
+hbridge codex run --output json "Fix tests"
 
-# Provider shortcuts with short options
-hbridge opencode run --disable-autocompact "Refactor module"
-hbridge copilot run --permission-preset allow-all-tools "Fix tests"
-hbridge pi run --provider openai --live "Run tests"
-hbridge codex run --session-mode transient "Quick check"
+# Provider-specific short options plus generic run options
+hbridge pi run --provider openai --artifact-dir .artifacts --collect-usage --live "Run tests"
+hbridge opencode run --disable-autocompact --result-file result.json "Refactor module"
+hbridge copilot run --permission-preset allow-all-tools --read-root ../shared "Fix tests"
+hbridge codex run --session-mode transient --markdown-report report.md "Quick check"
 
 # Preview, diagnose, configure
 hbridge preview run --harness codex "Fix tests"

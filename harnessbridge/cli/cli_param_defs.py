@@ -416,6 +416,97 @@ VerbosityOpt = Annotated[
     ),
 ]
 
+# --- Provider-specific: Codex ---
+
+CodexEphemeralOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--ephemeral/--no-ephemeral",
+        help="Enable or disable Codex ephemeral mode.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+# --- Provider-specific: PI ---
+
+PiProviderOpt = Annotated[
+    str | None,
+    typer.Option("--provider", help="PI provider name.", rich_help_panel=RUN_PANEL),
+]
+
+PiThinkingOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--thinking",
+        help="PI thinking level: off, minimal, low, medium, high, or xhigh.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiToolsOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--tool",
+        "--tools",
+        help="PI tool to enable. Repeatable; forwarded as comma-separated --tools.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiNoToolsOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--no-tools/--with-tools",
+        help="Disable or enable PI built-in tools.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiNoSessionOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--no-session/--session",
+        help="Disable or enable PI session persistence.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiSessionDirOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--session-dir",
+        help="PI session storage directory.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiContinueOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--continue/--no-continue",
+        help="Continue the latest PI session.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiResumeOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--resume",
+        help="Resume a specific PI session target or partial id.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
+PiOfflineOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--offline/--no-offline",
+        help="Enable or disable PI offline startup mode.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
 # --- Prompt argument ---
 
 PromptArg = Annotated[

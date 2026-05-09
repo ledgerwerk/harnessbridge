@@ -3017,95 +3017,123 @@ def test_live_event_text_formats_opencode_session_events() -> None:
 # --- CLI refactor tests ---
 
 
-def test_root_help_is_small() -> None:
+def test_root_help_has_no_run_command() -> None:
     result = runner.invoke(app, ["--help"])
     output = result.output
-
-    # Visible options
-    assert "--version" in output
-    assert "--config-file" in output or "--config_file" in output
-    assert "--harness" in output
-    assert "--json" in output
-    assert "--verbose" in output
-
-    # Hidden provider options should NOT appear
-    assert "--copilot-permission-preset" not in output
-    assert "--opencode-disable-autocompact" not in output
-    assert "--pi-tool" not in output
-    assert "--artifact-dir" not in output
-    assert "--capture-strategy" not in output
-
-    # Commands should be listed
-    assert "run" in output
-    assert "config" in output
-    assert "preview" in output
+    assert result.exit_code == 0
+    assert " run " not in output
+    assert "opencode" in output
+    assert "copilot" in output
+    assert "codex" in output
+    assert "pi" in output
 
 
-def test_run_help_has_run_options() -> None:
+def test_root_run_command_removed() -> None:
     result = runner.invoke(app, ["run", "--help"])
+    assert result.exit_code != 0
+
+
+def test_pi_run_help_has_old_run_options() -> None:
+    result = runner.invoke(app, ["pi", "run", "--help"])
     output = result.output
-
-    assert "--harness" in output
-    assert "--model" in output
-    assert "--session-mode" in output or "--session_mode" in output
-    assert "--cwd" in output
-    assert "--timeout" in output
-    assert "--output" in output
-    assert "--artifact-dir" in output or "--artifact_dir" in output
-    assert "--live" in output
-
-
-def test_run_command_works(monkeypatch) -> None:
-    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
-    result = runner.invoke(app, ["run", "--harness", "codex", "Fix tests"])
+    normalized = " ".join(output.split())
     assert result.exit_code == 0
-    assert "SUCCESS" in result.stdout
+
+    for option in [
+        "--model",
+        "--variant",
+        "--session-mode",
+        "--title",
+        "--cwd",
+        "--timeout",
+        "--done-file",
+        "--prompt-template-file",
+        "--read-root",
+        "--write-root",
+        "--env",
+        "--env-file",
+        "--artifact-dir",
+        "--transcript-dir",
+        "--stdout-transcript",
+        "--stderr-transcript",
+        "--event-transcript",
+        "--result-file",
+        "--save-final-message",
+        "--markdown-report",
+        "--collect-events",
+        "--collect-usage",
+        "--event-filter",
+        "--show-events",
+        "--hide-stdout",
+        "--output",
+        "--view",
+        "--json",
+        "--live",
+        "--live-view",
+        "--present-live",
+        "--live-style",
+        "--live-max-steps",
+        "--rich",
+        "--verbosity",
+    ]:
+        assert option in normalized
 
 
-def test_legacy_root_options_still_work(monkeypatch) -> None:
-    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
-    result = runner.invoke(
-        app, ["--harness", "codex", "--capture-strategy", "full", "prompt", "Fix tests"]
-    )
+def test_pi_run_help_has_short_pi_options() -> None:
+    result = runner.invoke(app, ["pi", "run", "--help"])
+    output = result.output
     assert result.exit_code == 0
-    assert "SUCCESS" in result.stdout
+
+    assert "--provider" in output
+    assert "--thinking" in output
+    assert "--tool" in output
+    assert "--no-tools" in output
+    assert "--no-session" in output
+    assert "--session-dir" in output
+    assert "--continue" in output
+    assert "--resume" in output
+    assert "--offline" in output
+
+    assert "--pi-provider" not in output
+    assert "--pi-thinking" not in output
+    assert "--pi-tool" not in output
 
 
-def test_command_options_override_legacy_root_options(monkeypatch) -> None:
+def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     captured: dict[str, object] = {}
 
     def fake_run_once(**kwargs):
-        captured["harness"] = kwargs.get("harness")
+        captured.update(kwargs)
         return _sample_result()
 
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
     result = runner.invoke(
-        app, ["--harness", "codex", "run", "--harness", "opencode", "Fix tests"]
+        app,
+        [
+            "pi",
+            "run",
+            "--model",
+            "gpt-5-mini",
+            "--variant",
+            "high",
+            "--provider",
+            "openai",
+            "--thinking",
+            "high",
+            "--artifact-dir",
+            str(tmp_path / "artifacts"),
+            "--collect-usage",
+            "Fix tests",
+        ],
     )
+
     assert result.exit_code == 0
-    assert captured["harness"] == "opencode"
-
-
-def test_run_alias_matches_prompt(monkeypatch) -> None:
-    run_captured: dict[str, object] = {}
-    prompt_captured: dict[str, object] = {}
-
-    def fake_run_once_factory(store):
-        def fake_run_once(**kwargs):
-            store["prompt"] = kwargs.get("prompt")
-            store["harness"] = kwargs.get("harness")
-            return _sample_result()
-
-        return fake_run_once
-
-    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once_factory(run_captured))
-    runner.invoke(app, ["run", "--harness", "codex", "Fix tests"])
-
-    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once_factory(prompt_captured))
-    runner.invoke(app, ["--harness", "codex", "prompt", "Fix tests"])
-
-    assert run_captured["prompt"] == prompt_captured["prompt"]
-    assert run_captured["harness"] == prompt_captured["harness"]
+    assert captured["harness"] == "pi"
+    assert captured["model"] == "gpt-5-mini"
+    assert captured["variant"] == "high"
+    assert captured["collect_usage"] is True
+    assert captured["pi_provider"] == "openai"
+    assert captured["pi_thinking"] == "high"
 
 
 def test_provider_wrapper_sets_harness(monkeypatch) -> None:
@@ -3121,15 +3149,30 @@ def test_provider_wrapper_sets_harness(monkeypatch) -> None:
     assert captured["harness"] == "opencode"
 
 
-def test_provider_wrapper_short_options() -> None:
+def test_opencode_run_uses_short_options_not_prefixed() -> None:
     result = runner.invoke(app, ["opencode", "run", "--help"])
     output = result.output
 
-    # Short option names should be present
     assert "--disable-autocompact" in output
-
-    # Prefixed names should NOT be present
     assert "--opencode-disable-autocompact" not in output
+    assert "--artifact-dir" in output
+
+
+def test_copilot_run_uses_short_options_not_prefixed() -> None:
+    result = runner.invoke(app, ["copilot", "run", "--help"])
+    output = result.output
+
+    assert "--permission-preset" in output
+    assert "--copilot-permission-preset" not in output
+    assert "--artifact-dir" in output
+
+
+def test_codex_run_has_codex_ephemeral_short_option() -> None:
+    result = runner.invoke(app, ["codex", "run", "--help"])
+    output = result.output
+
+    assert "--ephemeral" in output
+    assert "--codex-ephemeral" not in output
 
 
 def test_config_example_includes_provider_sections() -> None:

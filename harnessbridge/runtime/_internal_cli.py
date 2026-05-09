@@ -84,7 +84,6 @@ from harnessbridge.utils import (
 
 
 def register_runtime_commands(app: typer.Typer) -> None:
-    app.command("run")(run_command)
     app.command("prompt", hidden=True)(prompt_command)
     app.command("file")(file_command)
     app.command("replay")(replay_command)
