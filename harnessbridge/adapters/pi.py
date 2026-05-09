@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+from harnessbridge.config import HarnessExtensions
+from harnessbridge.errors import LaunchError
+from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.models import RunStatus, RuntimeEventPayload, StructuredOutputMode
+from harnessbridge.adapters.pi_support import PiRuntimeConfig
+from harnessbridge.adapters.pi_support import build_command_flags as _build_command_flags
+from harnessbridge.adapters.pi_support import normalize_thinking_level as _normalize_thinking_level
+from harnessbridge.adapters.pi_support import provider_metadata as _provider_metadata
+
+
+class PiHarness(BaseHarness):
+    name = "pi"
+    executable = "pi"
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        live_output: bool = False,
+        structured_output: bool = False,
+        final_message_path: str | None = None,
+        session_title: str | None = None,
+        extensions: HarnessExtensions | None = None,
+    ) -> list[str]:
+        del live_output, final_message_path, session_title
+        self.require_no_agent_name(agent_name)
+        pi_config = extensions.pi if extensions is not None else None
+        if variant is not None:
+            resolved_variant = _normalize_thinking_level(variant)
+            if pi_config is None:
+                pi_config = PiRuntimeConfig(
+                    variant=resolved_variant,
+                    thinking=resolved_variant,
+                )
+            elif pi_config.variant not in {None, resolved_variant}:
+                raise LaunchError("PI options --variant and --pi-thinking conflict.")
+            else:
+                pi_config = replace(
+                    pi_config,
+                    variant=resolved_variant,
+                    thinking=resolved_variant,
+                )
+        command = [
+            self.executable,
+            "-p",
+            "--mode",
+            "json" if structured_output else "text",
+        ]
+        if model:
+            command.extend(["--model", model])
+        command.extend(_build_command_flags(pi_config, model=model))
+        return command
+
+    def supports_structured_output(self) -> bool:
+        return True
+
+    def supports_usage(self) -> bool:
+        return True
+
+    def supports_sessions(self) -> bool:
+        return True
+
+    def structured_output_mode(self) -> StructuredOutputMode:
+        return "event-stream"
+
+    def completion_hint(self) -> str | None:
+        return "pi --print exits after one-shot completion"
+
+    def classify_terminal_event(
+        self,
+        event: RuntimeEventPayload,
+    ) -> RunStatus | None:
+        if event.get("type") in {"agent_end", "turn_end"}:
+            return RunStatus.SUCCEEDED
+        return None
+
+    def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]:
+        if primary_config_root is None:
+            return {}
+        harness_root = primary_config_root / "harnesses" / self.name
+        if not harness_root.exists() or not harness_root.is_dir():
+            return {}
+        return {"PI_CODING_AGENT_DIR": str(harness_root)}
+
+    def provider_metadata(
+        self, *, extensions: HarnessExtensions | None = None
+    ) -> dict[str, object] | None:
+        if extensions is None:
+            return None
+        return _provider_metadata(extensions.pi)
+
+    def prompt_via_stdin(self) -> bool:
+        return True
+
+    def session_update_from_event(
+        self,
+        event: RuntimeEventPayload,
+    ) -> dict[str, str]:
+        if event.get("type") != "session":
+            return {}
+        session_id = event.get("id")
+        if not isinstance(session_id, str):
+            return {}
+        return {"session_id": session_id}

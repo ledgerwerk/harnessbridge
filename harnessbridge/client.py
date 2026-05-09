@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+from harnessbridge.errors import LaunchError
+from harnessbridge.models import (
+    PreviewResult,
+    RunResult,
+    RunStreamItem,
+    SessionMode,
+)
+from harnessbridge.requests import RunRequest
+from harnessbridge.runtime._internal_supervisor import (
+    build_preview,
+    run_once,
+    run_stream,
+)
+from harnessbridge.sessions import SessionManager
+
+
+@dataclass(slots=True)
+class HarnessClient:
+    harness: str
+    cwd: str | Path | None = None
+    session_mode: SessionMode = "transient"
+    env: dict[str, str] | None = None
+    config: Any = None
+    model: str | None = None
+    variant: str | None = None
+    agent_name: str | None = None
+    timeout: float | None = None
+
+    _session_manager: SessionManager | None = field(
+        default=None, init=False, repr=False
+    )
+
+    def run(
+        self,
+        prompt: str | RunRequest,
+        **overrides: Any,
+    ) -> RunResult:
+        kwargs = self._build_kwargs(prompt, overrides)
+        return run_once(**kwargs)
+
+    def stream(
+        self,
+        prompt: str | RunRequest,
+        **overrides: Any,
+    ) -> Iterator[RunStreamItem]:
+        kwargs = self._build_kwargs(prompt, overrides)
+        return run_stream(**kwargs)
+
+    def preview(
+        self,
+        prompt: str | RunRequest,
+        **overrides: Any,
+    ) -> PreviewResult:
+        kwargs = self._build_kwargs(prompt, overrides)
+        return build_preview(**kwargs)
+
+    @property
+    def sessions(self) -> SessionManager:
+        if self._session_manager is None:
+            object.__setattr__(
+                self,
+                "_session_manager",
+                SessionManager(harness=self.harness, session_mode=self.session_mode),
+            )
+        return self._session_manager
+
+    def _build_kwargs(
+        self,
+        prompt: str | RunRequest,
+        overrides: dict[str, Any],
+    ) -> dict[str, Any]:
+        if isinstance(prompt, RunRequest):
+            request = prompt
+            prompt_text: str | None = request.prompt
+        else:
+            request = None
+            prompt_text = prompt
+
+        kwargs: dict[str, Any] = {
+            "prompt": prompt_text,
+            "harness": self.harness,
+            "cwd": str(self.cwd) if self.cwd is not None else None,
+            "session_mode": self.session_mode,
+            "model": self.model,
+            "variant": self.variant,
+            "agent_name": self.agent_name,
+            "timeout": self.timeout,
+            "env": self.env,
+        }
+
+        if request is not None:
+            if request.session is not None:
+                raise LaunchError(
+                    "RunRequest.session is not implemented yet. Use harness-specific "
+                    "resume options for now."
+                )
+            if request.timeout is not None:
+                if isinstance(request.timeout, timedelta):
+                    kwargs["timeout"] = request.timeout.total_seconds()
+                else:
+                    kwargs["timeout"] = request.timeout
+            if request.title is not None:
+                kwargs["title"] = request.title
+            if request.session_policy == "keep":
+                kwargs["session_mode"] = "persistent"
+            elif request.session_policy == "discard":
+                kwargs["session_mode"] = "transient"
+            if request.capture == "minimal":
+                kwargs["capture_strategy"] = "tail"
+            elif request.capture == "off":
+                kwargs["capture_strategy"] = "off"
+            if request.workspace_roots:
+                roots = tuple(str(path) for path in request.workspace_roots)
+                kwargs["read_roots"] = roots
+                kwargs["write_roots"] = roots
+
+        kwargs.update(overrides)
+        return kwargs

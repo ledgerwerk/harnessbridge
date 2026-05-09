@@ -1,0 +1,3009 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from harnessbridge import __version__
+from harnessbridge.cli.cli_options import CLIOptions
+from harnessbridge.runtime._internal_cli_root import _should_use_rich_output
+from harnessbridge.runtime._internal_cli_root import app
+from harnessbridge.commands import CommandInvocation
+from harnessbridge.adapters.copilot_sessions import CopilotSession
+from harnessbridge.errors import LaunchError, UnsupportedHarnessError
+from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.opencode import OpenCodeHarness
+from harnessbridge.models import (
+    AssistantFrame,
+    HarnessCapabilities,
+    PreviewResult,
+    RunResult,
+    RunStatus,
+    RunStreamItem,
+    TokenUsage,
+)
+from harnessbridge.adapters.opencode_support import OpenCodeSession
+from harnessbridge.rendering.live import live_event_text, live_status_text
+from harnessbridge.runtime.registry import ListedRun
+from harnessbridge.utils import result_to_dict
+from harnessbridge.versioning import get_version
+
+_CLI_MOD = "harnessbridge.runtime._internal_cli"
+_CLI_ROOT_MOD = "harnessbridge.runtime._internal_cli_root"
+
+
+def _make_runner() -> CliRunner:
+    try:
+        return CliRunner(mix_stderr=False)
+    except TypeError:
+        return CliRunner()
+
+
+runner = _make_runner()
+_ORIGINAL_SUBPROCESS_POPEN = subprocess.Popen
+
+
+class FakeCLIAdapter(BaseHarness):
+    def __init__(
+        self,
+        name: str,
+        *,
+        available: bool = True,
+        structured_output: bool = True,
+        final_message_file: bool = False,
+        completion_hint: str | None = None,
+    ) -> None:
+        self.name = name
+        self.executable = name
+        self._available = available
+        self._structured_output = structured_output
+        self._final_message_file = final_message_file
+        self._completion_hint = completion_hint
+        self._reject_agent_name = name == "codex"
+
+    def is_available(self) -> bool:
+        return self._available
+
+    def supports_native_completion(self) -> bool:
+        return True
+
+    def supports_structured_output(self) -> bool:
+        return self._structured_output
+
+    def default_structured_output(self) -> bool:
+        return self._structured_output
+
+    def supports_final_message_file(self) -> bool:
+        return self._final_message_file
+
+    def completion_hint(self) -> str | None:
+        return self._completion_hint
+
+    def inject_prompt_suffix(self, prompt: str, done_file: str | None) -> str:
+        if done_file is None:
+            return prompt
+        return f"{prompt}\n\n{done_file}"
+
+    def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]:
+        if primary_config_root is None:
+            return {}
+        harness_root = primary_config_root / "harnesses" / self.name
+        if self.name == "opencode":
+            config_file = harness_root / "config.json"
+            if config_file.exists() and config_file.is_file():
+                return {"OPENCODE_CONFIG": str(config_file)}
+            if harness_root.exists() and harness_root.is_dir():
+                return {"OPENCODE_CONFIG_DIR": str(harness_root)}
+            return {}
+        if self.name == "codex" and harness_root.exists() and harness_root.is_dir():
+            return {"CODEX_HOME": str(harness_root)}
+        if self.name == "copilot" and harness_root.exists() and harness_root.is_dir():
+            return {"COPILOT_HOME": str(harness_root)}
+        if self.name == "pi" and harness_root.exists() and harness_root.is_dir():
+            return {"PI_CODING_AGENT_DIR": str(harness_root)}
+        return {}
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        live_output: bool = False,
+        structured_output: bool = False,
+        final_message_path: str | None = None,
+        session_title: str | None = None,
+        extensions: object | None = None,
+    ) -> list[str]:
+        del (
+            model,
+            variant,
+            live_output,
+            structured_output,
+            final_message_path,
+            session_title,
+            extensions,
+        )
+        if self._reject_agent_name and agent_name:
+            raise LaunchError(f"Harness {self.name!r} does not support --agent.")
+        return [self.executable, prompt]
+
+
+def _sample_result() -> RunResult:
+    timestamp = datetime(2026, 4, 16, tzinfo=timezone.utc)
+    return RunResult(
+        harness="codex",
+        status=RunStatus.SUCCEEDED,
+        prompt="fix tests",
+        cwd="/tmp/project",
+        command=["codex", "exec", "fix tests"],
+        returncode=0,
+        pid=123,
+        started_at=timestamp,
+        finished_at=timestamp,
+        duration_seconds=0.0,
+        completion_method="process_exit",
+        stdout="done",
+        stderr="",
+        done_file=None,
+        event_count=0,
+        stdout_bytes=4,
+        stderr_bytes=0,
+        capture_strategy="full",
+    )
+
+
+def _sample_preview(*, final_prompt: str = "wrapped prompt") -> PreviewResult:
+    return PreviewResult(
+        harness_name="opencode",
+        resolved_model="github-copilot/gpt-5-mini",
+        resolved_agent_name="build",
+        resolved_variant="high",
+        resolved_session_mode="transient",
+        run_cwd="/repo",
+        resolved_done_file=None,
+        resolved_prompt_template_file="/repo/prompt_template.md",
+        session_title="rtd:abcd1234: wrapped prompt",
+        structured_output=False,
+        final_message_path=None,
+        command=[
+            "opencode",
+            "run",
+            "--model",
+            "github-copilot/gpt-5-mini",
+            "--variant",
+            "high",
+            final_prompt,
+        ],
+        command_display=(
+            "opencode run --model github-copilot/gpt-5-mini --variant high "
+            f"'{final_prompt}'"
+        ),
+        discovered_config_files=["/repo/.harnessbridge/config.toml"],
+        primary_config_root="/repo/.harnessbridge",
+        value_sources={
+            "harness": {"origin": "cli", "path": None, "section": None},
+            "model": {"origin": "cli", "path": None, "section": None},
+            "variant": {
+                "origin": "config",
+                "path": "/repo/.harnessbridge/config.toml",
+                "section": "harnesses.opencode",
+            },
+        },
+        harness_config_env={
+            "OPENCODE_CONFIG_DIR": "/repo/.harnessbridge/harnesses/opencode"
+        },
+        provider_env={"OPENCODE_DISABLE_AUTOCOMPACT": "true"},
+        env_keys_applied=["OPENCODE_CONFIG_DIR", "OPENCODE_DISABLE_AUTOCOMPACT"],
+        provider_settings={
+            "auto_title": True,
+            "title_prefix": "rtd",
+            "disable_autocompact": True,
+            "permission_json": "<set>",
+        },
+        provider_metadata={
+            "provider": "opencode",
+            "auto_title": True,
+            "title_prefix": "rtd",
+            "disable_autocompact": True,
+            "permission_json_set": True,
+        },
+        harness_capabilities=HarnessCapabilities(
+            supports_native_completion=True,
+            supports_structured_output=True,
+            default_structured_output=False,
+            supports_final_message_file=False,
+            completion_mode="hybrid",
+            supports_live_events=True,
+        ),
+        original_prompt="wrapped prompt",
+        final_prompt=final_prompt,
+        prompt_hash="abcd1234",
+        prompt_preview=final_prompt,
+        original_chars=len("wrapped prompt"),
+        final_chars=len(final_prompt),
+        templated=False,
+        done_file_suffix_injected=False,
+        prompt_tokens_estimated=42,
+        prompt_after_template="wrapped prompt",
+        prompt_after_command_expansion=final_prompt,
+        expanded_commands=(
+            CommandInvocation(
+                name="review",
+                raw_line="/review harnessbridge/cli.py",
+                args=("harnessbridge/cli.py",),
+                source_path=Path("/repo/.harnessbridge/commands/review.md"),
+            ),
+        ),
+    )
+
+
+def _sample_listed_run(
+    *,
+    state: str = "stale",
+    age_seconds: float = 5.0,
+) -> ListedRun:
+    return ListedRun(
+        run_id="run-123",
+        pid=123,
+        pgid=123,
+        parent_pid=99,
+        harness="codex",
+        command=["codex", "exec", "fix tests"],
+        cwd="/tmp/project",
+        started_at="2026-04-16T00:00:00+00:00",
+        prompt_hash="abc123",
+        provider=None,
+        session_id=None,
+        session_title=None,
+        hostname="host",
+        registry_path="/tmp/harnessbridge/runs/run-123.json",
+        state=state,
+        age_seconds=age_seconds,
+    )
+
+
+def _sample_cli_options(**overrides: object) -> CLIOptions:
+    values: dict[str, object] = {
+        "harness": None,
+        "model": None,
+        "agent_name": None,
+        "variant": None,
+        "session_mode": None,
+        "title": None,
+        "codex_ephemeral": None,
+        "copilot_permission_preset": None,
+        "copilot_add_dirs": None,
+        "copilot_allow_all_paths": None,
+        "copilot_allow_tools": None,
+        "copilot_deny_tools": None,
+        "copilot_allow_urls": None,
+        "copilot_deny_urls": None,
+        "copilot_allow_all_urls": None,
+        "copilot_continue": None,
+        "copilot_resume": None,
+        "opencode_auto_title": None,
+        "opencode_title_prefix": None,
+        "opencode_disable_prune": None,
+        "opencode_disable_autocompact": None,
+        "opencode_disable_claude_code_skills": None,
+        "opencode_disable_default_plugins": None,
+        "opencode_permission_json": None,
+        "pi_provider": None,
+        "pi_thinking": None,
+        "pi_tools": None,
+        "pi_no_tools": None,
+        "pi_no_session": None,
+        "pi_session_dir": None,
+        "pi_continue": None,
+        "pi_resume": None,
+        "pi_offline": None,
+        "config_file": None,
+        "cwd": None,
+        "read_roots": None,
+        "write_roots": None,
+        "timeout": None,
+        "done_file": None,
+        "prompt_template_file": None,
+        "artifact_dir": None,
+        "transcript_dir": None,
+        "stdout_transcript_path": None,
+        "stderr_transcript_path": None,
+        "event_transcript_path": None,
+        "result_file": None,
+        "save_final_message_path": None,
+        "markdown_report_path": None,
+        "capture_strategy": None,
+        "max_stdout_bytes": None,
+        "max_stderr_bytes": None,
+        "max_combined_output_bytes": None,
+        "collect_events": None,
+        "collect_usage": None,
+        "event_filter": (),
+        "show_events": False,
+        "hide_stdout": False,
+        "env_items": (),
+        "env_file": None,
+        "output_mode": None,
+        "view_mode": None,
+        "json_output": None,
+        "live_output": False,
+        "live_view": None,
+        "present_live": False,
+        "live_style": "plain",
+        "live_max_steps": 12,
+        "live_include_stdout": False,
+        "rich_output": None,
+        "verbosity": "normal",
+    }
+    values.update(overrides)
+    return CLIOptions(**values)
+
+
+def _sample_opencode_session(
+    session_id: str = "ses_123",
+    title: str = "rtd:12345678: fix tests",
+) -> OpenCodeSession:
+    return OpenCodeSession(
+        session_id=session_id,
+        title=title,
+        raw_line=title,
+    )
+
+
+def _sample_copilot_session(
+    session_id: str = "copilot-123",
+    title: str = "rtd:12345678: fix tests",
+) -> CopilotSession:
+    return CopilotSession(
+        session_id=session_id,
+        title=title,
+        raw_line=title,
+        path=f"/tmp/{session_id}",
+    )
+
+
+def test_prompt_command_works(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+    assert "Duration: 0.0s" in result.stdout
+    assert "Completion: process_exit" in result.stdout
+    assert "Stop: completed normally" in result.stdout
+    assert "CWD: /tmp/project" in result.stdout
+    assert "Capture: full" in result.stdout
+    assert "Events: 0" in result.stdout
+    assert "Stdout: 4 bytes" in result.stdout
+    assert "Stderr: 0 bytes" in result.stdout
+
+
+def test_human_output_renders_usage_section(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.usage = TokenUsage(input_tokens=177, output_tokens=47, total_tokens=224)
+    sample.usage_source = "message_end"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "Usage:" in result.stdout
+    assert "Input tokens: 177" in result.stdout
+    assert "Output tokens: 47" in result.stdout
+    assert "Total tokens: 224" in result.stdout
+    assert "Source: message_end" in result.stdout
+
+
+def test_file_command_combines_files_in_order(monkeypatch, tmp_path) -> None:
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    first.write_text("fix tests", encoding="utf-8")
+    second.write_text("run lint", encoding="utf-8")
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["file", str(first), str(second)])
+
+    assert result.exit_code == 0
+    assert captured["prompt"] == "fix tests\n\nrun lint"
+
+
+def test_file_command_reads_stdin(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["file", "-"], input="fix tests from stdin")
+
+    assert result.exit_code == 0
+    assert captured["prompt"] == "fix tests from stdin"
+
+
+def test_global_options_are_forwarded(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    prompt_template_file = tmp_path / "prompt_template.md"
+    env_file = tmp_path / ".env"
+    stdout_transcript = tmp_path / "stdout.log"
+    stderr_transcript = tmp_path / "stderr.log"
+    event_transcript = tmp_path / "events.jsonl"
+    config_file.write_text("", encoding="utf-8")
+    prompt_template_file.write_text("{{prompt}}", encoding="utf-8")
+    env_file.write_text("FROM_FILE=file\nSHARED=file\n", encoding="utf-8")
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "codex",
+            "--model",
+            "gpt-4",
+            "--agent",
+            "build",
+            "--variant",
+            "high",
+            "--config-file",
+            str(config_file),
+            "--prompt-template-file",
+            str(prompt_template_file),
+            "--stdout-transcript",
+            str(stdout_transcript),
+            "--stderr-transcript",
+            str(stderr_transcript),
+            "--event-transcript",
+            str(event_transcript),
+            "--capture-strategy",
+            "tail",
+            "--max-stdout-bytes",
+            "100",
+            "--max-stderr-bytes",
+            "200",
+            "--max-combined-output-bytes",
+            "300",
+            "--collect-events",
+            "--env-file",
+            str(env_file),
+            "--env",
+            "FROM_CLI=cli",
+            "--env",
+            "SHARED=cli",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "codex"
+    assert captured["model"] == "gpt-4"
+    assert captured["agent_name"] == "build"
+    assert captured["variant"] == "high"
+    assert captured["config_file"] == str(config_file)
+    assert captured["prompt_template_file"] == str(prompt_template_file)
+    assert captured["stdout_transcript_path"] == str(stdout_transcript)
+    assert captured["stderr_transcript_path"] == str(stderr_transcript)
+    assert captured["event_transcript_path"] == str(event_transcript)
+    assert captured["capture_strategy"] == "tail"
+    assert captured["max_stdout_bytes"] == 100
+    assert captured["max_stderr_bytes"] == 200
+    assert captured["max_combined_output_bytes"] == 300
+    assert captured["collect_events"] is True
+    assert captured["env"] == {
+        "FROM_FILE": "file",
+        "FROM_CLI": "cli",
+        "SHARED": "cli",
+    }
+
+
+def test_live_option_is_forwarded(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["--harness", "codex", "--live", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert captured["live_output"] is True
+    assert callable(captured["on_stdout_line"])
+    assert callable(captured["on_stderr_line"])
+
+
+def test_present_live_alias_enables_presentation_callbacks(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "codex", "--present-live", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["live_output"] is True
+    assert callable(captured["on_event"])
+
+
+def test_live_view_presentation_falls_back_to_spinner_without_structured_support(
+    monkeypatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeCapabilities:
+        supports_structured_output = False
+        default_structured_output = False
+
+    class FakeHarness:
+        def capabilities(self):
+            return FakeCapabilities()
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.get_harness",
+        lambda name: FakeHarness(),
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "codex", "--present-live", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["on_event"] is None
+
+
+def test_output_json_keeps_stdout_machine_readable_with_present_live(
+    monkeypatch,
+) -> None:
+    def fake_run_once(**kwargs):
+        on_event = kwargs.get("on_event")
+        on_stderr = kwargs.get("on_stderr_line")
+        if callable(on_event):
+            on_event({"type": "turn.started", "message": "running"}, "")
+            on_event({"type": "turn.completed", "message": "done"}, "")
+        if callable(on_stderr):
+            on_stderr("warn\n")
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "codex",
+            "--output",
+            "json",
+            "--present-live",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["harness"] == "codex"
+    assert "[live]" in result.stderr
+
+
+def test_transcript_dir_sets_default_transcript_paths(monkeypatch, tmp_path) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    transcript_dir = tmp_path / "artifacts"
+    result = runner.invoke(
+        app,
+        ["--transcript-dir", str(transcript_dir), "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["stdout_transcript_path"] == str(transcript_dir / "stdout.log")
+    assert captured["stderr_transcript_path"] == str(transcript_dir / "stderr.log")
+    assert captured["event_transcript_path"] == str(transcript_dir / "events.jsonl")
+
+
+def test_ps_command_renders_tracked_runs(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.list_registered_runs",
+        lambda: [_sample_listed_run()],
+    )
+
+    result = runner.invoke(app, ["ps"])
+
+    assert result.exit_code == 0
+    assert (
+        "stale run-123 harness=codex pid=123 pgid=123 age=5.0s cwd=/tmp/project"
+        in result.stdout
+    )
+
+
+def test_ps_command_prints_json(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.list_registered_runs",
+        lambda: [_sample_listed_run(state="running", age_seconds=1.5)],
+    )
+
+    result = runner.invoke(app, ["--output", "json", "ps"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload[0]["run_id"] == "run-123"
+    assert payload[0]["state"] == "running"
+
+
+def test_kill_command_targets_registered_run(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.stop_registered_run",
+        lambda run_id: {
+            "run_id": run_id,
+            "state": "dead",
+            "stop_method": "sigterm",
+            "pid": 123,
+            "pgid": 123,
+        },
+    )
+
+    result = runner.invoke(app, ["kill", "run-123"])
+
+    assert result.exit_code == 0
+    assert "stopped run-123 state=dead via sigterm pid=123 pgid=123" in result.stdout
+
+
+def test_cleanup_stale_command_renders_cleaned_runs(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.cleanup_stale_runs",
+        lambda: [
+            {
+                "run_id": "run-123",
+                "state": "dead",
+                "stop_method": "sigkill",
+                "pid": 123,
+                "pgid": 123,
+            }
+        ],
+    )
+
+    result = runner.invoke(app, ["cleanup", "--stale"])
+
+    assert result.exit_code == 0
+    assert "cleaned run-123 state=dead via sigkill pid=123 pgid=123" in result.stdout
+
+
+def test_opencode_sessions_list_renders_human_output(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_opencode_sessions",
+        lambda max_count=None: [
+            _sample_opencode_session("ses_1", "rtd:11111111: fix tests"),
+            _sample_opencode_session("ses_2", "manual title"),
+        ],
+    )
+
+    result = runner.invoke(app, ["opencode", "sessions", "list"])
+
+    assert result.exit_code == 0
+    assert "ses_1 rtd:11111111: fix tests" in result.stdout
+    assert "ses_2 manual title" in result.stdout
+
+
+def test_opencode_sessions_list_prints_json(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_opencode_sessions",
+        lambda max_count=None: [_sample_opencode_session()],
+    )
+
+    result = runner.invoke(app, ["--output", "json", "opencode", "sessions", "list"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload[0]["session_id"] == "ses_123"
+
+
+def test_opencode_sessions_delete_requires_yes(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._delete_opencode_session",
+        lambda session_id: None,
+    )
+
+    result = runner.invoke(app, ["opencode", "sessions", "delete", "ses_123"])
+
+    assert result.exit_code == 1
+    assert "--yes" in result.stderr
+
+
+def test_opencode_sessions_delete_calls_cli_with_yes(monkeypatch) -> None:
+    captured: dict[str, str] = {}
+
+    def fake_delete(session_id: str) -> None:
+        captured["session_id"] = session_id
+
+    monkeypatch.setattr(f"{_CLI_ROOT_MOD}._delete_opencode_session", fake_delete)
+
+    result = runner.invoke(
+        app,
+        ["opencode", "sessions", "delete", "ses_123", "--yes"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["session_id"] == "ses_123"
+
+
+def test_opencode_sessions_clear_harnessbridge_uses_resolved_prefix(monkeypatch) -> None:
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_opencode_title_prefix",
+        lambda options: "rtd",
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_opencode_sessions",
+        lambda max_count=None: [
+            _sample_opencode_session("ses_1", "rtd:11111111: fix tests"),
+            _sample_opencode_session("ses_2", "manual title"),
+        ],
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._delete_opencode_session",
+        lambda session_id: deleted.append(session_id),
+    )
+
+    result = runner.invoke(
+        app,
+        ["opencode", "sessions", "clear-harnessbridge", "--yes"],
+    )
+
+    assert result.exit_code == 0
+    assert deleted == ["ses_1"]
+    assert "deleted 1 opencode session" in result.stdout
+
+
+def test_opencode_sessions_clear_harnessbridge_strict_filters_titles(monkeypatch) -> None:
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_opencode_title_prefix",
+        lambda options: "rtd",
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_opencode_sessions",
+        lambda max_count=None: [
+            _sample_opencode_session("ses_1", "rtd:11111111: fix tests"),
+            _sample_opencode_session("ses_2", "rtd: fix tests"),
+        ],
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._delete_opencode_session",
+        lambda session_id: deleted.append(session_id),
+    )
+
+    result = runner.invoke(
+        app,
+        ["opencode", "sessions", "clear-harnessbridge", "--strict", "--yes"],
+    )
+
+    assert result.exit_code == 0
+    assert deleted == ["ses_1"]
+
+
+def test_copilot_sessions_list_command(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_copilot_home",
+        lambda options: Path("/tmp/copilot-home"),
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_copilot_sessions",
+        lambda *, copilot_home, max_count=None: [
+            _sample_copilot_session("copilot-1", "rtd:11111111: fix tests")
+        ],
+    )
+
+    result = runner.invoke(app, ["copilot", "sessions", "list"])
+
+    assert result.exit_code == 0
+    assert "copilot-1 rtd:11111111: fix tests" in result.stdout
+
+
+def test_copilot_sessions_delete_calls_backend_with_yes(monkeypatch) -> None:
+    captured: dict[str, str] = {}
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_copilot_home",
+        lambda options: Path("/tmp/copilot-home"),
+    )
+
+    def fake_delete(*, copilot_home: Path, session_id: str) -> None:
+        captured["copilot_home"] = str(copilot_home)
+        captured["session_id"] = session_id
+
+    monkeypatch.setattr(f"{_CLI_ROOT_MOD}._delete_copilot_session", fake_delete)
+
+    result = runner.invoke(
+        app,
+        ["copilot", "sessions", "delete", "copilot-1", "--yes"],
+    )
+
+    assert result.exit_code == 0
+    assert captured == {
+        "copilot_home": "/tmp/copilot-home",
+        "session_id": "copilot-1",
+    }
+
+
+def test_copilot_sessions_clear_harnessbridge_uses_resolved_prefix(monkeypatch) -> None:
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_copilot_title_prefix",
+        lambda options: "rtd",
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_copilot_home",
+        lambda options: Path("/tmp/copilot-home"),
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_copilot_sessions",
+        lambda *, copilot_home, max_count=None: [
+            _sample_copilot_session("copilot-1", "rtd:11111111: fix tests"),
+            _sample_copilot_session("copilot-2", "manual title"),
+        ],
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._delete_copilot_session",
+        lambda *, copilot_home, session_id: deleted.append(session_id),
+    )
+
+    result = runner.invoke(
+        app,
+        ["copilot", "sessions", "clear-harnessbridge", "--yes"],
+    )
+
+    assert result.exit_code == 0
+    assert deleted == ["copilot-1"]
+    assert "deleted 1 copilot session" in result.stdout
+
+
+def test_copilot_sessions_list_json_output(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._resolved_copilot_home",
+        lambda options: Path("/tmp/copilot-home"),
+    )
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}._list_copilot_sessions",
+        lambda *, copilot_home, max_count=None: [
+            _sample_copilot_session("copilot-1", "rtd:11111111: fix tests")
+        ],
+    )
+
+    result = runner.invoke(
+        app,
+        ["--output", "json", "copilot", "sessions", "list"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload[0]["session_id"] == "copilot-1"
+
+
+def test_auto_rich_output_uses_tty_and_dependency(monkeypatch) -> None:
+    options = _sample_cli_options()
+    monkeypatch.setattr(f"{_CLI_ROOT_MOD}.rich_available", lambda: True)
+    monkeypatch.setattr(
+        f"{_CLI_ROOT_MOD}.sys.stdout",
+        type("Stdout", (), {"isatty": lambda self: True})(),
+    )
+
+    assert _should_use_rich_output(options, "human") is True
+
+
+def test_compact_verbosity_keeps_human_output_minimal(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--verbosity", "compact", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+    assert "CWD: /tmp/project" not in result.stdout
+    assert "Stdout: 4 bytes" not in result.stdout
+
+
+def test_verbose_verbosity_adds_diagnostics(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.prompt_hash = "abc123"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--verbosity", "verbose", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "PID: 123" in result.stdout
+    assert "Prompt hash: abc123" in result.stdout
+
+
+def test_audit_view_enables_verbose_output_and_events(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.prompt_hash = "abc123"
+    sample.event_count = 1
+    sample.events = [
+        type(
+            "Event",
+            (),
+            {
+                "timestamp": datetime(2026, 4, 16, tzinfo=timezone.utc),
+                "source": "event",
+                "raw_line": '{"type":"turn.completed"}\n',
+                "event": {"type": "turn.completed", "message": "done"},
+            },
+        )()
+    ]
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--view", "audit", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "PID: 123" in result.stdout
+    assert "Prompt hash: abc123" in result.stdout
+    assert "Events:" in result.stdout
+    assert '"type": "turn.completed"' in result.stdout
+
+
+def test_compact_view_matches_compact_human_output(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--view", "compact", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+    assert "CWD: /tmp/project" not in result.stdout
+    assert "Stdout: 4 bytes" not in result.stdout
+
+
+def test_config_show_lists_discovered_layers_and_harness_env(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    config_root = tmp_path / "config-root"
+    harness_root = config_root / "harnesses" / "codex"
+    harness_root.mkdir(parents=True)
+    config_file = config_root / "config.toml"
+    config_file.write_text('harness = "codex"', encoding="utf-8")
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "config files:" in result.stdout
+    assert str(config_file.resolve()) in result.stdout
+    assert f"primary_config_root: {config_root.resolve()}" in result.stdout
+    assert "CODEX_HOME" in result.stdout
+
+
+def test_config_show_json_includes_layers_and_primary_root(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    config_root = tmp_path / "config-root"
+    harness_root = config_root / "harnesses" / "codex"
+    harness_root.mkdir(parents=True)
+    config_file = config_root / "config.toml"
+    config_file.write_text('harness = "codex"', encoding="utf-8")
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--output", "json", "config", "show"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["discovered_config_files"] == [str(config_file.resolve())]
+    assert payload["primary_config_root"] == str(config_root.resolve())
+    assert payload["harness_config_env"] == {"CODEX_HOME": str(harness_root)}
+
+
+def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["config", "init", "--project"])
+
+    assert result.exit_code == 0
+    config_root = tmp_path / ".harnessbridge"
+    assert (config_root / "config.toml").exists()
+    assert (config_root / "harnesses" / "codex").is_dir()
+    assert (config_root / "harnesses" / "copilot").is_dir()
+    assert (config_root / "harnesses" / "opencode").is_dir()
+    assert (config_root / "harnesses" / "pi").is_dir()
+    assert (config_root / "templates").is_dir()
+    assert (config_root / "commands").is_dir()
+
+
+def test_preview_prompt_renders_human_summary(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_preview.build_preview",
+        lambda **kwargs: _sample_preview(),
+    )
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.run_once",
+        lambda **kwargs: (_ for _ in ()).throw(
+            AssertionError("run_once should not be called")
+        ),
+    )
+
+    result = runner.invoke(app, ["preview", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "PREVIEW  opencode/github-copilot/gpt-5-mini" in result.stdout
+    assert "Value sources:" in result.stdout
+    assert "Commands:" in result.stdout
+    assert "Command:" in result.stdout
+    assert "Prompt preview:" in result.stdout
+
+
+def test_preview_file_reads_stdin(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_preview.build_preview",
+        lambda **kwargs: captured.update(kwargs)
+        or _sample_preview(final_prompt=kwargs["prompt"]),
+    )
+
+    result = runner.invoke(app, ["preview", "file", "-"], input="stdin preview")
+
+    assert result.exit_code == 0
+    assert captured["prompt"] == "stdin preview"
+    assert "stdin preview" in result.stdout
+
+
+def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_preview.build_preview",
+        lambda **kwargs: _sample_preview(),
+    )
+
+    result = runner.invoke(
+        app,
+        ["--output", "json", "preview", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "preview"
+    assert payload["version"] == 1
+    assert payload["schema_version"] == 1
+    assert payload["generated_at"]
+    assert payload["summary"]["harness"] == "opencode"
+    assert payload["config"]["value_sources"]["variant"]["section"] == (
+        "harnesses.opencode"
+    )
+    assert payload["harness"]["provider_settings"]["permission_json"] == "<set>"
+    assert payload["command"]["display"].startswith("opencode run")
+    assert payload["prepared"]["expanded_commands"][0]["name"] == "review"
+    assert payload["prompt"]["final_text"] == "wrapped prompt"
+    assert payload["prompt"]["estimated_tokens"] == 42
+
+
+def test_preview_prompt_shell_emits_command_only(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_preview.build_preview",
+        lambda **kwargs: _sample_preview(),
+    )
+
+    result = runner.invoke(app, ["preview", "--shell", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert result.stdout == (
+        "opencode run --model github-copilot/gpt-5-mini --variant high "
+        "'wrapped prompt'\n"
+    )
+
+
+def test_preview_shell_rejects_json_output(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_preview.build_preview",
+        lambda **kwargs: _sample_preview(),
+    )
+
+    result = runner.invoke(
+        app,
+        ["--output", "json", "preview", "--shell", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 2
+    assert "preview --shell cannot be combined with JSON output" in result.stderr
+
+
+def test_top_level_version_prints_package_version() -> None:
+    result = runner.invoke(app, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == __version__
+
+
+def test_get_version_falls_back_to_package_metadata(monkeypatch) -> None:
+    def fake_import_module(name: str) -> object:
+        raise ImportError(name)
+
+    monkeypatch.setattr("harnessbridge.versioning.import_module", fake_import_module)
+    monkeypatch.setattr("harnessbridge.versioning.pkg_version", lambda name: "9.9.9")
+
+    assert get_version() == "9.9.9"
+
+
+def test_get_version_returns_unknown_without_generated_or_installed_version(
+    monkeypatch,
+) -> None:
+    def fake_import_module(name: str) -> object:
+        raise ImportError(name)
+
+    def fake_pkg_version(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr("harnessbridge.versioning.import_module", fake_import_module)
+    monkeypatch.setattr("harnessbridge.versioning.pkg_version", fake_pkg_version)
+
+    assert get_version() == "0+unknown"
+
+
+def test_python_module_execution_prints_help(monkeypatch) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr(subprocess, "Popen", _ORIGINAL_SUBPROCESS_POPEN)
+    env = dict(os.environ)
+    pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = (
+        str(repo_root) if not pythonpath else f"{repo_root}{os.pathsep}{pythonpath}"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-m", "harnessbridge.cli.main", "--help"],
+        cwd=repo_root,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip()
+    assert "--version" in result.stdout
+
+
+def test_python_module_execution_prints_help_without_generated_version_file(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    package_root = repo_root / "harnessbridge"
+    copied_package_root = tmp_path / "harnessbridge"
+
+    shutil.copytree(
+        package_root,
+        copied_package_root,
+        ignore=shutil.ignore_patterns("__pycache__", "_version.py"),
+    )
+    monkeypatch.setattr(subprocess, "Popen", _ORIGINAL_SUBPROCESS_POPEN)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(tmp_path)
+
+    result = subprocess.run(
+        [sys.executable, "-m", "harnessbridge.cli.main", "--help"],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip()
+    assert "--version" in result.stdout
+
+
+def test_commands_list_and_show_use_resolved_command_definitions(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    commands_dir = tmp_path / "commands"
+    commands_dir.mkdir()
+    config_file.write_text("", encoding="utf-8")
+    (commands_dir / "review.md").write_text(
+        "\n".join(
+            [
+                "---",
+                "description: Review selected files",
+                "agent: review",
+                "---",
+                "Review:",
+                "$@",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    list_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "commands", "list"],
+    )
+    show_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "commands", "show", "review"],
+    )
+
+    assert list_result.exit_code == 0
+    assert "/review - Review selected files" in list_result.stdout
+    assert "bindings: agent=review" in list_result.stdout
+    assert show_result.exit_code == 0
+    assert "Description: Review selected files" in show_result.stdout
+    assert "Agent: review" in show_result.stdout
+    assert "Body:" in show_result.stdout
+    assert "Review:" in show_result.stdout
+
+
+def test_commands_list_json_output(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    commands_dir = tmp_path / "commands"
+    commands_dir.mkdir()
+    config_file.write_text("", encoding="utf-8")
+    (commands_dir / "test.md").write_text(
+        "---\ndescription: Run tests\n---\nRun tests\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--output", "json", "commands", "list"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload[0]["name"] == "test"
+    assert payload[0]["description"] == "Run tests"
+
+
+def test_commands_lint_expand_and_test_commands(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    commands_dir = tmp_path / "commands"
+    commands_dir.mkdir()
+    config_file.write_text("", encoding="utf-8")
+    (commands_dir / "review.md").write_text(
+        "\n".join(
+            [
+                "---",
+                "description: Review selected files",
+                "agent: review",
+                "---",
+                "Review these files:",
+                "$@",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    lint_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "commands", "lint", "review"],
+    )
+    expand_result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "commands",
+            "expand",
+            "/review foo.py bar.py",
+        ],
+    )
+    test_result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "commands",
+            "test",
+            "review",
+            "foo.py",
+        ],
+    )
+
+    assert lint_result.exit_code == 0
+    assert "OK /review" in lint_result.stdout
+    assert "runtime overrides: agent_name=review" in lint_result.stdout
+    assert expand_result.exit_code == 0
+    assert "Expanded text:" in expand_result.stdout
+    assert "Review these files:" in expand_result.stdout
+    assert "/review: /review foo.py bar.py" in expand_result.stdout
+    assert test_result.exit_code == 0
+    payload = json.loads(test_result.stdout)
+    assert payload["kind"] == "command_test"
+    assert payload["command_name"] == "review"
+    assert payload["expanded_text"] == "Review these files:\nfoo.py\n"
+    assert payload["runtime_overrides"]["agent_name"]["value"] == "review"
+
+
+def test_replay_result_file_renders_saved_result(tmp_path) -> None:
+    replay_file = tmp_path / "result.json"
+    replay_file.write_text(
+        json.dumps(result_to_dict(_sample_result())),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["replay", str(replay_file)])
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+    assert f"- replayed from: {replay_file}" in result.stdout
+
+
+def test_replay_events_jsonl_renders_filtered_events(tmp_path) -> None:
+    replay_file = tmp_path / "events.jsonl"
+    replay_file.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:00+00:00",
+                        "kind": "state",
+                        "state": "running",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:01+00:00",
+                        "kind": "event",
+                        "event": {"type": "turn.completed", "message": "done"},
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--event-filter", "turn.completed", "replay", str(replay_file)],
+    )
+
+    assert result.exit_code == 0
+    assert "timeline:" in result.stdout
+    assert "state: running" in result.stdout
+    assert "[turn.completed] done" in result.stdout
+    assert "terminal event: [turn.completed] done" in result.stdout
+
+
+def test_replay_events_jsonl_groups_repeated_events(tmp_path) -> None:
+    replay_file = tmp_path / "events.jsonl"
+    replay_file.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:00+00:00",
+                        "kind": "event",
+                        "event": {"type": "turn.completed", "message": "done"},
+                    }
+                ),
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:00+00:00",
+                        "kind": "event",
+                        "event": {"type": "turn.completed", "message": "done"},
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["replay", str(replay_file)])
+
+    assert result.exit_code == 0
+    assert "[turn.completed x2] done" in result.stdout
+
+
+def test_replay_events_jsonl_can_render_live_presentation(tmp_path) -> None:
+    replay_file = tmp_path / "events.jsonl"
+    replay_file.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:00+00:00",
+                        "kind": "state",
+                        "state": "running",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:01+00:00",
+                        "kind": "event",
+                        "event": {"type": "turn.started", "message": "running checks"},
+                    }
+                ),
+                json.dumps(
+                    {
+                        "ts": "2026-04-16T00:00:02+00:00",
+                        "kind": "event",
+                        "event": {"type": "turn.completed", "message": "done"},
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--present-live", "replay", str(replay_file)])
+
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert "[live]" in result.stderr
+    assert f"replayed from: {replay_file}" in result.stderr
+
+
+def test_replay_result_file_can_emit_jsonl(tmp_path) -> None:
+    replay_file = tmp_path / "result.json"
+    replay_file.write_text(
+        json.dumps(result_to_dict(_sample_result())),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--output", "jsonl", "replay", str(replay_file)])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "result"
+    assert payload["result"]["status"] == "succeeded"
+
+
+def test_config_show_prints_resolved_values(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                'model = "gpt-4"',
+                'prompt_template_file = "template.md"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "harness: codex" in result.stdout
+    assert "model: gpt-4" in result.stdout
+    assert "prompt_template_file: template.md" in result.stdout
+    assert "value sources:" in result.stdout
+    assert str(config_file.resolve()) in result.stdout
+
+
+def test_config_show_prints_json(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('harness = "codex"\njson = true', encoding="utf-8")
+
+    result = runner.invoke(
+        app, ["--config-file", str(config_file), "--json", "config", "show"]
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["harness"] == "codex"
+
+
+def test_config_show_includes_runtime_knobs(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                'capture_strategy = "tail"',
+                "max_stdout_bytes = 100",
+                "max_stderr_bytes = 200",
+                "max_combined_output_bytes = 300",
+                "collect_events = true",
+                "collect_usage = true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "capture_strategy: tail" in result.stdout
+    assert "max_stdout_bytes: 100" in result.stdout
+    assert "collect_events: True" in result.stdout
+    assert "collect_usage: True" in result.stdout
+
+
+def test_config_show_surfaces_opencode_provider_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "opencode"',
+                "",
+                "[opencode]",
+                'title_prefix = "rtd"',
+                "",
+                "[harnesses.opencode]",
+                "disable_autocompact = true",
+                'permission_json = \'{"allow":["read"]}\'',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "provider_env:" in result.stdout
+    assert "OPENCODE_DISABLE_AUTOCOMPACT: true" in result.stdout
+    assert "OPENCODE_PERMISSION" in result.stdout
+    assert "provider_settings:" in result.stdout
+    assert "permission_json: <set>" in result.stdout
+
+
+def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                "",
+                "[harnesses.codex]",
+                "ephemeral = true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "provider_settings:" in result.stdout
+    assert "ephemeral: True" in result.stdout
+
+
+def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                'session_mode = "persistent"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    show_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "config", "show"],
+    )
+    why_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "config", "why", "session_mode"],
+    )
+
+    assert show_result.exit_code == 0
+    assert "session_mode: persistent" in show_result.stdout
+    assert why_result.exit_code == 0
+    assert "field: session_mode" in why_result.stdout
+    assert "value: persistent" in why_result.stdout
+
+
+def test_config_show_surfaces_copilot_provider_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "copilot"',
+                "",
+                "[copilot]",
+                'title_prefix = "rtd"',
+                'permission_preset = "allow-all"',
+                'allow_tools = ["shell(ls)"]',
+                "",
+                "[harnesses.copilot]",
+                'add_dirs = ["../shared"]',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "provider_settings:" in result.stdout
+    assert "permission_preset: allow-all" in result.stdout
+    assert "add_dirs: ['../shared']" in result.stdout
+
+
+def test_config_trace_and_why_report_value_sources(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                'model = "gpt-4"',
+                "",
+                "[harnesses.codex]",
+                'variant = "high"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    trace_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "config", "trace"],
+    )
+    why_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--json", "config", "why", "variant"],
+    )
+
+    assert trace_result.exit_code == 0
+    assert "- model: gpt-4 (config from " in trace_result.stdout
+    assert why_result.exit_code == 0
+    payload = json.loads(why_result.stdout)
+    assert payload["version"] == 1
+    assert payload["schema_version"] == 1
+    assert payload["generated_at"]
+    assert payload["field"] == "variant"
+    assert payload["origin"] == "config"
+    assert payload["section"] == "harnesses.codex"
+
+
+def test_config_doctor_reports_missing_prompt_template(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                'prompt_template_file = "missing-template.md"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--json", "config", "doctor"],
+    )
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["version"] == 1
+    assert payload["schema_version"] == 1
+    assert payload["generated_at"]
+    assert payload["healthy"] is False
+    assert any(
+        "prompt_template_file does not exist" in item for item in payload["errors"]
+    )
+
+
+def test_prompt_command_forwards_copilot_cli_options(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "copilot",
+            "--copilot-permission-preset",
+            "allow-all",
+            "--copilot-add-dir",
+            "/tmp/work",
+            "--copilot-allow-tool",
+            "shell(ls)",
+            "--copilot-allow-url",
+            "github.com",
+            "--copilot-continue",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["copilot_permission_preset"] == "allow-all"
+    assert captured["copilot_add_dirs"] == ("/tmp/work",)
+    assert captured["copilot_allow_tools"] == ("shell(ls)",)
+    assert captured["copilot_allow_urls"] == ("github.com",)
+    assert captured["copilot_continue"] is True
+
+
+def test_prompt_command_forwards_pi_cli_options(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "pi",
+            "--variant",
+            "high",
+            "--pi-provider",
+            "openai",
+            "--pi-thinking",
+            "high",
+            "--pi-tool",
+            "read",
+            "--pi-tool",
+            "grep",
+            "--pi-session",
+            "--pi-resume",
+            "session-1",
+            "--pi-offline",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["variant"] == "high"
+    assert captured["pi_provider"] == "openai"
+    assert captured["pi_thinking"] == "high"
+    assert captured["pi_tools"] == ("read", "grep")
+    assert captured["pi_no_session"] is False
+    assert captured["pi_resume"] == "session-1"
+    assert captured["pi_offline"] is True
+
+
+def test_prompt_command_forwards_codex_ephemeral_option(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "codex",
+            "--codex-ephemeral",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["codex_ephemeral"] is True
+
+
+def test_prompt_command_forwards_session_mode(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "codex",
+            "--session-mode",
+            "persistent",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["session_mode"] == "persistent"
+
+
+def test_prompt_command_forwards_workspace_roots(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "codex",
+            "--read-root",
+            "../src",
+            "--write-root",
+            "./workspace",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["read_roots"] == ("../src",)
+    assert captured["write_roots"] == ("./workspace",)
+
+
+def test_config_show_surfaces_pi_provider_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "pi"',
+                "",
+                "[pi]",
+                'provider = "openai"',
+                "offline = true",
+                'variant = "medium"',
+                "",
+                "[harnesses.pi]",
+                'thinking = "high"',
+                'tools = ["read", "grep"]',
+                "no_session = true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code == 0
+    assert "provider_settings:" in result.stdout
+    assert "provider: openai" in result.stdout
+    assert "variant: high" in result.stdout
+    assert "thinking: high" in result.stdout
+    assert "tools: ['read', 'grep']" in result.stdout
+
+
+def test_config_show_json_masks_opencode_permission_payload(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "opencode"',
+                "",
+                "[harnesses.opencode]",
+                "disable_autocompact = true",
+                'permission_json = \'{"allow":["read"]}\'',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "harnessbridge.cli.cli_config.get_harness", lambda name: OpenCodeHarness()
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--output", "json", "config", "show"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["provider_settings"]["permission_json"] == "<set>"
+    assert payload["provider_env"]["OPENCODE_DISABLE_AUTOCOMPACT"] == "true"
+
+
+def test_config_example_prints_template_key() -> None:
+    result = runner.invoke(app, ["config", "example"])
+
+    assert result.exit_code == 0
+    assert "prompt_template_file" in result.stdout
+
+
+def test_harnesses_print_harness_capabilities(monkeypatch) -> None:
+    harnesses = {
+        "codex": FakeCLIAdapter(
+            "codex",
+            completion_hint="codex hint",
+            final_message_file=True,
+        ),
+        "copilot": FakeCLIAdapter("copilot", available=False),
+    }
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: tuple(harnesses))
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.iter_harnesses",
+        lambda: tuple(
+            type(
+                "Registration",
+                (),
+                {"name": name, "harness": harness, "source": "builtin"},
+            )()
+            for name, harness in harnesses.items()
+        ),
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: harnesses[name])
+
+    result = runner.invoke(app, ["harnesses"])
+
+    assert result.exit_code == 0
+    assert "codex: source=builtin available=True" in result.stdout
+    assert "usage=False" in result.stdout
+    assert "live_events=True" in result.stdout
+    assert "structured_output_mode=json-lines" in result.stdout
+    assert "sessions=False" in result.stdout
+    assert "copilot: source=builtin available=False" in result.stdout
+    assert "hint: codex hint" in result.stdout
+
+
+def test_doctor_succeeds_with_valid_setup(monkeypatch, tmp_path) -> None:
+    template_file = tmp_path / "prompt_template.md"
+    template_file.write_text("{{prompt}}", encoding="utf-8")
+    harness_root = tmp_path / "harnesses" / "codex"
+    harness_root.mkdir(parents=True)
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                f'cwd = "{tmp_path}"',
+                'done_file = ".done"',
+                'prompt_template_file = "prompt_template.md"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    harnesses = {"codex": FakeCLIAdapter("codex")}
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: harnesses[name])
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
+
+    assert result.exit_code == 0
+    assert "OK config layer:explicit:" in result.stdout
+    assert f"OK primary config root: {tmp_path}" in result.stdout
+    assert "OK prompt_template_file:" in result.stdout
+    assert "OK harness config env:" in result.stdout
+    assert "OK selected harness:" in result.stdout
+    assert "Next suggested commands" in result.stdout
+    assert "harnessbridge harnesses" in result.stdout
+
+
+def test_doctor_fails_for_invalid_template(monkeypatch, tmp_path) -> None:
+    template_file = tmp_path / "prompt_template.md"
+    template_file.write_text("missing placeholder", encoding="utf-8")
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "codex"',
+                f'cwd = "{tmp_path}"',
+                'prompt_template_file = "prompt_template.md"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    harnesses = {"codex": FakeCLIAdapter("codex")}
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: harnesses[name])
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
+
+    assert result.exit_code == 1
+    assert "FAIL prompt_template_file:" in result.stdout
+
+
+def test_doctor_flags_unsupported_harness_sections(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('[harnesses.unknown]\nmodel = "gpt-4"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
+
+    assert result.exit_code == 1
+    assert "FAIL config:harnesses.unknown: unsupported harness section" in result.stdout
+
+
+def test_doctor_flags_harness_capability_mismatch(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(['harness = "codex"', 'agent_name = "review"']),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
+
+    assert result.exit_code == 1
+    assert "FAIL selected harness config:" in result.stdout
+
+
+def test_doctor_reports_copilot_session_checks(monkeypatch, tmp_path) -> None:
+    harness_root = tmp_path / "harnesses" / "copilot"
+    (harness_root / "session-state").mkdir(parents=True)
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "copilot"',
+                "",
+                "[copilot]",
+                'permission_preset = "allow-all-tools"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    harnesses = {"copilot": FakeCLIAdapter("copilot")}
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.list_copilot_sessions",
+        lambda **kwargs: [],
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("copilot",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: harnesses[name])
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
+
+    assert result.exit_code == 0
+    assert "OK copilot permissions: allow-all-tools" in result.stdout
+    assert "OK copilot session-state:" in result.stdout
+    assert "OK copilot session listing:" in result.stdout
+
+
+def test_invalid_agent_fails_with_helpful_error(monkeypatch) -> None:
+    def raise_error(**kwargs):
+        raise UnsupportedHarnessError(
+            "Unsupported harness 'bad'. Supported harnesses: codex."
+        )
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", raise_error)
+
+    result = runner.invoke(app, ["--harness", "bad", "prompt", "fix tests"])
+
+    assert result.exit_code == 1
+    assert "Unsupported harness 'bad'" in result.stderr
+
+
+def test_json_output_prints_valid_json(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--json", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["harness"] == "codex"
+    assert payload["status"] == "succeeded"
+
+
+def test_output_json_prints_valid_json(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--output", "json", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["harness"] == "codex"
+    assert payload["status"] == "succeeded"
+
+
+def test_output_jsonl_streams_items_in_order(monkeypatch) -> None:
+    timestamp = datetime(2026, 4, 16, tzinfo=timezone.utc)
+
+    def fake_run_stream(**kwargs):
+        del kwargs
+        yield RunStreamItem(timestamp=timestamp, kind="state", state="starting")
+        yield RunStreamItem(timestamp=timestamp, kind="stdout", text="hello\n")
+        yield RunStreamItem(
+            timestamp=timestamp,
+            kind="event",
+            raw_line='{"type":"turn.completed"}\n',
+            event={"type": "turn.completed"},
+        )
+        yield RunStreamItem(
+            timestamp=timestamp,
+            kind="result",
+            result=_sample_result(),
+        )
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_stream", fake_run_stream)
+
+    result = runner.invoke(app, ["--output", "jsonl", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [line["kind"] for line in lines] == ["state", "stdout", "event", "result"]
+    assert lines[0]["state"] == "starting"
+    assert lines[1]["text"] == "hello\n"
+    assert lines[2]["event"] == {"type": "turn.completed"}
+    assert lines[3]["result"]["status"] == "succeeded"
+
+
+def test_output_jsonl_filters_events_and_hides_stdout(monkeypatch) -> None:
+    timestamp = datetime(2026, 4, 16, tzinfo=timezone.utc)
+
+    def fake_run_stream(**kwargs):
+        del kwargs
+        yield RunStreamItem(timestamp=timestamp, kind="stdout", text="hello\n")
+        yield RunStreamItem(
+            timestamp=timestamp,
+            kind="event",
+            raw_line='{"type":"turn.started"}\n',
+            event={"type": "turn.started"},
+        )
+        yield RunStreamItem(
+            timestamp=timestamp,
+            kind="event",
+            raw_line='{"type":"turn.completed"}\n',
+            event={"type": "turn.completed"},
+        )
+        yield RunStreamItem(
+            timestamp=timestamp,
+            kind="result",
+            result=_sample_result(),
+        )
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_stream", fake_run_stream)
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "jsonl",
+            "--hide-stdout",
+            "--event-filter",
+            "turn.completed",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [line["kind"] for line in lines] == ["event", "result"]
+    assert lines[0]["event"] == {"type": "turn.completed"}
+
+
+def test_output_jsonl_keeps_stream_machine_readable_with_live(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_stream(**kwargs):
+        captured.update(kwargs)
+        yield RunStreamItem(
+            timestamp=datetime(2026, 4, 16, tzinfo=timezone.utc),
+            kind="result",
+            result=_sample_result(),
+        )
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_stream", fake_run_stream)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "codex", "--live", "--output", "jsonl", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["kind"] == "result"
+    assert captured["live_output"] is True
+
+
+def test_json_output_prints_launch_error_result(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.status = RunStatus.LAUNCH_ERROR
+    sample.completion_method = "launch_error"
+    sample.returncode = None
+    sample.pid = None
+    sample.stderr = "Unsupported harness 'bad'. Supported harnesses: codex."
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--json", "prompt", "fix tests"])
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "launch_error"
+    assert payload["stderr"] == "Unsupported harness 'bad'. Supported harnesses: codex."
+
+
+def test_jsonl_errors_print_structured_payload() -> None:
+    result = runner.invoke(app, ["--output", "jsonl", "prompt", "fix tests"])
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "result"
+    assert payload["result"]["status"] == "launch_error"
+    assert "No harness configured" in payload["result"]["stderr"]
+
+
+def test_config_can_enable_json_output(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('json = true\nharness = "codex"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(
+        app, ["--config-file", str(config_file), "prompt", "fix tests"]
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["harness"] == "codex"
+
+
+def test_no_json_overrides_config(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('json = true\nharness = "codex"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--no-json", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+
+
+def test_output_human_overrides_config_json(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('json = true\nharness = "codex"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--output", "human", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+
+
+def test_human_output_prefers_final_message(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "final answer"
+    sample.stdout = '{"type": "turn.completed"}'
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "final answer" in result.stdout
+    assert "turn.completed" not in result.stdout
+
+
+def test_human_output_prefers_normalized_assistant_frames_over_structured_stdout(
+    monkeypatch,
+) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.final_message = None
+    sample.stdout = '{"type":"message_end","message":{"role":"assistant"}}'
+    sample.assistant_frames = [
+        AssistantFrame(
+            source_event_type="message_end",
+            text="All tests passed.",
+            is_partial=False,
+            is_final=True,
+        )
+    ]
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "All tests passed." in result.stdout
+    assert '"type":"message_end"' not in result.stdout
+
+
+def test_pi_present_live_filters_raw_json_event_stream(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"session","id":"ses_1"}',
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"thinking_delta","delta":"thinking"},"message":'
+                '{"role":"assistant","content":[{"type":"thinking",'
+                '"thinking":"thinking"}]}}'
+            ),
+            (
+                '{"type":"message_end","message":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests passed."}]}}'
+            ),
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "All tests passed." in result.stdout
+    assert '{"type":"session"' not in result.stdout
+    assert '"type":"message_update"' not in result.stdout
+
+
+def test_pi_present_live_hides_json_when_no_assistant_text(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"session","id":"ses_1"}',
+            '{"type":"agent_start"}',
+            '{"type":"turn_start"}',
+            '{"type":"turn_end"}',
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert '{"type":"session"' not in result.stdout
+    assert "Final output:" not in result.stdout
+
+
+def test_pi_present_live_ignores_tokenized_delta_fragments(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"session","id":"ses_1"}',
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_delta","delta":"19"}}'
+            ),
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_delta","delta":"s"}}'
+            ),
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_delta","delta":"."}}'
+            ),
+            (
+                '{"type":"message_end","message":{"role":"assistant","content":'
+                '[{"type":"text","text":"pytest ran: 5 passed in 0.19s."}]}}'
+            ),
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "pytest ran: 5 passed in 0.19s." in result.stdout
+    assert "\n19\n" not in result.stdout
+    assert "\ns\n" not in result.stdout
+    assert "\n.\n" not in result.stdout
+
+
+def test_pi_present_live_collapses_progressive_partial_updates(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"session","id":"ses_1"}',
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_partial","partial":{"role":"assistant","content":'
+                '[{"type":"text","text":"pytest run complete: 5 passed in"}]}}}'
+            ),
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_partial","partial":{"role":"assistant","content":'
+                '[{"type":"text","text":"pytest run complete: 5 passed in 0"}]}}}'
+            ),
+            (
+                '{"type":"message_update","assistantMessageEvent":'
+                '{"type":"text_partial","partial":{"role":"assistant","content":'
+                '[{"type":"text","text":"pytest run complete: 5 passed in 0.12s."}]}}}'
+            ),
+            (
+                '{"type":"message_end","message":{"role":"assistant","content":'
+                '[{"type":"text","text":"pytest run complete: 5 passed in 0.12s."}]}}'
+            ),
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "pytest run complete: 5 passed in 0.12s." in result.stdout
+    assert "pytest run complete: 5 passed in\n" not in result.stdout
+    assert "pytest run complete: 5 passed in 0\n" not in result.stdout
+
+
+def test_pi_present_live_uses_message_end_not_message_update_snapshots(
+    monkeypatch,
+) -> None:
+    sample = _sample_result()
+    sample.harness = "pi"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            (
+                '{"type":"message_update","assistantMessageEvent":{"type":"text_delta",'
+                '"delta":" passed","partial":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests in tests/test_cli_options.py '
+                'passed (5 passed"}]}},"message":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests in tests/test_cli_options.py '
+                'passed (5 passed"}]}}'
+            ),
+            (
+                '{"type":"message_update","assistantMessageEvent":{"type":"text_delta",'
+                '"delta":").","partial":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests in tests/test_cli_options.py '
+                'passed (5 passed)."}]}},"message":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests in tests/test_cli_options.py '
+                'passed (5 passed)."}]}}'
+            ),
+            (
+                '{"type":"message_end","message":{"role":"assistant","content":'
+                '[{"type":"text","text":"All tests in tests/test_cli_options.py '
+                'passed (5 passed)."}]}}'
+            ),
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert "All tests in tests/test_cli_options.py passed (5 passed)." in result.stdout
+    assert (
+        result.stdout.count("All tests in tests/test_cli_options.py passed (5 passed).")
+        == 1
+    )
+
+
+def test_opencode_present_live_filters_raw_json_event_stream(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "opencode"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"step_start","part":{"type":"step-start"}}',
+            (
+                '{"type":"text","part":{"type":"text","text":"I will run the '
+                'test file `tests/test_cli_options.py` with pytest."}}'
+            ),
+            (
+                '{"type":"tool_use","part":{"type":"tool","state":{"status":'
+                '"completed","input":{"command":"pytest -q tests/test_cli_options.py"},'
+                '"output":"..... [100%]\\n5 passed in 0.14s\\n"}}}'
+            ),
+            '{"type":"step_finish","part":{"type":"step-finish"}}',
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "opencode", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert (
+        "I will run the test file `tests/test_cli_options.py` with pytest."
+        in result.stdout
+    )
+    assert "$ pytest -q tests/test_cli_options.py" in result.stdout
+    assert "5 passed in 0.14s" in result.stdout
+    assert '{"type":"step_start"' not in result.stdout
+    assert '"type":"tool_use"' not in result.stdout
+
+
+def test_opencode_present_live_hides_json_when_only_step_markers(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.harness = "opencode"
+    sample.structured_output = True
+    sample.stdout = "\n".join(
+        [
+            '{"type":"step_start","part":{"type":"step-start"}}',
+            '{"type":"step_finish","part":{"type":"step-finish"}}',
+        ]
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "opencode", "--present-live", "prompt", "run tests"],
+    )
+
+    assert result.exit_code == 0
+    assert '{"type":"step_start"' not in result.stdout
+    assert "Final output:" not in result.stdout
+
+
+def test_human_output_shows_failure_summary(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.status = RunStatus.FAILED
+    sample.stdout = "partial output\n"
+    sample.stderr = "boom\n"
+    sample.final_message = None
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["prompt", "fix tests"])
+
+    assert result.exit_code == 1
+    assert "FAILED  codex" in result.stdout
+    assert "Notices:" in result.stdout
+    assert "- status=failed completion=process_exit" in result.stdout
+    assert "Last meaningful output:" in result.stdout
+    assert "partial output" in result.stdout
+
+
+def test_human_output_shows_notices_and_events(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.runtime_warnings = ["stdout truncated at 4 bytes by capture policy"]
+    sample.stdout_transcript_path = "/tmp/stdout.log"
+    sample.event_transcript_path = "/tmp/events.jsonl"
+    sample.event_count = 1
+    sample.stdout_truncated = True
+    sample.events = [
+        type(
+            "Event",
+            (),
+            {
+                "timestamp": datetime(2026, 4, 16, tzinfo=timezone.utc),
+                "source": "event",
+                "raw_line": '{"type":"turn.completed"}\n',
+                "event": {"type": "turn.completed"},
+            },
+        )()
+    ]
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--show-events", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "Notices:" in result.stdout
+    assert "- stdout truncated at 4 bytes by capture policy" in result.stdout
+    assert "- stdout transcript: /tmp/stdout.log" in result.stdout
+    assert "- event transcript: /tmp/events.jsonl" in result.stdout
+    assert "Events:" in result.stdout
+    assert '{"type": "turn.completed"}' in result.stdout
+
+
+def test_human_output_verbose_includes_prepared_run_metadata(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.resolved_primary_config_root = "/repo/.harnessbridge"
+    sample.resolved_prompt_template_file = "/repo/.harnessbridge/templates/review.md"
+    sample.done_file = "/repo/.harnessbridge/done.json"
+    sample.expanded_commands = (
+        CommandInvocation(
+            name="review",
+            raw_line="/review harnessbridge/cli.py",
+            args=("harnessbridge/cli.py",),
+            source_path=Path("/repo/.harnessbridge/commands/review.md"),
+        ),
+    )
+    sample.command_display = "codex exec 'wrapped prompt'"
+    sample.resolved_value_sources = {
+        "harness": {
+            "origin": "command",
+            "path": "/repo/.harnessbridge/commands/review.md",
+            "section": "/review",
+        },
+        "model": {"origin": "cli", "path": None, "section": None},
+    }
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--verbosity", "verbose", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "Config root: /repo/.harnessbridge" in result.stdout
+    assert "Template: /repo/.harnessbridge/templates/review.md" in result.stdout
+    assert "Done file: /repo/.harnessbridge/done.json" in result.stdout
+    assert "Commands: 1 (/review)" in result.stdout
+    assert "Command: codex exec 'wrapped prompt'" in result.stdout
+    assert "Value sources:" in result.stdout
+
+
+def test_show_events_forces_event_collection(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["--show-events", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert captured["collect_events"] is True
+
+
+def test_collect_usage_flag_is_forwarded_and_human_output_renders_usage(
+    monkeypatch,
+) -> None:
+    captured: dict[str, object] = {}
+    sample = _sample_result()
+    sample.usage = TokenUsage(
+        input_tokens=177,
+        output_tokens=47,
+        cache_read_tokens=4736,
+        total_tokens=4960,
+    )
+    sample.usage_source = "turn_end"
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return sample
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        ["--harness", "pi", "--collect-usage", "prompt", "run pytest"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["collect_usage"] is True
+    assert "Usage:" in result.stdout
+    assert "Input tokens: 177" in result.stdout
+    assert "Output tokens: 47" in result.stdout
+    assert "Total tokens: 4960" in result.stdout
+
+
+def test_collect_usage_json_output_includes_usage_payload(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.usage = TokenUsage(
+        input_tokens=177,
+        output_tokens=47,
+        cache_read_tokens=4736,
+        total_tokens=4960,
+    )
+    sample.usage_source = "turn_end"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "pi",
+            "--collect-usage",
+            "--output",
+            "json",
+            "prompt",
+            "run pytest",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["usage"]["total_tokens"] == 4960
+    assert payload["usage_source"] == "turn_end"
+
+
+def test_output_raw_can_hide_stdout(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.stdout = "raw stdout\n"
+    sample.stderr = "raw stderr\n"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--output", "raw", "--hide-stdout", "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert result.stderr == "raw stderr\n"
+
+
+def test_output_raw_prints_captured_streams(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.stdout = "raw stdout\n"
+    sample.stderr = "raw stderr\n"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--output", "raw", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert result.stdout == "raw stdout\n"
+    assert result.stderr == "raw stderr\n"
+
+
+def test_output_final_message_prefers_final_message(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "final answer\n"
+    sample.stdout = "fallback stdout\n"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--output", "final-message", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert result.stdout == "final answer\n"
+
+
+def test_output_markdown_emits_structured_report(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "final answer\n"
+    sample.event_count = 1
+    sample.output_preview = "final answer"
+    sample.events = [
+        type(
+            "Event",
+            (),
+            {
+                "timestamp": datetime(2026, 4, 16, tzinfo=timezone.utc),
+                "source": "event",
+                "raw_line": '{"type":"turn.completed"}\n',
+                "event": {"type": "turn.completed", "message": "done"},
+            },
+        )()
+    ]
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--output", "markdown", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "# SUCCESS  codex" in result.stdout
+    assert "## Run details" in result.stdout
+    assert "- **Completion:** process_exit" in result.stdout
+    assert "- **Prompt preview:** fix tests" in result.stdout
+    assert "- **Response preview:** final answer" in result.stdout
+    assert "## Event summary" in result.stdout
+    assert "## Final output" in result.stdout
+    assert "final answer" in result.stdout
+
+
+def test_output_quiet_suppresses_result_text(monkeypatch) -> None:
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--output", "quiet", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+def test_result_file_writes_normalized_json(monkeypatch, tmp_path) -> None:
+    result_file = tmp_path / "result.json"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(
+        app,
+        ["--result-file", str(result_file), "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result_file.read_text(encoding="utf-8"))
+    assert payload["status"] == "succeeded"
+    assert f"result file: {result_file}" in result.stdout
+
+
+def test_save_final_message_writes_best_text(monkeypatch, tmp_path) -> None:
+    message_path = tmp_path / "final.txt"
+    sample = _sample_result()
+    sample.final_message = "final answer"
+    sample.stdout = "fallback"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--save-final-message", str(message_path), "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert message_path.read_text(encoding="utf-8") == "final answer\n"
+    assert f"final message file: {message_path}" in result.stdout
+
+
+def test_markdown_report_writes_summary(monkeypatch, tmp_path) -> None:
+    report_path = tmp_path / "report.md"
+    sample = _sample_result()
+    sample.final_message = "final answer"
+    sample.session_id = "ses_123"
+    sample.session_title = "rtd:12345678: fix tests"
+    sample.provider_metadata = {"provider": "opencode", "disable_autocompact": True}
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(
+        app,
+        ["--markdown-report", str(report_path), "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    report = report_path.read_text(encoding="utf-8")
+    assert "# harnessbridge report" in report
+    assert "- Headline: SUCCEEDED  codex" in report
+    assert "- Status: succeeded" in report
+    assert "- Stop: completed normally" in report
+    assert "- Session id: ses_123" in report
+    assert "## Final output" in report
+    assert "final answer" in report
+    assert f"markdown report: {report_path}" in result.stdout
+
+
+def test_artifact_dir_writes_one_shot_bundle(monkeypatch, tmp_path) -> None:
+    bundle_dir = tmp_path / "bundle"
+    captured: dict[str, object] = {}
+    sample = _sample_result()
+    sample.final_message = "final answer\n"
+
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.build_preview",
+        lambda **kwargs: _sample_preview(),
+    )
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        sample.stdout_transcript_path = kwargs["stdout_transcript_path"]
+        sample.stderr_transcript_path = kwargs["stderr_transcript_path"]
+        sample.event_transcript_path = kwargs["event_transcript_path"]
+        return sample
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        ["--artifact-dir", str(bundle_dir), "prompt", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["stdout_transcript_path"] == str(bundle_dir / "stdout.log")
+    assert captured["stderr_transcript_path"] == str(bundle_dir / "stderr.log")
+    assert captured["event_transcript_path"] == str(bundle_dir / "events.jsonl")
+    assert (bundle_dir / "prompt.txt").exists()
+    assert (bundle_dir / "preview.json").exists()
+    assert (bundle_dir / "result.json").exists()
+    assert (bundle_dir / "final-message.txt").exists()
+    assert (bundle_dir / "report.md").exists()
+    assert f"prompt file: {bundle_dir / 'prompt.txt'}" in result.stdout
+    assert f"preview file: {bundle_dir / 'preview.json'}" in result.stdout
+
+
+def test_doctor_checks_transcript_destinations(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(f'harness = "codex"\ncwd = "{tmp_path}"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--stdout-transcript",
+            str(tmp_path / "missing" / "stdout.log"),
+            "doctor",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "FAIL stdout_transcript:" in result.stdout
+
+
+def test_doctor_checks_result_file_destination(monkeypatch, tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(f'harness = "codex"\ncwd = "{tmp_path}"', encoding="utf-8")
+    monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
+    monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--result-file",
+            str(tmp_path / "missing" / "result.json"),
+            "doctor",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "FAIL result_file:" in result.stdout
+
+
+def test_rich_output_falls_back_when_dependency_is_missing(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.rendering.rich_optional._load_rich",
+        lambda: None,
+    )
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
+
+    result = runner.invoke(app, ["--rich", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert "SUCCESS  codex" in result.stdout
+
+
+def test_live_status_text_formats_context() -> None:
+    status = live_status_text(
+        activity="event",
+        elapsed_seconds=1.5,
+        harness="codex",
+        model="gpt-5",
+        text="working through the plan",
+    )
+
+    assert status == "| 1.5s codex/gpt-5 [event] working through the plan"
+
+
+def test_live_event_text_formats_opencode_session_events() -> None:
+    created = live_event_text(
+        {
+            "type": "session.created",
+            "session": {
+                "id": "ses_123",
+                "title": "rtd:12345678: fix tests",
+            },
+        }
+    )
+    compacted = live_event_text({"type": "session.compacted"})
+
+    assert created == "session created rtd:12345678: fix tests (ses_123)"
+    assert compacted == "session compacted"

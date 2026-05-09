@@ -1,0 +1,1047 @@
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from harnessbridge.cli.cli_commands import commands_app
+from harnessbridge.cli.cli_config import config_app
+from harnessbridge.cli.cli_options import (
+    CLIOptions,
+    LiveStyle,
+    LiveView,
+    OutputMode,
+    OutputView,
+    VerbosityMode,
+)
+from harnessbridge.cli.cli_options import (
+    json_requested as _json_requested,
+)
+from harnessbridge.cli.cli_options import (
+    options_from_context as _options_from_context,
+)
+from harnessbridge.cli.cli_preview import preview_app
+from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
+from harnessbridge.adapters.copilot_sessions import delete_session as _delete_copilot_session
+from harnessbridge.adapters.copilot_sessions import list_sessions as _list_copilot_sessions
+from harnessbridge.adapters.copilot_sessions import (
+    session_matches_prefix as _copilot_session_matches_prefix,
+)
+from harnessbridge.models import CaptureStrategy, SessionMode
+from harnessbridge.adapters.opencode_sessions import delete_session as _delete_opencode_session
+from harnessbridge.adapters.opencode_sessions import list_sessions as _list_opencode_sessions
+from harnessbridge.adapters.opencode_sessions import (
+    session_matches_prefix as _opencode_session_matches_prefix,
+)
+from harnessbridge.rendering.rich_optional import rich_available
+from harnessbridge.runtime import cli_root_registry as _cli_root_registry
+from harnessbridge.runtime import cli_root_sessions as _session_commands
+from harnessbridge.runtime._internal_cli import emit_error as _emit_error
+from harnessbridge.runtime._internal_cli import (
+    register_runtime_commands,
+)
+from harnessbridge.runtime._internal_cli import (
+    resolved_copilot_title_prefix as _resolved_copilot_title_prefix,
+)
+from harnessbridge.runtime._internal_cli import (
+    resolved_opencode_title_prefix as _resolved_opencode_title_prefix,
+)
+from harnessbridge.runtime.cli_root_output import (
+    copilot_session_payload as _copilot_session_payload_impl,
+)
+from harnessbridge.runtime.cli_root_output import (
+    opencode_session_payload as _opencode_session_payload_impl,
+)
+from harnessbridge.runtime.cli_root_output import (
+    should_use_rich_output as _should_use_rich_output_impl,
+)
+from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copilot_home
+from harnessbridge.versioning import get_version
+
+__version__ = get_version()
+
+app = typer.Typer(
+    add_completion=False,
+    help="Run one-shot coding-agent prompts with a stable runtime surface.",
+)
+opencode_app = typer.Typer(add_completion=False, help="OpenCode-specific commands.")
+opencode_sessions_app = typer.Typer(
+    add_completion=False, help="Manage persistent OpenCode sessions."
+)
+copilot_app = typer.Typer(add_completion=False, help="Copilot-specific commands.")
+copilot_sessions_app = typer.Typer(
+    add_completion=False, help="Manage persistent Copilot sessions."
+)
+
+_ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
+    ("config", config_app),
+    ("preview", preview_app),
+    ("commands", commands_app),
+    ("opencode", opencode_app),
+    ("copilot", copilot_app),
+)
+
+
+def _register_typer_surfaces(
+    root_app: typer.Typer,
+    surfaces: tuple[tuple[str, typer.Typer], ...],
+) -> None:
+    _cli_root_registry.register_typer_surfaces(root_app, surfaces)
+
+
+def _register_runtime_kernel(root_app: typer.Typer) -> None:
+    _cli_root_registry.register_runtime_kernel(
+        root_app,
+        root_runtime_surfaces=_ROOT_RUNTIME_SURFACES,
+        register_runtime_commands=register_runtime_commands,
+    )
+
+
+def _register_harness_session_surfaces() -> None:
+    _cli_root_registry.register_harness_session_surfaces(
+        opencode_app=opencode_app,
+        opencode_sessions_app=opencode_sessions_app,
+        copilot_app=copilot_app,
+        copilot_sessions_app=copilot_sessions_app,
+    )
+
+
+_register_harness_session_surfaces()
+_register_runtime_kernel(app)
+
+DEFAULT_CONFIG_FILE = _DEFAULT_CONFIG_FILE
+
+__all__ = [
+    "CLIOptions",
+    "DEFAULT_CONFIG_FILE",
+    "app",
+    "cli_main",
+    "_should_use_rich_output",
+]
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            help="Show the installed harnessbridge version and exit.",
+            callback=lambda value: _version_callback(value),
+            is_eager=True,
+        ),
+    ] = False,
+    harness: Annotated[
+        str | None,
+        typer.Option(
+            "--harness", help="Harness name: codex, copilot, opencode, or pi."
+        ),
+    ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name passed through to the harness CLI."),
+    ] = None,
+    agent_name: Annotated[
+        str | None,
+        typer.Option(
+            "--agent",
+            help="Provider-specific agent name passed through to the harness CLI.",
+        ),
+    ] = None,
+    variant: Annotated[
+        str | None,
+        typer.Option(
+            "--variant",
+            help=(
+                "Normalized reasoning/model variant mapped per harness CLI. "
+                "On PI this maps to --thinking."
+            ),
+        ),
+    ] = None,
+    session_mode: Annotated[
+        SessionMode | None,
+        typer.Option(
+            "--session-mode",
+            help=(
+                "Preferred shared session lifecycle control: transient leaves no "
+                "session behind, persistent keeps or reuses session state."
+            ),
+        ),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option(
+            "--title",
+            help="Optional provider session title or harnessbridge-managed session label.",
+        ),
+    ] = None,
+    codex_ephemeral: Annotated[
+        bool | None,
+        typer.Option(
+            "--codex-ephemeral/--no-codex-ephemeral",
+            help=(
+                "Deprecated compatibility override for Codex ephemeral mode. "
+                "Prefer --session-mode."
+            ),
+        ),
+    ] = None,
+    copilot_permission_preset: Annotated[
+        str | None,
+        typer.Option(
+            "--copilot-permission-preset",
+            help="Copilot permission preset: default, allow-all-tools, or allow-all.",
+        ),
+    ] = None,
+    copilot_add_dirs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--copilot-add-dir",
+            help="Additional directory to expose to Copilot. Repeatable.",
+        ),
+    ] = None,
+    copilot_allow_all_paths: Annotated[
+        bool | None,
+        typer.Option(
+            "--copilot-allow-all-paths/--no-copilot-allow-all-paths",
+            help="Allow or deny unrestricted path access for Copilot.",
+        ),
+    ] = None,
+    copilot_allow_tools: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--copilot-allow-tool",
+            help="Tool permission to allow for Copilot. Repeatable.",
+        ),
+    ] = None,
+    copilot_deny_tools: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--copilot-deny-tool",
+            help="Tool permission to deny for Copilot. Repeatable.",
+        ),
+    ] = None,
+    copilot_allow_urls: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--copilot-allow-url",
+            help="URL pattern to allow for Copilot. Repeatable.",
+        ),
+    ] = None,
+    copilot_deny_urls: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--copilot-deny-url",
+            help="URL pattern to deny for Copilot. Repeatable.",
+        ),
+    ] = None,
+    copilot_allow_all_urls: Annotated[
+        bool | None,
+        typer.Option(
+            "--copilot-allow-all-urls/--no-copilot-allow-all-urls",
+            help="Allow or deny unrestricted URL access for Copilot.",
+        ),
+    ] = None,
+    copilot_continue: Annotated[
+        bool | None,
+        typer.Option(
+            "--copilot-continue/--no-copilot-continue",
+            help="Resume the latest Copilot session instead of starting fresh.",
+        ),
+    ] = None,
+    copilot_resume: Annotated[
+        str | None,
+        typer.Option(
+            "--copilot-resume",
+            help="Resume a Copilot session by id, or use 'picker' / 'continue'.",
+        ),
+    ] = None,
+    opencode_auto_title: Annotated[
+        bool | None,
+        typer.Option(
+            "--opencode-auto-title/--no-opencode-auto-title",
+            help="Enable or disable automatic OpenCode session title generation.",
+        ),
+    ] = None,
+    opencode_title_prefix: Annotated[
+        str | None,
+        typer.Option(
+            "--opencode-title-prefix",
+            help="Prefix used for OpenCode-generated session titles.",
+        ),
+    ] = None,
+    opencode_disable_prune: Annotated[
+        bool | None,
+        typer.Option(
+            "--opencode-disable-prune/--no-opencode-disable-prune",
+            help="Control OPENCODE_DISABLE_PRUNE for the opencode harness.",
+        ),
+    ] = None,
+    opencode_disable_autocompact: Annotated[
+        bool | None,
+        typer.Option(
+            "--opencode-disable-autocompact/--no-opencode-disable-autocompact",
+            help="Control OPENCODE_DISABLE_AUTOCOMPACT for the opencode harness.",
+        ),
+    ] = None,
+    opencode_disable_claude_code_skills: Annotated[
+        bool | None,
+        typer.Option(
+            "--opencode-disable-claude-code-skills/--no-opencode-disable-claude-code-skills",
+            help=(
+                "Control OPENCODE_DISABLE_CLAUDE_CODE_SKILLS for the opencode harness."
+            ),
+        ),
+    ] = None,
+    opencode_disable_default_plugins: Annotated[
+        bool | None,
+        typer.Option(
+            "--opencode-disable-default-plugins/--no-opencode-disable-default-plugins",
+            help="Control OPENCODE_DISABLE_DEFAULT_PLUGINS for the opencode harness.",
+        ),
+    ] = None,
+    opencode_permission_json: Annotated[
+        str | None,
+        typer.Option(
+            "--opencode-permission-json",
+            help="Pass OpenCode permission JSON through to OPENCODE_PERMISSION.",
+        ),
+    ] = None,
+    pi_provider: Annotated[
+        str | None,
+        typer.Option(
+            "--pi-provider",
+            "--provider",
+            help="PI provider name forwarded via --provider.",
+        ),
+    ] = None,
+    pi_thinking: Annotated[
+        str | None,
+        typer.Option(
+            "--pi-thinking",
+            help=(
+                "Legacy PI thinking alias: off, minimal, low, medium, high, "
+                "or xhigh. Prefer --variant."
+            ),
+        ),
+    ] = None,
+    pi_tools: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--pi-tool",
+            "--pi-tools",
+            help=(
+                "PI tool to enable. Repeatable; forwarded as a comma-separated "
+                "--tools list."
+            ),
+        ),
+    ] = None,
+    pi_no_tools: Annotated[
+        bool | None,
+        typer.Option(
+            "--pi-no-tools/--no-pi-no-tools",
+            help="Enable or disable PI built-in tools.",
+        ),
+    ] = None,
+    pi_no_session: Annotated[
+        bool | None,
+        typer.Option(
+            "--pi-no-session/--pi-session",
+            help=(
+                "Deprecated compatibility override for PI session persistence. "
+                "Prefer --session-mode."
+            ),
+        ),
+    ] = None,
+    pi_session_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--pi-session-dir",
+            help="PI session storage directory.",
+        ),
+    ] = None,
+    pi_continue: Annotated[
+        bool | None,
+        typer.Option(
+            "--pi-continue/--no-pi-continue",
+            help="Continue the latest PI session.",
+        ),
+    ] = None,
+    pi_resume: Annotated[
+        str | None,
+        typer.Option(
+            "--pi-resume",
+            help="Resume a specific PI session target or partial id.",
+        ),
+    ] = None,
+    pi_offline: Annotated[
+        bool | None,
+        typer.Option(
+            "--pi-offline/--no-pi-offline",
+            help="Enable or disable PI offline startup mode.",
+        ),
+    ] = None,
+    config_file: Annotated[
+        Path | None,
+        typer.Option("--config-file", help="Override the default config file path."),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option("--cwd", help="Working directory for the child process."),
+    ] = None,
+    read_roots: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--read-root",
+            help=(
+                "Additional readable workspace roots to record in preview "
+                "and run metadata."
+            ),
+        ),
+    ] = None,
+    write_roots: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--write-root",
+            help=(
+                "Explicit writable workspace roots to record in preview and "
+                "run metadata."
+            ),
+        ),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Hard runtime timeout in seconds."),
+    ] = None,
+    done_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--done-file",
+            help="Optional sentinel file path for fallback completion detection.",
+        ),
+    ] = None,
+    prompt_template_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--prompt-template-file",
+            help=(
+                "Optional Markdown/text template file used to wrap the prompt "
+                "before execution."
+            ),
+        ),
+    ] = None,
+    artifact_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--artifact-dir",
+            help="Write a one-shot artifact bundle under this directory.",
+        ),
+    ] = None,
+    transcript_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--transcript-dir",
+            help="Write stdout, stderr, and event transcripts under this directory.",
+        ),
+    ] = None,
+    stdout_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--stdout-transcript",
+            help="Write raw stdout lines to this transcript file.",
+        ),
+    ] = None,
+    stderr_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--stderr-transcript",
+            help="Write raw stderr lines to this transcript file.",
+        ),
+    ] = None,
+    event_transcript_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--event-transcript",
+            help="Write structured runtime events and state changes to this file.",
+        ),
+    ] = None,
+    result_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--result-file",
+            help="Write the final normalized RunResult JSON to this file.",
+        ),
+    ] = None,
+    save_final_message_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--save-final-message",
+            help="Write the final message or best fallback text to this file.",
+        ),
+    ] = None,
+    markdown_report_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--markdown-report",
+            help="Write a Markdown report with summary, metadata, and outputs.",
+        ),
+    ] = None,
+    capture_strategy: Annotated[
+        CaptureStrategy | None,
+        typer.Option(
+            "--capture-strategy",
+            help="Output capture mode: full, tail, or off.",
+        ),
+    ] = None,
+    max_stdout_bytes: Annotated[
+        int | None,
+        typer.Option("--max-stdout-bytes", help="Cap captured stdout bytes."),
+    ] = None,
+    max_stderr_bytes: Annotated[
+        int | None,
+        typer.Option("--max-stderr-bytes", help="Cap captured stderr bytes."),
+    ] = None,
+    max_combined_output_bytes: Annotated[
+        int | None,
+        typer.Option(
+            "--max-combined-output-bytes",
+            help="Cap captured stdout and stderr bytes combined.",
+        ),
+    ] = None,
+    collect_events: Annotated[
+        bool | None,
+        typer.Option(
+            "--collect-events/--no-collect-events",
+            help="Collect parsed runtime events in the final result.",
+        ),
+    ] = None,
+    collect_usage: Annotated[
+        bool | None,
+        typer.Option(
+            "--collect-usage/--no-collect-usage",
+            help="Collect harness-reported token usage in the final result.",
+        ),
+    ] = None,
+    event_filter: Annotated[
+        str | None,
+        typer.Option(
+            "--event-filter",
+            help="Comma-delimited structured event types to include.",
+        ),
+    ] = None,
+    show_events: Annotated[
+        bool,
+        typer.Option(
+            "--show-events/--no-show-events",
+            help="Render structured events in human output.",
+        ),
+    ] = False,
+    hide_stdout: Annotated[
+        bool,
+        typer.Option(
+            "--hide-stdout/--show-stdout",
+            help="Suppress stdout output in event-heavy workflows.",
+        ),
+    ] = False,
+    env_items: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--env",
+            help="Override or add an environment variable using KEY=VALUE.",
+        ),
+    ] = None,
+    env_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--env-file",
+            help="Read environment overrides from a newline-delimited KEY=VALUE file.",
+        ),
+    ] = None,
+    output_mode: Annotated[
+        OutputMode | None,
+        typer.Option(
+            "--output",
+            help=(
+                "Result output mode: human, json, jsonl, markdown, raw, "
+                "final-message, or quiet."
+            ),
+        ),
+    ] = None,
+    view_mode: Annotated[
+        OutputView | None,
+        typer.Option(
+            "--view",
+            help=(
+                "Human/markdown presentation preset: compact, standard, or audit. "
+                "Audit implies verbose detail and event rendering."
+            ),
+        ),
+    ] = None,
+    json_output: Annotated[
+        bool | None,
+        typer.Option(
+            "--json/--no-json",
+            help="Print structured JSON to stdout.",
+        ),
+    ] = None,
+    live_output: Annotated[
+        bool,
+        typer.Option(
+            "--live",
+            help="Render agent progress while the child process is still running.",
+        ),
+    ] = False,
+    live_view: Annotated[
+        LiveView | None,
+        typer.Option(
+            "--live-view",
+            help=(
+                "Live stream renderer: spinner, events, or presentation. "
+                "Passing this option implies --live."
+            ),
+        ),
+    ] = None,
+    present_live: Annotated[
+        bool,
+        typer.Option(
+            "--present-live",
+            help=(
+                "Shortcut for --live --live-view presentation. "
+                "Presentation output streams to stderr."
+            ),
+        ),
+    ] = False,
+    live_style: Annotated[
+        LiveStyle,
+        typer.Option(
+            "--live-style",
+            help="Presentation style: plain or rich.",
+        ),
+    ] = "plain",
+    live_max_steps: Annotated[
+        int,
+        typer.Option(
+            "--live-max-steps",
+            min=1,
+            help="Maximum number of completed items retained in live presentation.",
+        ),
+    ] = 12,
+    live_include_stdout: Annotated[
+        bool,
+        typer.Option(
+            "--live-include-stdout/--no-live-include-stdout",
+            help="Include raw stdout snippets in live presentation mode.",
+        ),
+    ] = False,
+    rich_output: Annotated[
+        bool | None,
+        typer.Option(
+            "--rich/--no-rich",
+            help=(
+                "Use optional rich-based human rendering. When omitted, rich is "
+                "used automatically for human output on TTYs when installed."
+            ),
+        ),
+    ] = None,
+    verbosity: Annotated[
+        VerbosityMode,
+        typer.Option(
+            "--verbosity",
+            help="Human output detail level: compact, normal, or verbose.",
+        ),
+    ] = "normal",
+    verbose: Annotated[
+        bool, typer.Option("--verbose", help="Enable debug logging.")
+    ] = False,
+) -> None:
+    del version
+    _configure_logging(verbose)
+    ctx.obj = CLIOptions.from_callback(
+        harness=harness,
+        model=model,
+        agent_name=agent_name,
+        variant=variant,
+        session_mode=session_mode,
+        title=title,
+        codex_ephemeral=codex_ephemeral,
+        copilot_permission_preset=copilot_permission_preset,
+        copilot_add_dirs=copilot_add_dirs,
+        copilot_allow_all_paths=copilot_allow_all_paths,
+        copilot_allow_tools=copilot_allow_tools,
+        copilot_deny_tools=copilot_deny_tools,
+        copilot_allow_urls=copilot_allow_urls,
+        copilot_deny_urls=copilot_deny_urls,
+        copilot_allow_all_urls=copilot_allow_all_urls,
+        copilot_continue=copilot_continue,
+        copilot_resume=copilot_resume,
+        opencode_auto_title=opencode_auto_title,
+        opencode_title_prefix=opencode_title_prefix,
+        opencode_disable_prune=opencode_disable_prune,
+        opencode_disable_autocompact=opencode_disable_autocompact,
+        opencode_disable_claude_code_skills=opencode_disable_claude_code_skills,
+        opencode_disable_default_plugins=opencode_disable_default_plugins,
+        opencode_permission_json=opencode_permission_json,
+        pi_provider=pi_provider,
+        pi_thinking=pi_thinking,
+        pi_tools=pi_tools,
+        pi_no_tools=pi_no_tools,
+        pi_no_session=pi_no_session,
+        pi_session_dir=pi_session_dir,
+        pi_continue=pi_continue,
+        pi_resume=pi_resume,
+        pi_offline=pi_offline,
+        config_file=config_file,
+        cwd=cwd,
+        read_roots=read_roots,
+        write_roots=write_roots,
+        timeout=timeout,
+        done_file=done_file,
+        prompt_template_file=prompt_template_file,
+        artifact_dir=artifact_dir,
+        transcript_dir=transcript_dir,
+        stdout_transcript_path=stdout_transcript_path,
+        stderr_transcript_path=stderr_transcript_path,
+        event_transcript_path=event_transcript_path,
+        result_file=result_file,
+        save_final_message_path=save_final_message_path,
+        markdown_report_path=markdown_report_path,
+        capture_strategy=capture_strategy,
+        max_stdout_bytes=max_stdout_bytes,
+        max_stderr_bytes=max_stderr_bytes,
+        max_combined_output_bytes=max_combined_output_bytes,
+        collect_events=collect_events,
+        collect_usage=collect_usage,
+        event_filter=event_filter,
+        show_events=show_events,
+        hide_stdout=hide_stdout,
+        env_items=env_items,
+        env_file=env_file,
+        output_mode=output_mode,
+        view_mode=view_mode,
+        json_output=json_output,
+        live_output=live_output,
+        live_view=live_view,
+        present_live=present_live,
+        live_style=live_style,
+        live_max_steps=live_max_steps,
+        live_include_stdout=live_include_stdout,
+        rich_output=rich_output,
+        verbosity=verbosity,
+    )
+
+
+@opencode_sessions_app.command("list")
+def opencode_sessions_list_command(
+    ctx: typer.Context,
+    max_count: Annotated[
+        int | None,
+        typer.Option(
+            "--max-count", help="Limit the number of OpenCode sessions returned."
+        ),
+    ] = None,
+) -> None:
+    _session_commands.opencode_sessions_list(
+        ctx=ctx,
+        max_count=max_count,
+        options_from_context=_options_from_context,
+        list_opencode_sessions=_list_opencode_sessions,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+        opencode_session_payload=_opencode_session_payload,
+    )
+
+
+@opencode_sessions_app.command("delete")
+def opencode_sessions_delete_command(
+    ctx: typer.Context,
+    session_id: Annotated[
+        str, typer.Argument(..., help="OpenCode session id to delete.")
+    ],
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _session_commands.opencode_sessions_delete(
+        ctx=ctx,
+        session_id=session_id,
+        yes=yes,
+        options_from_context=_options_from_context,
+        delete_opencode_session=_delete_opencode_session,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+    )
+
+
+@opencode_sessions_app.command("clear")
+def opencode_sessions_clear_command(
+    ctx: typer.Context,
+    prefix: Annotated[
+        str,
+        typer.Option(
+            "--prefix",
+            help="Delete only sessions whose title matches this prefix.",
+        ),
+    ],
+    strict: Annotated[
+        bool,
+        typer.Option(
+            "--strict",
+            help="Require the exact harnessbridge auto-title prefix format.",
+        ),
+    ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _clear_opencode_sessions(ctx, prefix=prefix, strict=strict, yes=yes)
+
+
+@opencode_sessions_app.command("clear-harnessbridge")
+def opencode_sessions_clear_harnessbridge_command(
+    ctx: typer.Context,
+    prefix: Annotated[
+        str | None,
+        typer.Option(
+            "--prefix",
+            help="Override the configured OpenCode title prefix.",
+        ),
+    ] = None,
+    strict: Annotated[
+        bool,
+        typer.Option(
+            "--strict",
+            help="Require the exact harnessbridge auto-title prefix format.",
+        ),
+    ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _session_commands.opencode_sessions_clear_harnessbridge(
+        ctx=ctx,
+        prefix=prefix,
+        strict=strict,
+        yes=yes,
+        options_from_context=_options_from_context,
+        resolved_opencode_title_prefix=_resolved_opencode_title_prefix,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+        clear_opencode_sessions=_clear_opencode_sessions,
+    )
+
+
+@copilot_sessions_app.command("list")
+def copilot_sessions_list_command(
+    ctx: typer.Context,
+    max_count: Annotated[
+        int | None,
+        typer.Option(
+            "--max-count", help="Limit the number of Copilot sessions returned."
+        ),
+    ] = None,
+) -> None:
+    _session_commands.copilot_sessions_list(
+        ctx=ctx,
+        max_count=max_count,
+        options_from_context=_options_from_context,
+        list_copilot_sessions=_list_copilot_sessions,
+        resolved_copilot_home=_resolved_copilot_home,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+        copilot_session_payload=_copilot_session_payload,
+    )
+
+
+@copilot_sessions_app.command("delete")
+def copilot_sessions_delete_command(
+    ctx: typer.Context,
+    session_id: Annotated[
+        str, typer.Argument(..., help="Copilot session id to delete.")
+    ],
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _session_commands.copilot_sessions_delete(
+        ctx=ctx,
+        session_id=session_id,
+        yes=yes,
+        options_from_context=_options_from_context,
+        delete_copilot_session=_delete_copilot_session,
+        resolved_copilot_home=_resolved_copilot_home,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+    )
+
+
+@copilot_sessions_app.command("clear")
+def copilot_sessions_clear_command(
+    ctx: typer.Context,
+    prefix: Annotated[
+        str,
+        typer.Option(
+            "--prefix",
+            help="Delete only Copilot sessions whose title matches this prefix.",
+        ),
+    ],
+    strict: Annotated[
+        bool,
+        typer.Option(
+            "--strict",
+            help="Require the exact harnessbridge auto-title prefix format.",
+        ),
+    ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _clear_copilot_sessions(ctx, prefix=prefix, strict=strict, yes=yes)
+
+
+@copilot_sessions_app.command("clear-harnessbridge")
+def copilot_sessions_clear_harnessbridge_command(
+    ctx: typer.Context,
+    prefix: Annotated[
+        str | None,
+        typer.Option(
+            "--prefix",
+            help="Override the configured Copilot title prefix.",
+        ),
+    ] = None,
+    strict: Annotated[
+        bool,
+        typer.Option(
+            "--strict",
+            help="Require the exact harnessbridge auto-title prefix format.",
+        ),
+    ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Confirm destructive deletion without prompting.",
+        ),
+    ] = False,
+) -> None:
+    _session_commands.copilot_sessions_clear_harnessbridge(
+        ctx=ctx,
+        prefix=prefix,
+        strict=strict,
+        yes=yes,
+        options_from_context=_options_from_context,
+        resolved_copilot_title_prefix=_resolved_copilot_title_prefix,
+        emit_error=_emit_error,
+        utility_json_requested=_utility_json_requested,
+        clear_copilot_sessions=_clear_copilot_sessions,
+    )
+
+
+def _should_use_rich_output(options: CLIOptions, output_mode: str) -> bool:
+    return _should_use_rich_output_impl(
+        options,
+        output_mode,
+        rich_available=rich_available,
+        stdout=sys.stdout,
+    )
+
+
+def cli_main() -> None:
+    app()
+
+
+def _version_callback(value: bool) -> None:
+    if not value:
+        return
+    typer.echo(__version__)
+    raise typer.Exit()
+
+
+def _configure_logging(verbose: bool) -> None:
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.WARNING,
+        format="%(levelname)s %(name)s: %(message)s",
+    )
+
+
+if __name__ == "__main__":
+    cli_main()
+
+
+def _utility_json_requested(options: CLIOptions) -> bool:
+    return _json_requested(options)
+
+
+def _opencode_session_payload(session: Any) -> dict[str, object]:
+    return _opencode_session_payload_impl(session)
+
+
+def _copilot_session_payload(session: Any) -> dict[str, object]:
+    return _copilot_session_payload_impl(session)
+
+
+def _clear_opencode_sessions(
+    ctx: typer.Context,
+    *,
+    prefix: str,
+    strict: bool,
+    yes: bool,
+) -> None:
+    _session_commands.clear_opencode_sessions(
+        ctx=ctx,
+        prefix=prefix,
+        strict=strict,
+        yes=yes,
+        options_from_context=_options_from_context,
+        list_opencode_sessions=_list_opencode_sessions,
+        delete_opencode_session=_delete_opencode_session,
+        opencode_session_matches_prefix=_opencode_session_matches_prefix,
+        utility_json_requested=_utility_json_requested,
+        opencode_session_payload=_opencode_session_payload,
+        emit_error=_emit_error,
+    )
+
+
+def _clear_copilot_sessions(
+    ctx: typer.Context,
+    *,
+    prefix: str,
+    strict: bool,
+    yes: bool,
+) -> None:
+    _session_commands.clear_copilot_sessions(
+        ctx=ctx,
+        prefix=prefix,
+        strict=strict,
+        yes=yes,
+        options_from_context=_options_from_context,
+        resolved_copilot_home=_resolved_copilot_home,
+        list_copilot_sessions=_list_copilot_sessions,
+        delete_copilot_session=_delete_copilot_session,
+        copilot_session_matches_prefix=_copilot_session_matches_prefix,
+        utility_json_requested=_utility_json_requested,
+        copilot_session_payload=_copilot_session_payload,
+        emit_error=_emit_error,
+    )

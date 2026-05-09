@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+from harnessbridge import Runner, RunResult, RunStatus, TokenUsage, result_from_dict
+
+
+@pytest.fixture
+def sample_result() -> RunResult:
+    timestamp = datetime(2026, 4, 28, tzinfo=timezone.utc)
+    return RunResult(
+        harness="pi",
+        status=RunStatus.SUCCEEDED,
+        prompt="fix tests",
+        cwd="/tmp/project",
+        command=["pi", "run", "fix tests"],
+        returncode=0,
+        pid=123,
+        started_at=timestamp,
+        finished_at=timestamp,
+        duration_seconds=1.0,
+        completion_method="process_exit",
+        stdout="done\n",
+        stderr="",
+        done_file=None,
+        usage=TokenUsage(input_tokens=12, output_tokens=4, total_tokens=16),
+        usage_source="message_end",
+    )
+
+
+def test_downstream_can_store_and_restore_result(sample_result: RunResult) -> None:
+    payload = sample_result.to_dict()
+    restored = result_from_dict(payload)
+
+    assert restored.status is RunStatus.SUCCEEDED
+    assert restored.to_dict()["status"] == "succeeded"
+
+
+def test_downstream_can_type_usage_without_internal_imports(
+    sample_result: RunResult,
+) -> None:
+    usage = sample_result.usage
+    assert (
+        usage is None
+        or usage.total_tokens is None
+        or isinstance(usage.total_tokens, int)
+    )
+
+
+def test_downstream_can_configure_runner_without_internal_imports() -> None:
+    runner = Runner(harness="pi", model="github-copilot/gpt-5-mini", timeout=300)
+    assert runner.harness == "pi"

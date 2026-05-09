@@ -1,0 +1,305 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+from typing import Literal, TypedDict, cast
+
+from harnessbridge.commands import CommandInvocation
+from harnessbridge.events import NormalizedEvent, normalize_event
+
+CaptureStrategy = Literal["full", "tail", "off"]
+CompletionMode = Literal["process_exit", "terminal_event", "hybrid"]
+StructuredOutputMode = Literal["none", "json-lines", "json-object", "event-stream"]
+SessionMode = Literal["transient", "persistent"]
+
+
+class RunStatus(str, Enum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    TIMED_OUT = "timed_out"
+    INTERRUPTED = "interrupted"
+    TERMINATED = "terminated"
+    LAUNCH_ERROR = "launch_error"
+
+
+class RuntimeEventPayload(TypedDict, total=False):
+    type: str
+    event: str
+    hookEventName: str
+    message: str
+    error: str
+    content: str
+    delta: str
+    output: str
+    text: str
+    command: str
+    cmd: str
+
+
+@dataclass(slots=True)
+class RunEvent:
+    timestamp: datetime
+    source: Literal["stdout", "stderr", "event"]
+    raw_line: str | None
+    event: RuntimeEventPayload | None
+
+
+@dataclass(slots=True, frozen=True)
+class TokenUsage:
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class AssistantFrame:
+    source_event_type: str
+    text: str
+    is_partial: bool
+    is_final: bool
+    timestamp: datetime | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class SessionCleanup:
+    requested: bool
+    mode: SessionMode
+    performed: bool
+    deleted: bool
+    warning: str | None = None
+
+
+@dataclass(slots=True)
+class RunStreamItem:
+    timestamp: datetime
+    kind: Literal["stdout", "stderr", "event", "state", "result"]
+    text: str | None = None
+    raw_line: str | None = None
+    event: RuntimeEventPayload | None = None
+    state: str | None = None
+    result: RunResult | None = None
+
+
+@dataclass(slots=True)
+class RunResult:
+    harness: str
+    status: RunStatus
+    prompt: str
+    cwd: str | None
+    command: list[str]
+    returncode: int | None
+    pid: int | None
+    started_at: datetime
+    finished_at: datetime
+    duration_seconds: float
+    completion_method: str | None
+    stdout: str | None
+    stderr: str | None
+    done_file: str | None
+    final_message: str | None = None
+    session_id: str | None = None
+    session_title: str | None = None
+    session_cleanup: SessionCleanup | None = None
+    provider_metadata: dict[str, object] | None = None
+    terminal_event: RuntimeEventPayload | None = None
+    assistant_frames: list[AssistantFrame] | None = None
+    usage: TokenUsage | None = None
+    usage_source: str | None = None
+    events: list[RunEvent] | None = None
+    event_count: int | None = None
+    stdout_bytes: int | None = None
+    stderr_bytes: int | None = None
+    runtime_warnings: list[str] | None = None
+    stdout_truncated: bool = False
+    stderr_truncated: bool = False
+    capture_strategy: CaptureStrategy | None = None
+    structured_output: bool = False
+    resolved_model: str | None = None
+    resolved_agent_name: str | None = None
+    resolved_variant: str | None = None
+    resolved_session_mode: SessionMode | None = None
+    resolved_prompt_template_file: str | None = None
+    resolved_config_files: list[str] | None = None
+    resolved_primary_config_root: str | None = None
+    resolved_value_sources: dict[str, dict[str, str | None]] | None = None
+    prompt_hash: str | None = None
+    prompt_preview: str | None = None
+    output_preview: str | None = None
+    prompt_after_template: str | None = None
+    prompt_after_command_expansion: str | None = None
+    expanded_commands: tuple[CommandInvocation, ...] = ()
+    command_display: str | None = None
+    env_keys_applied: list[str] | None = None
+    final_message_path_used: bool = False
+    stdout_transcript_path: str | None = None
+    stderr_transcript_path: str | None = None
+    event_transcript_path: str | None = None
+    read_roots: list[str] | None = None
+    write_roots: list[str] | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.status == RunStatus.SUCCEEDED
+
+    @property
+    def best_text(self) -> str | None:
+        if self.final_message:
+            return self.final_message
+        frame_text = _best_assistant_frame_text(self.assistant_frames)
+        if frame_text is not None:
+            return frame_text
+        if self.stdout:
+            return self.stdout
+        normalized_terminal_event = self.normalized_terminal_event
+        if (
+            normalized_terminal_event is not None
+            and normalized_terminal_event.display_text is not None
+        ):
+            return normalized_terminal_event.display_text
+        stderr_tail = _last_nonempty_text(self.stderr)
+        if stderr_tail is not None:
+            return stderr_tail
+        return _last_nonempty_text(self.stdout)
+
+    @property
+    def summary_line(self) -> str:
+        completion_method = self.completion_method or "unknown"
+        return (
+            f"{self.harness}  {self.status.value}  "
+            f"{self.duration_seconds:.1f}s  via {completion_method}"
+        )
+
+    @property
+    def normalized_terminal_event(self) -> NormalizedEvent | None:
+        return normalize_event(
+            cast(dict[str, object] | None, self.terminal_event),
+            source="event",
+        )
+
+    @property
+    def normalized_events(self) -> list[NormalizedEvent]:
+        if not self.events:
+            return []
+        normalized: list[NormalizedEvent] = []
+        for event in self.events:
+            item = normalize_event(
+                cast(dict[str, object] | None, event.event),
+                timestamp=event.timestamp,
+                source=event.source,
+            )
+            if item is not None:
+                normalized.append(item)
+        return normalized
+
+    def to_dict(self) -> dict[str, object]:
+        from harnessbridge.utils import result_to_dict
+
+        return result_to_dict(self)
+
+    def to_json(self, *, indent: int | None = None, sort_keys: bool = False) -> str:
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=sort_keys)
+
+    def raise_for_status(self) -> RunResult:
+        if self.ok:
+            return self
+        from harnessbridge.errors import HarnessError
+
+        message = self.summary_line
+        if self.best_text is not None:
+            message = f"{message}: {self.best_text.rstrip()}"
+        raise HarnessError(message)
+
+
+@dataclass(slots=True)
+class PreviewResult:
+    harness_name: str
+    resolved_model: str | None
+    resolved_agent_name: str | None
+    resolved_variant: str | None
+    resolved_session_mode: SessionMode
+    run_cwd: str | None
+    resolved_done_file: str | None
+    resolved_prompt_template_file: str | None
+    session_title: str | None
+    structured_output: bool
+    final_message_path: str | None
+    command: list[str]
+    command_display: str
+    discovered_config_files: list[str]
+    primary_config_root: str | None
+    value_sources: dict[str, dict[str, str | None]]
+    harness_config_env: dict[str, str]
+    provider_env: dict[str, str]
+    env_keys_applied: list[str] | None
+    provider_settings: dict[str, object] | None
+    provider_metadata: dict[str, object] | None
+    harness_capabilities: HarnessCapabilities
+    original_prompt: str
+    final_prompt: str
+    prompt_hash: str
+    prompt_preview: str | None
+    original_chars: int
+    final_chars: int
+    templated: bool
+    done_file_suffix_injected: bool
+    prompt_tokens_estimated: int | None = None
+    prompt_after_template: str | None = None
+    prompt_after_command_expansion: str | None = None
+    expanded_commands: tuple[CommandInvocation, ...] = ()
+    read_roots: list[str] | None = None
+    write_roots: list[str] | None = None
+
+    @property
+    def summary_line(self) -> str:
+        descriptor = (
+            self.harness_name
+            if not self.resolved_model
+            else f"{self.harness_name}/{self.resolved_model}"
+        )
+        return f"PREVIEW  {descriptor}"
+
+    def to_dict(self) -> dict[str, object]:
+        from harnessbridge.utils import preview_to_dict
+
+        return preview_to_dict(self)
+
+    def to_json(self, *, indent: int | None = None, sort_keys: bool = False) -> str:
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=sort_keys)
+
+
+@dataclass(slots=True, frozen=True)
+class HarnessCapabilities:
+    supports_native_completion: bool
+    supports_structured_output: bool
+    default_structured_output: bool
+    supports_final_message_file: bool
+    completion_mode: CompletionMode
+    supports_usage: bool = False
+    supports_live_events: bool = False
+    supports_sessions: bool = False
+    structured_output_mode: StructuredOutputMode = "none"
+
+
+def _last_nonempty_text(text: str | None) -> str | None:
+    if not text:
+        return None
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return None
+    return "\n".join(lines[-3:])
+
+
+def _best_assistant_frame_text(frames: list[AssistantFrame] | None) -> str | None:
+    if not frames:
+        return None
+    for frame in reversed(frames):
+        if frame.is_final and frame.text.strip():
+            return frame.text
+    for frame in reversed(frames):
+        if frame.text.strip():
+            return frame.text
+    return None

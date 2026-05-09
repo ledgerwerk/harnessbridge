@@ -1,0 +1,325 @@
+from __future__ import annotations
+
+import importlib
+import sys
+from functools import lru_cache
+
+EXPECTED_RUNTIME_EXPORTS = [
+    "__version__",
+    "BenchmarkMatrix",
+    "CapturePolicy",
+    "CodingWindow",
+    "HarnessCapabilities",
+    "CaptureStrategy",
+    "HarnessClient",
+    "HarnessError",
+    "HarnessNotInstalledError",
+    "InvalidPromptError",
+    "AssistantFrame",
+    "CompletionMode",
+    "LaunchError",
+    "PreviewResult",
+    "RunEvent",
+    "RunRequest",
+    "RunResult",
+    "RunStatus",
+    "RunStreamItem",
+    "Runner",
+    "Scenario",
+    "SessionCleanup",
+    "SessionMode",
+    "SessionPolicy",
+    "SetupProfile",
+    "StructuredOutputMode",
+    "TokenUsage",
+    "UnsupportedHarnessError",
+    "WindowResult",
+    "build_preview",
+    "prepare_run",
+    "result_from_dict",
+    "run_once",
+    "run_stream",
+]
+
+EXPECTED_RUNTIME_CONTRACT_EXPORTS = [
+    "AssistantFrame",
+    "CaptureStrategy",
+    "CommandInvocation",
+    "CompletionMode",
+    "HarnessCapabilities",
+    "LiveRenderOptions",
+    "PreparedRun",
+    "PreviewResult",
+    "RunEvent",
+    "RunResult",
+    "RunStatus",
+    "RunStreamItem",
+    "RuntimeEventPayload",
+    "SessionCleanup",
+    "SessionMode",
+    "StructuredOutputMode",
+    "TokenUsage",
+    "build_live_renderer",
+    "build_preview",
+    "prepare_run",
+    "run_once",
+    "run_stream",
+]
+
+EXPECTED_RUNTIME_EXPORT_MODULES = {
+    "BenchmarkMatrix": "harnessbridge.benchmark",
+    "CapturePolicy": "harnessbridge.requests",
+    "CodingWindow": "harnessbridge.windows",
+    "HarnessCapabilities": "harnessbridge.models",
+    "CaptureStrategy": "harnessbridge.models",
+    "HarnessClient": "harnessbridge.client",
+    "HarnessError": "harnessbridge.errors",
+    "HarnessNotInstalledError": "harnessbridge.errors",
+    "InvalidPromptError": "harnessbridge.errors",
+    "AssistantFrame": "harnessbridge.models",
+    "CompletionMode": "harnessbridge.models",
+    "LaunchError": "harnessbridge.errors",
+    "PreviewResult": "harnessbridge.models",
+    "RunEvent": "harnessbridge.models",
+    "RunRequest": "harnessbridge.requests",
+    "RunResult": "harnessbridge.models",
+    "RunStatus": "harnessbridge.models",
+    "RunStreamItem": "harnessbridge.models",
+    "Runner": "harnessbridge.runtime.runner",
+    "Scenario": "harnessbridge.benchmark",
+    "SessionCleanup": "harnessbridge.models",
+    "SessionMode": "harnessbridge.models",
+    "SessionPolicy": "harnessbridge.requests",
+    "SetupProfile": "harnessbridge.benchmark",
+    "StructuredOutputMode": "harnessbridge.models",
+    "TokenUsage": "harnessbridge.models",
+    "UnsupportedHarnessError": "harnessbridge.errors",
+    "WindowResult": "harnessbridge.windows",
+    "build_preview": "harnessbridge.runtime._internal_supervisor",
+    "prepare_run": "harnessbridge.runtime._internal_supervisor",
+    "result_from_dict": "harnessbridge.utils",
+    "run_once": "harnessbridge.runtime._internal_supervisor",
+    "run_stream": "harnessbridge.runtime._internal_supervisor",
+}
+
+EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
+    "AssistantFrame": "harnessbridge.models",
+    "CaptureStrategy": "harnessbridge.models",
+    "CommandInvocation": "harnessbridge.commands",
+    "CompletionMode": "harnessbridge.models",
+    "HarnessCapabilities": "harnessbridge.models",
+    "LiveRenderOptions": "harnessbridge.runtime.live",
+    "PreparedRun": "harnessbridge.runtime._internal_supervisor",
+    "PreviewResult": "harnessbridge.models",
+    "RunEvent": "harnessbridge.models",
+    "RunResult": "harnessbridge.models",
+    "RunStatus": "harnessbridge.models",
+    "RunStreamItem": "harnessbridge.models",
+    "RuntimeEventPayload": "harnessbridge.models",
+    "SessionCleanup": "harnessbridge.models",
+    "SessionMode": "harnessbridge.models",
+    "StructuredOutputMode": "harnessbridge.models",
+    "TokenUsage": "harnessbridge.models",
+    "build_live_renderer": "harnessbridge.runtime.live",
+    "build_preview": "harnessbridge.runtime._internal_supervisor",
+    "prepare_run": "harnessbridge.runtime._internal_supervisor",
+    "run_once": "harnessbridge.runtime._internal_supervisor",
+    "run_stream": "harnessbridge.runtime._internal_supervisor",
+}
+
+
+@lru_cache(maxsize=1)
+def _fresh_runtime_surface() -> dict[str, object]:
+    saved_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "harnessbridge" or name.startswith("harnessbridge.")
+    }
+    for name in saved_modules:
+        sys.modules.pop(name, None)
+
+    try:
+        importlib.invalidate_caches()
+        harnessbridge = importlib.import_module("harnessbridge")
+        owners = {
+            "harnessbridge.errors": importlib.import_module("harnessbridge.errors"),
+            "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
+            "harnessbridge.models": importlib.import_module("harnessbridge.models"),
+            "harnessbridge.requests": importlib.import_module("harnessbridge.requests"),
+            "harnessbridge.runtime._internal_supervisor": importlib.import_module(
+                "harnessbridge.runtime._internal_supervisor"
+            ),
+            "harnessbridge.runtime.runner": importlib.import_module(
+                "harnessbridge.runtime.runner"
+            ),
+            "harnessbridge.utils": importlib.import_module("harnessbridge.utils"),
+            "harnessbridge.client": importlib.import_module("harnessbridge.client"),
+            "harnessbridge.benchmark": importlib.import_module("harnessbridge.benchmark"),
+            "harnessbridge.windows": importlib.import_module("harnessbridge.windows"),
+        }
+        return {
+            "all": harnessbridge.__all__,
+            "export_modules": {
+                name: next(
+                    (
+                        module_name
+                        for module_name, module in owners.items()
+                        if getattr(module, name, None) is getattr(harnessbridge, name)
+                    ),
+                    None,
+                )
+                for name in harnessbridge.__all__
+                if name != "__version__"
+            },
+            "blocked_modules": sorted(
+                name
+                for name in sys.modules
+                if name == "harnessbridge.workspace_services"
+                or name == "harnessbridge.cli.cli_workspace"
+                or name == "harnessbridge.loop_services"
+                or name == "harnessbridge.ingest_runner"
+                or name == "harnessbridge.ingest_materialize"
+                or name.startswith("harnessbridge.cli.main")
+                or name.startswith("harnessbridge.loops")
+            ),
+        }
+    finally:
+        for name in list(sys.modules):
+            if name == "harnessbridge" or name.startswith("harnessbridge."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
+
+
+@lru_cache(maxsize=1)
+def _fresh_runtime_contract_surface() -> dict[str, object]:
+    saved_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "harnessbridge" or name.startswith("harnessbridge.")
+    }
+    for name in saved_modules:
+        sys.modules.pop(name, None)
+
+    try:
+        importlib.invalidate_caches()
+        contracts = importlib.import_module("harnessbridge.runtime.contracts")
+        owners = {
+            "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
+            "harnessbridge.models": importlib.import_module("harnessbridge.models"),
+            "harnessbridge.runtime._internal_supervisor": importlib.import_module(
+                "harnessbridge.runtime._internal_supervisor"
+            ),
+            "harnessbridge.runtime.live": importlib.import_module(
+                "harnessbridge.runtime.live"
+            ),
+        }
+        return {
+            "all": contracts.__all__,
+            "export_modules": {
+                name: next(
+                    (
+                        module_name
+                        for module_name, module in owners.items()
+                        if getattr(module, name, None) is getattr(contracts, name)
+                    ),
+                    None,
+                )
+                for name in contracts.__all__
+            },
+        }
+    finally:
+        for name in list(sys.modules):
+            if name == "harnessbridge" or name.startswith("harnessbridge."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
+
+
+def test_top_level_package_exports_runtime_contract() -> None:
+    assert _fresh_runtime_surface()["all"] == EXPECTED_RUNTIME_EXPORTS
+
+
+def test_top_level_runtime_exports_resolve_from_runtime_modules() -> None:
+    assert _fresh_runtime_surface()["export_modules"] == EXPECTED_RUNTIME_EXPORT_MODULES
+
+
+def test_importing_harnessbridge_does_not_pull_cli_or_workflow_modules() -> None:
+    assert _fresh_runtime_surface()["blocked_modules"] == []
+
+
+def test_runtime_contract_module_exports_narrow_runtime_surface() -> None:
+    assert _fresh_runtime_contract_surface()["all"] == EXPECTED_RUNTIME_CONTRACT_EXPORTS
+
+
+def test_runtime_contract_module_exports_resolve_from_runtime_owners() -> None:
+    assert _fresh_runtime_contract_surface()["export_modules"] == (
+        EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES
+    )
+
+
+def test_public_errors_are_importable_from_top_level_package() -> None:
+    harnessbridge = importlib.import_module("harnessbridge")
+    errors = importlib.import_module("harnessbridge.errors")
+
+    assert harnessbridge.HarnessError is errors.HarnessError
+    assert harnessbridge.LaunchError is errors.LaunchError
+    assert harnessbridge.InvalidPromptError is errors.InvalidPromptError
+    assert harnessbridge.HarnessNotInstalledError is errors.HarnessNotInstalledError
+    assert harnessbridge.UnsupportedHarnessError is errors.UnsupportedHarnessError
+
+
+def test_run_status_values_are_stable() -> None:
+    harnessbridge = importlib.import_module("harnessbridge")
+
+    assert [status.value for status in harnessbridge.RunStatus] == [
+        "succeeded",
+        "failed",
+        "timed_out",
+        "interrupted",
+        "terminated",
+        "launch_error",
+    ]
+
+
+def test_run_stream_item_kind_contract_is_stable() -> None:
+    models = importlib.import_module("harnessbridge.models")
+    timestamp = importlib.import_module("datetime").datetime(2026, 4, 28)
+
+    items = [
+        models.RunStreamItem(timestamp=timestamp, kind="stdout", text="out"),
+        models.RunStreamItem(timestamp=timestamp, kind="stderr", text="err"),
+        models.RunStreamItem(timestamp=timestamp, kind="event", event={"type": "tick"}),
+        models.RunStreamItem(timestamp=timestamp, kind="state", state="running"),
+        models.RunStreamItem(timestamp=timestamp, kind="result", result=None),
+    ]
+
+    assert [item.kind for item in items] == [
+        "stdout",
+        "stderr",
+        "event",
+        "state",
+        "result",
+    ]
+
+
+def test_compat_facades_reexport_without_module_aliasing() -> None:
+    runner_facade = importlib.import_module("harnessbridge.runner")
+    runner_owner = importlib.import_module("harnessbridge.runtime.runner")
+    assert runner_facade is not runner_owner
+    assert runner_facade.Runner is runner_owner.Runner
+    assert runner_facade.run_once is runner_owner.run_once
+
+    supervisor_facade = importlib.import_module("harnessbridge.supervisor")
+    supervisor_owner = importlib.import_module(
+        "harnessbridge.runtime._internal_supervisor"
+    )
+    assert supervisor_facade is not supervisor_owner
+    assert supervisor_facade.prepare_run is supervisor_owner.prepare_run
+
+    runtime_cli_facade = importlib.import_module("harnessbridge.runtime.cli")
+    runtime_cli_owner = importlib.import_module("harnessbridge.runtime._internal_cli")
+    assert runtime_cli_facade is not runtime_cli_owner
+    assert runtime_cli_facade.run_once is runtime_cli_owner.run_once
+
+    runtime_supervisor_facade = importlib.import_module("harnessbridge.runtime.supervisor")
+    assert runtime_supervisor_facade is not supervisor_owner
+    assert runtime_supervisor_facade.run_once is supervisor_owner.run_once
