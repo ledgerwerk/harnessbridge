@@ -3,7 +3,9 @@ from __future__ import annotations
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
 from harnessbridge.config.provider_shared import resolve_provider_value
 from harnessbridge.config.validation import optional_bool as _optional_bool
-from harnessbridge.config.validation import require_optional_bool as _require_optional_bool
+from harnessbridge.config.validation import (
+    require_optional_bool as _require_optional_bool,
+)
 from harnessbridge.errors import LaunchError
 
 _CODEX_BOOL_KEYS = ("ephemeral",)

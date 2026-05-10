@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from harnessbridge.config.models import (
     HarnessExtensions,
@@ -47,7 +48,9 @@ from harnessbridge.config.validation import (
 from harnessbridge.config.validation import optional_int as _optional_int
 from harnessbridge.config.validation import optional_number as _optional_number
 from harnessbridge.config.validation import optional_string as _optional_string
-from harnessbridge.config.validation import optional_string_table as _optional_string_table
+from harnessbridge.config.validation import (
+    optional_string_table as _optional_string_table,
+)
 from harnessbridge.models import CaptureStrategy, SessionMode
 from harnessbridge.sessions.modes import (
     resolve_session_mode as _resolve_session_mode,
@@ -82,7 +85,9 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
     RuntimeField("done_file", "done_file", _optional_string),
     RuntimeField("prompt_template_file", "prompt_template_file", _optional_string),
     RuntimeField("poll_interval_seconds", "poll_interval_seconds", _optional_number),
-    RuntimeField("terminate_grace_seconds", "terminate_grace_seconds", _optional_number),
+    RuntimeField(
+        "terminate_grace_seconds", "terminate_grace_seconds", _optional_number
+    ),
     RuntimeField("kill_grace_seconds", "kill_grace_seconds", _optional_number),
     RuntimeField(
         "thread_join_timeout_seconds",
@@ -92,7 +97,9 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
     RuntimeField("capture_strategy", "capture_strategy", _optional_capture_strategy),
     RuntimeField("max_stdout_bytes", "max_stdout_bytes", _optional_int),
     RuntimeField("max_stderr_bytes", "max_stderr_bytes", _optional_int),
-    RuntimeField("max_combined_output_bytes", "max_combined_output_bytes", _optional_int),
+    RuntimeField(
+        "max_combined_output_bytes", "max_combined_output_bytes", _optional_int
+    ),
     RuntimeField("collect_events", "collect_events", _optional_bool),
     RuntimeField("collect_usage", "collect_usage", _optional_bool),
     RuntimeField("json_output", "json", _optional_bool),
@@ -237,7 +244,9 @@ def _resolve_pi_extensions(
     return extensions, runtime_config
 
 
-_PROVIDER_RESOLVERS: dict[str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]] = {
+_PROVIDER_RESOLVERS: dict[
+    str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]
+] = {
     "codex": _resolve_codex_extensions,
     "copilot": _resolve_copilot_extensions,
     "opencode": _resolve_opencode_extensions,

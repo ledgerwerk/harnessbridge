@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import pytest
 
+from harnessbridge.adapters.pi import PiHarness
+from harnessbridge.adapters.pi_support import PiRuntimeConfig
 from harnessbridge.config import HarnessExtensions
 from harnessbridge.errors import LaunchError
-from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.models import RunStatus
-from harnessbridge.adapters.pi_support import PiRuntimeConfig
 
 
 def test_pi_build_command_defaults_to_one_shot_text_mode() -> None:

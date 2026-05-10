@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from harnessbridge.config import HarnessExtensions
 from harnessbridge.adapters.base import BaseHarness
-from harnessbridge.models import RunStatus, RuntimeEventPayload
-from harnessbridge.adapters.opencode_support import provider_metadata as _provider_metadata
-from harnessbridge.adapters.opencode_support import resolve_session_title as _resolve_session_title
+from harnessbridge.adapters.opencode_support import (
+    provider_metadata as _provider_metadata,
+)
+from harnessbridge.adapters.opencode_support import (
+    resolve_session_title as _resolve_session_title,
+)
 from harnessbridge.adapters.opencode_support import runtime_env as _runtime_env
 from harnessbridge.adapters.opencode_support import (
     session_update_from_event as _session_update_from_event,
 )
+from harnessbridge.config import HarnessExtensions
+from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 
 class OpenCodeHarness(BaseHarness):

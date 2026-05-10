@@ -15,11 +15,15 @@ from harnessbridge.config.providers import (
 from harnessbridge.config.providers import (
     validate_pi_config_section as _validate_pi_config_section,
 )
-from harnessbridge.config.validation import require_optional_bool as _require_optional_bool
+from harnessbridge.config.validation import (
+    require_optional_bool as _require_optional_bool,
+)
 from harnessbridge.config.validation import (
     require_optional_capture_strategy as _require_optional_capture_strategy,
 )
-from harnessbridge.config.validation import require_optional_int as _require_optional_int
+from harnessbridge.config.validation import (
+    require_optional_int as _require_optional_int,
+)
 from harnessbridge.config.validation import (
     require_optional_number as _require_optional_number,
 )

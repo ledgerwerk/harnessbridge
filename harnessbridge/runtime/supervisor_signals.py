@@ -43,7 +43,7 @@ def parent_death_preexec_fn() -> Callable[[], None] | None:
 
 def interrupted_completion_method(
     reason: str,
-    stop_method,
+    stop_method: str | None,
 ) -> str:
     suffix = stop_method or "unknown"
     return f"{reason}_then_{suffix}"

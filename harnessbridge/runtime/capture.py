@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any, Literal
 
-from harnessbridge.errors import LaunchError
 from harnessbridge.adapters.base import Harness
+from harnessbridge.adapters.pi_events import normalize_pi_event
+from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
     AssistantFrame,
     CaptureStrategy,
@@ -19,7 +20,6 @@ from harnessbridge.models import (
     RuntimeEventPayload,
     TokenUsage,
 )
-from harnessbridge.adapters.pi_events import normalize_pi_event
 
 logger = logging.getLogger(__name__)
 

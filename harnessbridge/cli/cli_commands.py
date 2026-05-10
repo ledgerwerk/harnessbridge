@@ -7,7 +7,11 @@ from typing import Annotated
 
 import typer
 
-from harnessbridge.cli.cli_options import CLIOptions, json_requested, options_from_context
+from harnessbridge.cli.cli_options import (
+    CLIOptions,
+    json_requested,
+    options_from_context,
+)
 from harnessbridge.commands import (
     CommandDefinition,
     CommandRuntimeOverride,
@@ -21,7 +25,7 @@ from harnessbridge.commands import (
     resolve_command,
 )
 from harnessbridge.config import MergedConfig, load_merged_config
-from harnessbridge.errors import LaunchError, HarnessError
+from harnessbridge.errors import HarnessError, LaunchError
 
 commands_app = typer.Typer(
     add_completion=False,

@@ -1,17 +1,24 @@
 from __future__ import annotations
 
+from harnessbridge.adapters.copilot_support import (
+    CopilotRuntimeConfig,
+    normalize_permission_preset,
+)
 from harnessbridge.config.provider_shared import resolve_provider_value
 from harnessbridge.config.validation import optional_bool as _optional_bool
 from harnessbridge.config.validation import optional_string as _optional_string
-from harnessbridge.config.validation import optional_string_list as _optional_string_list
-from harnessbridge.config.validation import require_optional_bool as _require_optional_bool
+from harnessbridge.config.validation import (
+    optional_string_list as _optional_string_list,
+)
+from harnessbridge.config.validation import (
+    require_optional_bool as _require_optional_bool,
+)
 from harnessbridge.config.validation import (
     require_optional_string as _require_optional_string,
 )
 from harnessbridge.config.validation import (
     require_optional_string_list as _require_optional_string_list,
 )
-from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig, normalize_permission_preset
 from harnessbridge.errors import LaunchError
 
 _COPILOT_STRING_KEYS = ("title", "title_prefix", "permission_preset", "resume")

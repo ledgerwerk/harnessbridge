@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from harnessbridge.config import HarnessExtensions
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.config import HarnessExtensions
 from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 

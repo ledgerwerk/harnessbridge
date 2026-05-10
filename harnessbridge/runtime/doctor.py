@@ -5,12 +5,27 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from harnessbridge.adapters import get_harness, supported_harnesses
+from harnessbridge.adapters.copilot_sessions import (
+    default_copilot_home,
+    session_sidecar_path,
+    session_state_root,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    list_sessions as list_copilot_sessions,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    list_sessions as list_opencode_sessions,
+)
 from harnessbridge.cli.cli_artifacts import (
     artifact_file_check,
     transcript_check,
     transcript_dir_check,
 )
-from harnessbridge.cli.cli_config import resolved_harness_config_env, resolved_provider_env
+from harnessbridge.cli.cli_config import (
+    resolved_harness_config_env,
+    resolved_provider_env,
+)
 from harnessbridge.cli.cli_options import CLIOptions
 from harnessbridge.config import (
     ResolvedRuntimeContext,
@@ -20,15 +35,7 @@ from harnessbridge.config import (
     provider_settings_payload,
     resolve_runtime_context,
 )
-from harnessbridge.adapters.copilot_sessions import (
-    default_copilot_home,
-    session_sidecar_path,
-    session_state_root,
-)
-from harnessbridge.adapters.copilot_sessions import list_sessions as list_copilot_sessions
-from harnessbridge.errors import LaunchError, HarnessError
-from harnessbridge.adapters import get_harness, supported_harnesses
-from harnessbridge.adapters.opencode_sessions import list_sessions as list_opencode_sessions
+from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.runtime.supervisor_paths import (
     resolve_cwd as _resolve_cwd,
 )

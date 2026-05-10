@@ -70,7 +70,7 @@ class HarnessClient:
                 "_session_manager",
                 SessionManager(harness=self.harness, session_mode=self.session_mode),
             )
-        return self._session_manager
+        return self._session_manager  # type: ignore[return-value]
 
     def _build_kwargs(
         self,

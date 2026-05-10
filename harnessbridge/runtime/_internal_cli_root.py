@@ -7,8 +7,40 @@ from typing import Annotated, Any
 
 import typer
 
+from harnessbridge.adapters.copilot_sessions import (
+    delete_session as _delete_copilot_session,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    list_sessions as _list_copilot_sessions,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    session_matches_prefix as _copilot_session_matches_prefix,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    delete_session as _delete_opencode_session,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    list_sessions as _list_opencode_sessions,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    session_matches_prefix as _opencode_session_matches_prefix,
+)
 from harnessbridge.cli.cli_commands import commands_app
 from harnessbridge.cli.cli_config import config_app
+from harnessbridge.cli.cli_options import (
+    CLIOptions,
+    LiveStyle,
+    LiveView,
+    OutputMode,
+    OutputView,
+    VerbosityMode,
+)
+from harnessbridge.cli.cli_options import (
+    json_requested as _json_requested,
+)
+from harnessbridge.cli.cli_options import (
+    options_from_context as _options_from_context,
+)
 from harnessbridge.cli.cli_param_defs import (
     AgentOpt,
     ArtifactDirOpt,
@@ -63,40 +95,9 @@ from harnessbridge.cli.cli_param_defs import (
     ViewModeOpt,
     WriteRootsOpt,
 )
-from harnessbridge.cli.cli_options import (
-    CLIOptions,
-    LiveStyle,
-    LiveView,
-    OutputMode,
-    OutputView,
-    VerbosityMode,
-)
-from harnessbridge.cli.cli_options import (
-    json_requested as _json_requested,
-    merge_cli_options as _merge_cli_options,
-    options_from_context as _options_from_context,
-)
 from harnessbridge.cli.cli_preview import preview_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
-from harnessbridge.adapters.copilot_sessions import (
-    delete_session as _delete_copilot_session,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    list_sessions as _list_copilot_sessions,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    session_matches_prefix as _copilot_session_matches_prefix,
-)
 from harnessbridge.models import CaptureStrategy, SessionMode
-from harnessbridge.adapters.opencode_sessions import (
-    delete_session as _delete_opencode_session,
-)
-from harnessbridge.adapters.opencode_sessions import (
-    list_sessions as _list_opencode_sessions,
-)
-from harnessbridge.adapters.opencode_sessions import (
-    session_matches_prefix as _opencode_session_matches_prefix,
-)
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime import cli_root_registry as _cli_root_registry
 from harnessbridge.runtime import cli_root_sessions as _session_commands
@@ -110,6 +111,9 @@ from harnessbridge.runtime._internal_cli import (
 from harnessbridge.runtime._internal_cli import (
     resolved_opencode_title_prefix as _resolved_opencode_title_prefix,
 )
+from harnessbridge.runtime._internal_cli import (
+    run_prompt_with_options as _run_prompt_with_options,
+)
 from harnessbridge.runtime.cli_root_output import (
     copilot_session_payload as _copilot_session_payload_impl,
 )
@@ -120,9 +124,6 @@ from harnessbridge.runtime.cli_root_output import (
     should_use_rich_output as _should_use_rich_output_impl,
 )
 from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copilot_home
-from harnessbridge.runtime._internal_cli import (
-    run_prompt_with_options as _run_prompt_with_options,
-)
 from harnessbridge.runtime.provider_run_dispatch import (
     CodexRunCliValues,
     CommonRunCliValues,
@@ -617,7 +618,7 @@ def pi_run_command(
         tools=tools,
         no_tools=no_tools,
         no_session=no_session,
-        session_dir=session_dir,
+        session_dir=str(session_dir) if session_dir is not None else None,
         continue_last=pi_continue,
         resume=pi_resume,
         offline=offline,
@@ -792,7 +793,8 @@ def main(
         str | None,
         typer.Option(
             "--title",
-            help="Optional provider session title or harnessbridge-managed session label.",
+            help="Optional provider session title or"
+            " harnessbridge-managed session label.",
             hidden=True,
         ),
     ] = None,

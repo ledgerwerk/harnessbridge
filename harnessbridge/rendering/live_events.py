@@ -4,10 +4,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Literal, cast
 
+from harnessbridge.adapters.pi_events import normalize_pi_event
 from harnessbridge.events import event_name as _event_name
 from harnessbridge.events import extract_event_text
 from harnessbridge.models import AssistantFrame, RuntimeEventPayload, TokenUsage
-from harnessbridge.adapters.pi_events import normalize_pi_event
 
 LiveEventKind = Literal[
     "session_started",

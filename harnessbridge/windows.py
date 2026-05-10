@@ -68,6 +68,7 @@ class CodingWindow:
         self._result = WindowResult(
             runs=list(self._runs),
             duration_seconds=total_duration,
-            timed_out=self._remaining_timeout() is not None
-            and self._remaining_timeout() <= 0,
+            timed_out=(
+                (remaining := self._remaining_timeout()) is not None and remaining <= 0
+            ),
         )

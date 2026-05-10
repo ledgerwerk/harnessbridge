@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,9 +74,7 @@ class BenchmarkMatrix:
     harnesses: list[HarnessClient] = field(default_factory=list)
     setups: list[SetupProfile] = field(default_factory=list)
 
-    def run(
-        self, *, timeout_per_case: float | None = None
-    ) -> BenchmarkReport:
+    def run(self, *, timeout_per_case: float | None = None) -> BenchmarkReport:
         if not self.setups:
             setups = [SetupProfile(id="default")]
         else:
@@ -87,9 +84,7 @@ class BenchmarkMatrix:
         for scenario in self.scenarios:
             for client in self.harnesses:
                 for setup in setups:
-                    result = self._run_case(
-                        scenario, client, setup, timeout_per_case
-                    )
+                    result = self._run_case(scenario, client, setup, timeout_per_case)
                     report.results.append(result)
         return report
 

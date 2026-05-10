@@ -7,8 +7,8 @@ from typing import Literal
 
 import typer
 
-from harnessbridge.models import RuntimeEventPayload
 from harnessbridge.adapters.opencode_support import session_update_from_event
+from harnessbridge.models import RuntimeEventPayload
 from harnessbridge.rendering.common import event_matches_filter, find_event_text
 from harnessbridge.rendering.live_events import (
     _looks_like_copilot_event,

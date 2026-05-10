@@ -8,6 +8,13 @@ from typing import Annotated, Any, cast
 
 import typer
 
+from harnessbridge.adapters import get_harness, iter_harnesses, supported_harnesses
+from harnessbridge.adapters.copilot_sessions import (
+    list_sessions as list_copilot_sessions,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    list_sessions as list_opencode_sessions,
+)
 from harnessbridge.cli.cli_artifacts import (
     ArtifactDestinations,
     prepare_artifact_destinations,
@@ -27,22 +34,14 @@ from harnessbridge.cli.cli_options import (
     requested_output_mode,
     resolve_output_mode,
 )
-from harnessbridge.cli.cli_options import merge_cli_options
 from harnessbridge.config import (
     RuntimeConfig,
     resolve_runtime_context,
 )
-from harnessbridge.adapters.copilot_sessions import (
-    list_sessions as list_copilot_sessions,
-)
-from harnessbridge.errors import LaunchError, HarnessError
+from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.events import normalize_event
-from harnessbridge.adapters import get_harness, iter_harnesses, supported_harnesses
 from harnessbridge.models import RunResult, RunStatus, RuntimeEventPayload
 from harnessbridge.next_steps import extend_suggested_command_lines
-from harnessbridge.adapters.opencode_sessions import (
-    list_sessions as list_opencode_sessions,
-)
 from harnessbridge.rendering.cli import (
     LivePresentationRenderer,
     LiveRenderer,

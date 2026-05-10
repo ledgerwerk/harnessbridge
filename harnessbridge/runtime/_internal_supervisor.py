@@ -17,6 +17,29 @@ from pathlib import Path
 from types import FrameType
 from typing import Literal
 
+from harnessbridge.adapters import get_harness
+from harnessbridge.adapters.base import Harness
+from harnessbridge.adapters.copilot_sessions import (
+    default_copilot_home as _default_copilot_home,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    delete_session as _delete_copilot_session,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    newest_session_dir as _newest_copilot_session_dir,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    read_session_metadata as _read_copilot_session_metadata,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    session_state_root as _copilot_session_state_root,
+)
+from harnessbridge.adapters.copilot_sessions import (
+    write_session_metadata as _write_copilot_session_metadata,
+)
+from harnessbridge.adapters.opencode_sessions import (
+    delete_session as _delete_opencode_session,
+)
 from harnessbridge.commands import (
     CommandInvocation,
     CommandRuntimeOverride,
@@ -33,30 +56,12 @@ from harnessbridge.config import (
     value_source_to_dict,
 )
 from harnessbridge.config.resolution import ResolvedValueSource
-from harnessbridge.adapters.copilot_sessions import (
-    default_copilot_home as _default_copilot_home,
-)
-from harnessbridge.adapters.copilot_sessions import delete_session as _delete_copilot_session
-from harnessbridge.adapters.copilot_sessions import (
-    newest_session_dir as _newest_copilot_session_dir,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    read_session_metadata as _read_copilot_session_metadata,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    session_state_root as _copilot_session_state_root,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    write_session_metadata as _write_copilot_session_metadata,
-)
 from harnessbridge.errors import (
     HarnessNotInstalledError,
     InvalidPromptError,
     LaunchError,
     UnsupportedHarnessError,
 )
-from harnessbridge.adapters import get_harness
-from harnessbridge.adapters.base import Harness
 from harnessbridge.models import (
     CaptureStrategy,
     PreviewResult,
@@ -67,7 +72,6 @@ from harnessbridge.models import (
     SessionCleanup,
     SessionMode,
 )
-from harnessbridge.adapters.opencode_sessions import delete_session as _delete_opencode_session
 from harnessbridge.runtime import supervisor_launch_helpers as _launch_helpers
 from harnessbridge.runtime.capture import (
     RuntimeCapture,
@@ -165,7 +169,9 @@ from harnessbridge.runtime.supervisor_sessions import (
 from harnessbridge.runtime.supervisor_sessions import (
     persist_copilot_session_metadata as _persist_copilot_session_metadata_impl,
 )
-from harnessbridge.runtime.supervisor_signals import RunInterrupted as _BaseRunInterrupted
+from harnessbridge.runtime.supervisor_signals import (
+    RunInterrupted as _BaseRunInterrupted,
+)
 from harnessbridge.runtime.supervisor_signals import (
     install_active_run_signal_handlers as _install_active_run_signal_handlers_impl,
 )

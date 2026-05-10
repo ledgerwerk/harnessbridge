@@ -442,7 +442,9 @@ def test_runner_preview_matches_top_level_build_preview(
         captured_calls.append({"prompt": prompt, **kwargs})
         return _sample_preview(prompt=prompt, **kwargs)
 
-    monkeypatch.setattr("harnessbridge.runtime.runner.build_preview", fake_build_preview)
+    monkeypatch.setattr(
+        "harnessbridge.runtime.runner.build_preview", fake_build_preview
+    )
     monkeypatch.setattr(harnessbridge, "build_preview", fake_build_preview)
 
     runner = Runner(harness="codex", model="gpt-5", timeout=30, live_output=True)

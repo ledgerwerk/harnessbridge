@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 import typer
 
+from harnessbridge.adapters import get_harness
 from harnessbridge.cli.cli_io_common import (
     emit_error as _common_emit_error,
 )
@@ -19,8 +20,7 @@ from harnessbridge.config import (
     resolve_runtime_context,
     value_source_to_dict,
 )
-from harnessbridge.errors import LaunchError, HarnessError
-from harnessbridge.adapters import get_harness
+from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.next_steps import extend_suggested_command_lines
 from harnessbridge.rendering.json_payloads import render_payload_json
 
@@ -205,7 +205,8 @@ def config_init_command(
         bool,
         typer.Option(
             "--global",
-            help="Scaffold the default global config root under ~/.config/harnessbridge.",
+            help="Scaffold the default global config root under"
+            " ~/.config/harnessbridge.",
         ),
     ] = False,
     project: Annotated[

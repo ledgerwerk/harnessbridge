@@ -6,7 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from harnessbridge.models import AssistantFrame, RunEvent, RuntimeEventPayload, TokenUsage
+from harnessbridge.models import (
+    AssistantFrame,
+    RunEvent,
+    RuntimeEventPayload,
+    TokenUsage,
+)
 from harnessbridge.runtime.capture import RuntimeCapture
 
 logger = logging.getLogger(__name__)

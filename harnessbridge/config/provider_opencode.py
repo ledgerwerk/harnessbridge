@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
 from harnessbridge.config.provider_shared import resolve_provider_value
 from harnessbridge.config.validation import optional_bool as _optional_bool
 from harnessbridge.config.validation import optional_string as _optional_string
-from harnessbridge.config.validation import require_optional_bool as _require_optional_bool
+from harnessbridge.config.validation import (
+    require_optional_bool as _require_optional_bool,
+)
 from harnessbridge.config.validation import (
     require_optional_string as _require_optional_string,
 )
 from harnessbridge.errors import LaunchError
-from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
 
 _OPENCODE_STRING_KEYS = ("title", "title_prefix", "permission_json")
 _OPENCODE_BOOL_KEYS = (

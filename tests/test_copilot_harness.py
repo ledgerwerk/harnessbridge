@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from harnessbridge.config import HarnessExtensions
-from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.adapters.copilot import CopilotHarness
+from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
+from harnessbridge.config import HarnessExtensions
 from harnessbridge.models import RunStatus
 
 

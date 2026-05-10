@@ -2,15 +2,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.adapters.copilot_support import build_command_flags as _build_command_flags
-from harnessbridge.adapters.copilot_support import provider_metadata as _provider_metadata
-from harnessbridge.adapters.copilot_support import resolve_session_title as _resolve_session_title
+from harnessbridge.adapters.copilot_support import (
+    build_command_flags as _build_command_flags,
+)
+from harnessbridge.adapters.copilot_support import (
+    provider_metadata as _provider_metadata,
+)
+from harnessbridge.adapters.copilot_support import (
+    resolve_session_title as _resolve_session_title,
+)
 from harnessbridge.adapters.copilot_support import (
     session_update_from_event as _session_update_from_event,
 )
-from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.config import HarnessExtensions
 from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 

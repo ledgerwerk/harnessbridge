@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import errno
 import subprocess
+from collections.abc import Callable
+
+from harnessbridge.runtime._internal_supervisor import PreparedRun
 
 
 def stdin_fallback_command_for_launch_error(
@@ -28,7 +31,7 @@ def format_stdin_write_error(
     harness_name: str,
     exc: OSError,
     process: subprocess.Popen[str],
-    stderr_tail_fn,
+    stderr_tail_fn: Callable[[subprocess.Popen[str]], str | None],
 ) -> str:
     message = f"Failed to write prompt to {harness_name!r}: {exc}"
     details: list[str] = []
@@ -61,7 +64,7 @@ def stderr_tail(process: subprocess.Popen[str], *, max_chars: int = 800) -> str 
 
 
 def build_prepared_command(
-    prepared,
+    prepared: PreparedRun,
     *,
     live_output: bool,
 ) -> tuple[str | None, list[str]]:

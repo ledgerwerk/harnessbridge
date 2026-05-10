@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import typer
 
 
@@ -15,7 +17,7 @@ def register_runtime_kernel(
     root_app: typer.Typer,
     *,
     root_runtime_surfaces: tuple[tuple[str, typer.Typer], ...],
-    register_runtime_commands,
+    register_runtime_commands: Callable[[typer.Typer], None],
 ) -> None:
     register_typer_surfaces(root_app, root_runtime_surfaces)
     register_runtime_commands(root_app)

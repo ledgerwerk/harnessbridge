@@ -28,14 +28,17 @@ class SessionManager:
     def create(self, *, title: str | None = None) -> SessionInfo:
         del title
         raise UnsupportedCapabilityError(
-            "Session creation is not supported directly. Start a run to create a session."
+            "Session creation is not supported directly."
+            " Start a run to create a session."
         )
 
-    def list(self) -> list[SessionInfo]:
+    def list_sessions(self) -> list[SessionInfo]:
         if self.harness == "opencode":
-            from harnessbridge.adapters.opencode_sessions import list_sessions
+            from harnessbridge.adapters.opencode_sessions import (
+                list_sessions as list_opencode_sessions,
+            )
 
-            sessions = list_sessions()
+            sessions = list_opencode_sessions()
             return [
                 SessionInfo(
                     session_id=session.session_id,
@@ -49,12 +52,14 @@ class SessionManager:
             ]
 
         if self.harness == "copilot":
-            from harnessbridge.adapters.copilot_sessions import list_sessions
+            from harnessbridge.adapters.copilot_sessions import (
+                list_sessions as list_copilot_sessions,
+            )
 
             copilot_home = _copilot_home()
             if copilot_home is None:
                 return []
-            sessions = list_sessions(copilot_home=copilot_home)
+            copilot_sessions = list_copilot_sessions(copilot_home=copilot_home)
             return [
                 SessionInfo(
                     session_id=session.session_id,
@@ -64,7 +69,7 @@ class SessionManager:
                     created=session.created,
                     updated=session.modified,
                 )
-                for session in sessions
+                for session in copilot_sessions
             ]
 
         raise UnsupportedCapabilityError(
@@ -72,25 +77,31 @@ class SessionManager:
         )
 
     def get(self, session_id: str) -> SessionInfo:
-        for session in self.list():
+        for session in self.list_sessions():
             if session.session_id == session_id:
                 return session
-        raise LaunchError(f"Unknown session id {session_id!r} for harness {self.harness!r}.")
+        raise LaunchError(
+            f"Unknown session id {session_id!r} for harness {self.harness!r}."
+        )
 
     def delete(self, session_id: str) -> None:
         if self.harness == "opencode":
-            from harnessbridge.adapters.opencode_sessions import delete_session
+            from harnessbridge.adapters.opencode_sessions import (
+                delete_session as delete_opencode_session,
+            )
 
-            delete_session(session_id)
+            delete_opencode_session(session_id)
             return
 
         if self.harness == "copilot":
-            from harnessbridge.adapters.copilot_sessions import delete_session
+            from harnessbridge.adapters.copilot_sessions import (
+                delete_session as delete_copilot_session,
+            )
 
             copilot_home = _copilot_home()
             if copilot_home is None:
                 raise LaunchError("Copilot home is not configured.")
-            delete_session(copilot_home=copilot_home, session_id=session_id)
+            delete_copilot_session(copilot_home=copilot_home, session_id=session_id)
             return
 
         raise UnsupportedCapabilityError(

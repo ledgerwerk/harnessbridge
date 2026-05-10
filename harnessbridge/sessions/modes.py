@@ -6,7 +6,9 @@ from typing import Any
 
 from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.config.validation import optional_bool as _optional_bool
-from harnessbridge.config.validation import optional_session_mode as _optional_session_mode
+from harnessbridge.config.validation import (
+    optional_session_mode as _optional_session_mode,
+)
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import SessionMode
 

@@ -18,6 +18,7 @@ from harnessbridge.rendering.plain_helpers import (
 from harnessbridge.rendering.plain_helpers import (
     render_result_summary as _render_result_summary,
 )
+from harnessbridge.rendering.presentation_models import PresentationDocument
 
 
 def render_result_markdown(
@@ -56,7 +57,7 @@ def build_result_document(
     hide_stdout: bool,
     verbosity: Literal["compact", "normal", "verbose"],
     extra_notices: list[str] | None,
-):
+) -> tuple[PresentationDocument, str | None]:
     return _build_result_document(
         result,
         runtime_config,

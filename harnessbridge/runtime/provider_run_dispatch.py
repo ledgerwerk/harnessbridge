@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 from harnessbridge.cli.cli_options import (
     CLIOptions,
@@ -169,7 +169,9 @@ def merge_provider_cli_values(
     if provider_values is None:
         return options
     if isinstance(provider_values, CodexRunCliValues):
-        return merge_cli_options(options, codex_ephemeral=provider_values.codex_ephemeral)
+        return merge_cli_options(
+            options, codex_ephemeral=provider_values.codex_ephemeral
+        )
     if isinstance(provider_values, CopilotRunCliValues):
         return merge_cli_options(
             options,

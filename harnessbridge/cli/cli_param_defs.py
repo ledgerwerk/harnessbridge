@@ -116,7 +116,8 @@ PromptTemplateFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--prompt-template-file",
-        help="Optional Markdown/text template file used to wrap the prompt before execution.",
+        help="Optional Markdown/text template file used to wrap the prompt"
+        " before execution.",
         rich_help_panel=PROCESS_PANEL,
     ),
 ]
@@ -125,7 +126,8 @@ ReadRootsOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--read-root",
-        help="Additional readable workspace roots to record in preview and run metadata.",
+        help="Additional readable workspace roots to record in preview"
+        " and run metadata.",
         rich_help_panel=PROCESS_PANEL,
     ),
 ]
@@ -320,7 +322,8 @@ OutputModeOpt = Annotated[
     OutputMode | None,
     typer.Option(
         "--output",
-        help="Result output mode: human, json, jsonl, markdown, raw, final-message, or quiet.",
+        help="Result output mode: human, json, jsonl, markdown, raw,"
+        " final-message, or quiet.",
         rich_help_panel=PRESENTATION_PANEL,
     ),
 ]

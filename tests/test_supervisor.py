@@ -12,15 +12,20 @@ from typing import Any
 
 import pytest
 
-from harnessbridge.config import HarnessExtensions
-from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.errors import LaunchError
 from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.adapters.copilot import CopilotHarness
+from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.adapters.pi import PiHarness
+from harnessbridge.config import HarnessExtensions
+from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus, RunStreamItem, SessionCleanup
+from harnessbridge.runtime._internal_supervisor import (
+    build_preview,
+    prepare_run,
+    run_once,
+    run_stream,
+)
 from harnessbridge.runtime.supervisor_sessions import cleanup_transient_session
-from harnessbridge.runtime._internal_supervisor import build_preview, prepare_run, run_once, run_stream
 
 _SUP_MOD = "harnessbridge.runtime._internal_supervisor"
 

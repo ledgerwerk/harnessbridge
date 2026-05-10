@@ -3,14 +3,18 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
+from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.pi_support import PiRuntimeConfig
+from harnessbridge.adapters.pi_support import (
+    build_command_flags as _build_command_flags,
+)
+from harnessbridge.adapters.pi_support import (
+    normalize_thinking_level as _normalize_thinking_level,
+)
+from harnessbridge.adapters.pi_support import provider_metadata as _provider_metadata
 from harnessbridge.config import HarnessExtensions
 from harnessbridge.errors import LaunchError
-from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.models import RunStatus, RuntimeEventPayload, StructuredOutputMode
-from harnessbridge.adapters.pi_support import PiRuntimeConfig
-from harnessbridge.adapters.pi_support import build_command_flags as _build_command_flags
-from harnessbridge.adapters.pi_support import normalize_thinking_level as _normalize_thinking_level
-from harnessbridge.adapters.pi_support import provider_metadata as _provider_metadata
 
 
 class PiHarness(BaseHarness):

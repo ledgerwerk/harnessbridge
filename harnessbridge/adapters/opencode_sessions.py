@@ -4,8 +4,8 @@ import json
 import re
 import subprocess
 
-from harnessbridge.errors import LaunchError
 from harnessbridge.adapters.opencode_support import OpenCodeSession, collapse_title_text
+from harnessbridge.errors import LaunchError
 
 _SESSION_ID_RE = re.compile(r"(ses_[A-Za-z0-9]+)")
 

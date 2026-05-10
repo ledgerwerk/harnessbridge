@@ -1068,4 +1068,6 @@ def _set_default_config_root(
     root: Path,
 ) -> None:
     monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_ROOT", root)
-    monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_FILE", root / "config.toml")
+    monkeypatch.setattr(
+        "harnessbridge.config.DEFAULT_CONFIG_FILE", root / "config.toml"
+    )

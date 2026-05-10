@@ -18,7 +18,10 @@ from harnessbridge.config.models import (
     ResolvedRuntimeContext,
     RuntimeConfig,
 )
-from harnessbridge.config.resolver import provider_settings_payload, resolve_runtime_config
+from harnessbridge.config.resolver import (
+    provider_settings_payload,
+    resolve_runtime_config,
+)
 from harnessbridge.config.resolver import resolve_runtime_context, value_source_to_dict
 
 DEFAULT_CONFIG_ROOT = Path("~/.config/harnessbridge").expanduser()

@@ -16,7 +16,7 @@ def should_use_rich_output(
         return False
     if options.rich_output is not None:
         return options.rich_output
-    return rich_available() and stdout.isatty()
+    return bool(rich_available() and stdout.isatty())
 
 
 def opencode_session_payload(session: Any) -> dict[str, object]:

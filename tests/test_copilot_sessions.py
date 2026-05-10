@@ -115,4 +115,6 @@ def test_session_matches_prefix_supports_strict_and_non_strict() -> None:
 
 def test_session_sidecar_path_uses_expected_filename(tmp_path: Path) -> None:
     session_dir = tmp_path / "session-1"
-    assert session_sidecar_path(session_dir) == session_dir / ".harnessbridge-session.json"
+    assert (
+        session_sidecar_path(session_dir) == session_dir / ".harnessbridge-session.json"
+    )

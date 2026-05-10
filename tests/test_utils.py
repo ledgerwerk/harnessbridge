@@ -6,7 +6,13 @@ import pytest
 
 from harnessbridge import __version__, build_preview, prepare_run
 from harnessbridge.errors import LaunchError
-from harnessbridge.models import AssistantFrame, RunEvent, RunResult, RunStatus, TokenUsage
+from harnessbridge.models import (
+    AssistantFrame,
+    RunEvent,
+    RunResult,
+    RunStatus,
+    TokenUsage,
+)
 from harnessbridge.utils import (
     apply_prompt_template,
     read_prompt_source,

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
 from harnessbridge.config import HarnessExtensions
 from harnessbridge.errors import LaunchError
-from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.models import RunStatus
 
 

@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Any
 
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
-from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.models import CaptureStrategy, SessionMode
 from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
 from harnessbridge.adapters.pi_support import PiRuntimeConfig
+from harnessbridge.config.resolution import ResolvedValueSource
+from harnessbridge.models import CaptureStrategy, SessionMode
 
 
 @dataclass(slots=True, frozen=True)

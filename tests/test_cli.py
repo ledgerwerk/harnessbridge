@@ -13,14 +13,13 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from harnessbridge import __version__
-from harnessbridge.cli.cli_options import CLIOptions
-from harnessbridge.runtime._internal_cli_root import _should_use_rich_output
-from harnessbridge.runtime._internal_cli_root import app
-from harnessbridge.commands import CommandInvocation
-from harnessbridge.adapters.copilot_sessions import CopilotSession
-from harnessbridge.errors import LaunchError, UnsupportedHarnessError
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.copilot_sessions import CopilotSession
 from harnessbridge.adapters.opencode import OpenCodeHarness
+from harnessbridge.adapters.opencode_support import OpenCodeSession
+from harnessbridge.cli.cli_options import CLIOptions
+from harnessbridge.commands import CommandInvocation
+from harnessbridge.errors import LaunchError, UnsupportedHarnessError
 from harnessbridge.models import (
     AssistantFrame,
     HarnessCapabilities,
@@ -30,8 +29,8 @@ from harnessbridge.models import (
     RunStreamItem,
     TokenUsage,
 )
-from harnessbridge.adapters.opencode_support import OpenCodeSession
 from harnessbridge.rendering.live import live_event_text, live_status_text
+from harnessbridge.runtime._internal_cli_root import _should_use_rich_output, app
 from harnessbridge.runtime.registry import ListedRun
 from harnessbridge.utils import result_to_dict
 from harnessbridge.versioning import get_version

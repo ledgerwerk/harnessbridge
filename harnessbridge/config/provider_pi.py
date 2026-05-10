@@ -1,10 +1,23 @@
 from __future__ import annotations
 
+from harnessbridge.adapters.pi_support import (
+    PiRuntimeConfig,
+)
+from harnessbridge.adapters.pi_support import (
+    normalize_resume_target as _normalize_pi_resume_target,
+)
+from harnessbridge.adapters.pi_support import (
+    normalize_thinking_level as _normalize_pi_thinking,
+)
 from harnessbridge.config.provider_shared import resolve_provider_value
 from harnessbridge.config.validation import optional_bool as _optional_bool
 from harnessbridge.config.validation import optional_string as _optional_string
-from harnessbridge.config.validation import optional_string_list as _optional_string_list
-from harnessbridge.config.validation import require_optional_bool as _require_optional_bool
+from harnessbridge.config.validation import (
+    optional_string_list as _optional_string_list,
+)
+from harnessbridge.config.validation import (
+    require_optional_bool as _require_optional_bool,
+)
 from harnessbridge.config.validation import (
     require_optional_string as _require_optional_string,
 )
@@ -13,13 +26,6 @@ from harnessbridge.config.validation import (
 )
 from harnessbridge.errors import LaunchError
 from harnessbridge.model_refs import resolve_model_ref as _resolve_model_ref
-from harnessbridge.adapters.pi_support import (
-    PiRuntimeConfig,
-)
-from harnessbridge.adapters.pi_support import (
-    normalize_resume_target as _normalize_pi_resume_target,
-)
-from harnessbridge.adapters.pi_support import normalize_thinking_level as _normalize_pi_thinking
 
 _PI_STRING_KEYS = ("provider", "variant", "thinking", "session_dir", "resume")
 _PI_BOOL_KEYS = ("no_tools", "no_session", "continue_last", "offline")

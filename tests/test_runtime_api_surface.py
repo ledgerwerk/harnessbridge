@@ -154,7 +154,9 @@ def _fresh_runtime_surface() -> dict[str, object]:
             ),
             "harnessbridge.utils": importlib.import_module("harnessbridge.utils"),
             "harnessbridge.client": importlib.import_module("harnessbridge.client"),
-            "harnessbridge.benchmark": importlib.import_module("harnessbridge.benchmark"),
+            "harnessbridge.benchmark": importlib.import_module(
+                "harnessbridge.benchmark"
+            ),
             "harnessbridge.windows": importlib.import_module("harnessbridge.windows"),
         }
         return {
@@ -320,6 +322,8 @@ def test_compat_facades_reexport_without_module_aliasing() -> None:
     assert runtime_cli_facade is not runtime_cli_owner
     assert runtime_cli_facade.run_once is runtime_cli_owner.run_once
 
-    runtime_supervisor_facade = importlib.import_module("harnessbridge.runtime.supervisor")
+    runtime_supervisor_facade = importlib.import_module(
+        "harnessbridge.runtime.supervisor"
+    )
     assert runtime_supervisor_facade is not supervisor_owner
     assert runtime_supervisor_facade.run_once is supervisor_owner.run_once

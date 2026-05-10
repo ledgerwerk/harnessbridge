@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from harnessbridge.config import HarnessExtensions
 from harnessbridge.adapters.opencode import OpenCodeHarness
-from harnessbridge.models import RunStatus
 from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
+from harnessbridge.config import HarnessExtensions
+from harnessbridge.models import RunStatus
 
 
 def test_opencode_build_command() -> None:

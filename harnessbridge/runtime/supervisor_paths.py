@@ -4,8 +4,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from harnessbridge.errors import LaunchError
 from harnessbridge.adapters.base import Harness
+from harnessbridge.errors import LaunchError
 
 
 def resolve_cwd(cwd: str | None, *, declared_from: Path | None = None) -> str | None:

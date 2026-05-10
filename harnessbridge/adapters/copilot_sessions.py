@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from harnessbridge.errors import LaunchError
 from harnessbridge.adapters.opencode_support import collapse_title_text
+from harnessbridge.errors import LaunchError
 
 SESSION_STATE_DIRNAME = "session-state"
 SESSION_SIDECAR_FILENAME = ".harnessbridge-session.json"

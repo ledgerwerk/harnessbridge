@@ -172,6 +172,9 @@ def execution_kwargs_from_run_options(
 
 
 def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
+    _prov = options.provider
+    _no_default_plugins = _prov.opencode_disable_default_plugins
+    _no_claude_skills = _prov.opencode_disable_claude_code_skills
     return {
         "harness": options.selection.harness,
         "model": options.selection.model,
@@ -194,8 +197,8 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "opencode_title_prefix": options.provider.opencode_title_prefix,
         "opencode_disable_prune": options.provider.opencode_disable_prune,
         "opencode_disable_autocompact": options.provider.opencode_disable_autocompact,
-        "opencode_disable_claude_code_skills": options.provider.opencode_disable_claude_code_skills,
-        "opencode_disable_default_plugins": options.provider.opencode_disable_default_plugins,
+        "opencode_disable_claude_code_skills": _no_claude_skills,
+        "opencode_disable_default_plugins": _no_default_plugins,
         "opencode_permission_json": options.provider.opencode_permission_json,
         "pi_provider": options.provider.pi_provider,
         "pi_thinking": options.provider.pi_thinking,
