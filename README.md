@@ -67,20 +67,20 @@ hbridge config init
 Example config with harness-scoped runtime/provider settings:
 
 ```toml
-harness = "opencode"
+default_harness = "opencode"
 
-[harnesses.opencode]
+[harness.opencode]
 model = "github-copilot/gpt-5-mini"
 timeout = 300
 auto_title = true
 title_prefix = "rtd"
 disable_autocompact = true
 
-[harnesses.copilot]
+[harness.copilot]
 permission_preset = "allow-all-tools"
 add_dirs = ["../shared"]
 
-[harnesses.pi]
+[harness.pi]
 provider = "openai"
 tools = ["shell", "web"]
 ```

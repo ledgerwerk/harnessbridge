@@ -204,7 +204,7 @@ def _sample_preview(*, final_prompt: str = "wrapped prompt") -> PreviewResult:
             "variant": {
                 "origin": "config",
                 "path": "/repo/.harnessbridge/config.toml",
-                "section": "harnesses.opencode",
+                "section": "harness.opencode",
             },
         },
         harness_config_env={
@@ -1013,7 +1013,7 @@ def test_config_show_lists_discovered_layers_and_harness_env(
     harness_root = config_root / "harnesses" / "codex"
     harness_root.mkdir(parents=True)
     config_file = config_root / "config.toml"
-    config_file.write_text('harness = "codex"', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"', encoding="utf-8")
     monkeypatch.setattr(
         "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
     )
@@ -1035,7 +1035,7 @@ def test_config_show_json_includes_layers_and_primary_root(
     harness_root = config_root / "harnesses" / "codex"
     harness_root.mkdir(parents=True)
     config_file = config_root / "config.toml"
-    config_file.write_text('harness = "codex"', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"', encoding="utf-8")
     monkeypatch.setattr(
         "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
     )
@@ -1126,7 +1126,7 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
     assert payload["generated_at"]
     assert payload["summary"]["harness"] == "opencode"
     assert payload["config"]["value_sources"]["variant"]["section"] == (
-        "harnesses.opencode"
+        "harness.opencode"
     )
     assert payload["harness"]["provider_settings"]["permission_json"] == "<set>"
     assert payload["command"]["display"].startswith("opencode run")
@@ -1138,7 +1138,7 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
 def test_preview_prompt_includes_disable_extensions_from_config(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        'harness = "codex"\n[harnesses.codex]\ndisable_extensions = true\n',
+        'default_harness = "codex"\n[harness.codex]\ndisable_extensions = true\n',
         encoding="utf-8",
     )
 
@@ -1542,8 +1542,8 @@ def test_config_show_prints_resolved_values(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'model = "gpt-4"',
                 'prompt_template_file = "template.md"',
             ]
@@ -1564,7 +1564,7 @@ def test_config_show_prints_resolved_values(tmp_path) -> None:
 def test_config_show_prints_json(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        'harness = "codex"\n[harnesses.codex]\njson = true',
+        'default_harness = "codex"\n[harness.codex]\njson = true',
         encoding="utf-8",
     )
 
@@ -1582,8 +1582,8 @@ def test_config_show_includes_runtime_knobs(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'capture_strategy = "tail"',
                 "max_stdout_bytes = 100",
                 "max_stderr_bytes = 200",
@@ -1609,9 +1609,9 @@ def test_config_show_surfaces_opencode_provider_config(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "opencode"',
+                'default_harness = "opencode"',
                 "",
-                "[harnesses.opencode]",
+                "[harness.opencode]",
                 'title_prefix = "rtd"',
                 "disable_autocompact = true",
                 'permission_json = \'{"allow":["read"]}\'',
@@ -1635,9 +1635,9 @@ def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
+                'default_harness = "codex"',
                 "",
-                "[harnesses.codex]",
+                "[harness.codex]",
                 "ephemeral = true",
             ]
         ),
@@ -1656,8 +1656,8 @@ def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'session_mode = "persistent"',
             ]
         ),
@@ -1685,12 +1685,12 @@ def test_config_show_surfaces_copilot_provider_config(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "copilot"',
+                'default_harness = "copilot"',
                 "",
                 'title_prefix = "rtd"',
                 'permission_preset = "allow-all"',
                 'allow_tools = ["shell(ls)"]',
-                "[harnesses.copilot]",
+                "[harness.copilot]",
                 'add_dirs = ["../shared"]',
             ]
         ),
@@ -1710,8 +1710,8 @@ def test_config_trace_and_why_report_value_sources(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'model = "gpt-4"',
                 'variant = "high"',
             ]
@@ -1737,7 +1737,7 @@ def test_config_trace_and_why_report_value_sources(tmp_path) -> None:
     assert payload["generated_at"]
     assert payload["field"] == "variant"
     assert payload["origin"] == "config"
-    assert payload["section"] == "harnesses.codex"
+    assert payload["section"] == "harness.codex"
 
 
 def test_config_doctor_reports_missing_prompt_template(tmp_path) -> None:
@@ -1745,8 +1745,8 @@ def test_config_doctor_reports_missing_prompt_template(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'prompt_template_file = "missing-template.md"',
             ]
         ),
@@ -1930,8 +1930,8 @@ def test_config_show_surfaces_pi_provider_config(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "pi"',
-                "[harnesses.pi]",
+                'default_harness = "pi"',
+                "[harness.pi]",
                 'provider = "openai"',
                 "offline = true",
                 'thinking = "high"',
@@ -1960,9 +1960,9 @@ def test_config_show_json_masks_opencode_permission_payload(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "opencode"',
+                'default_harness = "opencode"',
                 "",
-                "[harnesses.opencode]",
+                "[harness.opencode]",
                 "disable_autocompact = true",
                 'permission_json = \'{"allow":["read"]}\'',
             ]
@@ -2035,8 +2035,8 @@ def test_doctor_succeeds_with_valid_setup(monkeypatch, tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 f'cwd = "{tmp_path}"',
                 'done_file = ".done"',
                 'prompt_template_file = "prompt_template.md"',
@@ -2067,8 +2067,8 @@ def test_doctor_fails_for_invalid_template(monkeypatch, tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 f'cwd = "{tmp_path}"',
                 'prompt_template_file = "prompt_template.md"',
             ]
@@ -2087,20 +2087,22 @@ def test_doctor_fails_for_invalid_template(monkeypatch, tmp_path) -> None:
 
 def test_doctor_flags_unsupported_harness_sections(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('[harnesses.unknown]\nmodel = "gpt-4"', encoding="utf-8")
+    config_file.write_text('[harness.unknown]\nmodel = "gpt-4"', encoding="utf-8")
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
     monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
 
     result = runner.invoke(app, ["--config-file", str(config_file), "doctor"])
 
     assert result.exit_code == 1
-    assert "FAIL config:harnesses.unknown: unsupported harness section" in result.stdout
+    assert "FAIL config:harness.unknown: unsupported harness section" in result.stdout
 
 
 def test_doctor_flags_harness_capability_mismatch(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        "\n".join(['harness = "codex"', "[harnesses.codex]", 'agent_name = "review"']),
+        "\n".join(
+            ['default_harness = "codex"', "[harness.codex]", 'agent_name = "review"']
+        ),
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
@@ -2119,8 +2121,8 @@ def test_doctor_reports_copilot_session_checks(monkeypatch, tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "copilot"',
-                "[harnesses.copilot]",
+                'default_harness = "copilot"',
+                "[harness.copilot]",
                 'permission_preset = "allow-all-tools"',
             ]
         ),
@@ -2308,7 +2310,7 @@ def test_jsonl_errors_print_structured_payload() -> None:
 def test_config_can_enable_json_output(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        'harness = "codex"\n[harnesses.codex]\njson = true',
+        'default_harness = "codex"\n[harness.codex]\njson = true',
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
@@ -2325,7 +2327,7 @@ def test_config_can_enable_json_output(monkeypatch, tmp_path) -> None:
 def test_no_json_overrides_config(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        'harness = "codex"\n[harnesses.codex]\njson = true',
+        'default_harness = "codex"\n[harness.codex]\njson = true',
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
@@ -2342,7 +2344,7 @@ def test_no_json_overrides_config(monkeypatch, tmp_path) -> None:
 def test_output_human_overrides_config_json(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        'harness = "codex"\n[harnesses.codex]\njson = true',
+        'default_harness = "codex"\n[harness.codex]\njson = true',
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
@@ -2979,7 +2981,7 @@ def test_artifact_dir_writes_one_shot_bundle(monkeypatch, tmp_path) -> None:
 def test_doctor_checks_transcript_destinations(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        f'harness = "codex"\n[harnesses.codex]\ncwd = "{tmp_path}"',
+        f'default_harness = "codex"\n[harness.codex]\ncwd = "{tmp_path}"',
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
@@ -3003,7 +3005,7 @@ def test_doctor_checks_transcript_destinations(monkeypatch, tmp_path) -> None:
 def test_doctor_checks_result_file_destination(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        f'harness = "codex"\n[harnesses.codex]\ncwd = "{tmp_path}"',
+        f'default_harness = "codex"\n[harness.codex]\ncwd = "{tmp_path}"',
         encoding="utf-8",
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
@@ -3366,7 +3368,7 @@ def test_config_example_includes_provider_sections() -> None:
     result = runner.invoke(app, ["config", "example"])
     output = result.output
 
-    assert "[harnesses.opencode]" in output
-    assert "[harnesses.copilot]" in output
-    assert "[harnesses.pi]" in output
-    assert "[harnesses.codex]" in output
+    assert "[harness.opencode]" in output
+    assert "[harness.copilot]" in output
+    assert "[harness.pi]" in output
+    assert "[harness.codex]" in output

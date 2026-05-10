@@ -38,7 +38,8 @@ from harnessbridge.config.validation import (
 )
 from harnessbridge.errors import LaunchError
 
-_TOP_LEVEL_STRING_KEYS = ("harness",)
+_PROVIDER_TABLE_KEY = "harness"
+_REMOVED_PROVIDER_TABLE_KEY = "harnesses"
 _HARNESSED_STRING_KEYS = (
     "model",
     "agent_name",
@@ -112,17 +113,23 @@ def _validate_runtime_keys(
 
 
 def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
-    _validate_runtime_keys(
-        data,
-        source=str(config_path),
-        string_keys=_TOP_LEVEL_STRING_KEYS,
-    )
+    _require_optional_string(data, "default_harness", source=str(config_path))
+    if _PROVIDER_TABLE_KEY in data and not isinstance(data[_PROVIDER_TABLE_KEY], dict):
+        raise LaunchError(
+            f"Config key 'harness' is no longer supported at top level in "
+            f"{config_path}. Use 'default_harness' instead."
+        )
+    if _REMOVED_PROVIDER_TABLE_KEY in data:
+        raise LaunchError(
+            f"Config section [harnesses] is no longer supported in {config_path}. "
+            "Move provider tables to [harness.<name>]."
+        )
     for key in _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS:
         if key in data:
             if key == "env":
-                target = "[harnesses.<name>.env]"
+                target = "[harness.<name>.env]"
             else:
-                target = f"[harnesses.<name>].{key}"
+                target = f"[harness.<name>].{key}"
             raise LaunchError(
                 f"Config key '{key}' is no longer supported at top level in "
                 f"{config_path}. Move it to {target}."
@@ -131,7 +138,7 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
         if section in data:
             raise LaunchError(
                 f"Config section [{section}] is no longer supported in {config_path}. "
-                f"Move its keys to [harnesses.{section}]."
+                f"Move its keys to [harness.{section}]."
             )
     if "project" in data:
         raise LaunchError(
@@ -142,18 +149,18 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
             "Config section [ingest] is no longer supported in harnessbridge. "
             "Use taskingest configuration instead."
         )
-    harnesses = data.get("harnesses")
+    harnesses = data.get(_PROVIDER_TABLE_KEY)
     if harnesses is None:
         return
     if not isinstance(harnesses, dict):
-        raise LaunchError(f"Config key 'harnesses' must be a table in {config_path}")
+        raise LaunchError(f"Config key 'harness' must be a table in {config_path}")
     for harness_name, harness_config in harnesses.items():
         if not isinstance(harness_name, str) or not isinstance(harness_config, dict):
             raise LaunchError(
-                "Config section 'harnesses' must contain tables keyed by "
+                "Config section 'harness' must contain tables keyed by "
                 f"harness name in {config_path}"
             )
-        source = f"{config_path} [harnesses.{harness_name}]"
+        source = f"{config_path} [harness.{harness_name}]"
         _validate_runtime_keys(
             harness_config,
             source=source,

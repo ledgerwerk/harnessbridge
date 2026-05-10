@@ -33,9 +33,9 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
     config_file.write_text(
         "\n".join(
             [
-                'harness = "copilot"',
+                'default_harness = "copilot"',
                 "",
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'model = "codex-config-model"',
                 'agent_name = "review"',
                 'variant = "low"',
@@ -84,7 +84,12 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
     assert resolved.terminate_grace_seconds == 11.0
     assert resolved.kill_grace_seconds == 12.0
     assert resolved.thread_join_timeout_seconds == 13.0
-    assert resolved.env == {"AGENT": "agent", "CLI": "cli", "SHARED": "cli", "TOP": "top"}
+    assert resolved.env == {
+        "AGENT": "agent",
+        "CLI": "cli",
+        "SHARED": "cli",
+        "TOP": "top",
+    }
     assert resolved.json_output is False
 
 
@@ -123,8 +128,8 @@ def test_resolve_runtime_config_uses_agent_specific_model(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'model = "codex-config-model"',
                 'agent_name = "review"',
                 'variant = "high"',
@@ -168,14 +173,14 @@ def test_resolve_runtime_config_rejects_top_level_model_when_set(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "opencode"',
+                'default_harness = "opencode"',
                 'model = "top-level-model"',
             ]
         ),
         encoding="utf-8",
     )
 
-    with pytest.raises(LaunchError, match="Move it to \\[harnesses\\.<name>\\]\\.model"):
+    with pytest.raises(LaunchError, match="Move it to \\[harness\\.<name>\\]\\.model"):
         resolve_runtime_config(config_file=str(config_file))
 
 
@@ -186,8 +191,8 @@ def test_resolve_runtime_config_prefers_cli_prompt_template_file_over_config(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'prompt_template_file = "/tmp/agent-template.md"',
             ]
         ),
@@ -210,8 +215,8 @@ def test_resolve_runtime_config_uses_agent_specific_prompt_template_file(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'prompt_template_file = "/tmp/agent-template.md"',
             ]
         ),
@@ -230,7 +235,7 @@ def test_resolve_runtime_config_rejects_top_level_prompt_template_file(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
+                'default_harness = "codex"',
                 'prompt_template_file = "/tmp/default-template.md"',
             ]
         ),
@@ -239,7 +244,7 @@ def test_resolve_runtime_config_rejects_top_level_prompt_template_file(
 
     with pytest.raises(
         LaunchError,
-        match="Move it to \\[harnesses\\.<name>\\]\\.prompt_template_file",
+        match="Move it to \\[harness\\.<name>\\]\\.prompt_template_file",
     ):
         resolve_runtime_config(config_file=str(config_file))
 
@@ -278,7 +283,7 @@ def test_resolve_runtime_context_uses_pi_model_suffix_for_variant() -> None:
 
 def test_resolve_runtime_config_rejects_removed_agent_alias(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('harness = "codex"', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"', encoding="utf-8")
 
     with pytest.raises(TypeError):
         resolve_runtime_config(
@@ -290,15 +295,67 @@ def test_resolve_runtime_config_rejects_removed_agent_alias(tmp_path) -> None:
 
 def test_load_config_rejects_invalid_types(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text("harness = 1", encoding="utf-8")
+    config_file.write_text("default_harness = 1", encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a string"):
         load_config(str(config_file))
 
 
+def test_load_config_rejects_removed_harness_scalar(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('harness = "pi"', encoding="utf-8")
+
+    with pytest.raises(LaunchError, match="Use 'default_harness' instead"):
+        load_config(str(config_file))
+
+
+def test_load_config_rejects_removed_harnesses_table(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("[harnesses.pi]\nmodel = \"gpt-5\"\n", encoding="utf-8")
+
+    with pytest.raises(LaunchError, match=r"\[harnesses\].*no longer supported"):
+        load_config(str(config_file))
+
+
+def test_resolve_runtime_config_uses_default_harness_and_harness_table(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "[harness.pi]",
+                'model = "deepseek-v4-flash"',
+                'variant = "high"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    resolved = resolve_runtime_config(config_file=str(config_file))
+
+    assert resolved.harness == "pi"
+    assert resolved.model == "deepseek-v4-flash"
+    assert resolved.variant == "high"
+
+
+def test_resolve_runtime_context_tracks_default_harness_source(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
+
+    context = resolve_runtime_context(config_file=str(config_file))
+
+    source = context.value_source_for("harness")
+    assert source is not None
+    assert source.origin == "config"
+    assert source.path == config_file.resolve()
+    assert source.section == "top-level"
+
+
 def test_load_config_rejects_invalid_timeout_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text("timeout = true", encoding="utf-8")
+    config_file.write_text("[harness.codex]\ntimeout = true", encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a number"):
         load_config(str(config_file))
@@ -308,7 +365,10 @@ def test_load_config_rejects_invalid_variant_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text("variant = 1", encoding="utf-8")
 
-    with pytest.raises(LaunchError, match="Move it to \\[harnesses\\.<name>\\]\\.variant"):
+    with pytest.raises(
+        LaunchError,
+        match="Move it to \\[harness\\.<name>\\]\\.variant",
+    ):
         load_config(str(config_file))
 
 
@@ -317,7 +377,7 @@ def test_load_config_rejects_conflicting_pi_variant_and_thinking(tmp_path) -> No
     config_file.write_text(
         "\n".join(
             [
-                "[harnesses.pi]",
+                "[harness.pi]",
                 'variant = "high"',
                 'thinking = "low"',
             ]
@@ -331,7 +391,7 @@ def test_load_config_rejects_conflicting_pi_variant_and_thinking(tmp_path) -> No
 
 def test_load_config_rejects_invalid_json_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('json = "yes"', encoding="utf-8")
+    config_file.write_text('[harness.codex]\njson = "yes"', encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a boolean"):
         load_config(str(config_file))
@@ -339,15 +399,18 @@ def test_load_config_rejects_invalid_json_type(tmp_path) -> None:
 
 def test_load_config_rejects_invalid_disable_extensions_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text("disable_extensions = 'yes'\n", encoding="utf-8")
+    config_file.write_text(
+        "[harness.codex]\ndisable_extensions = 'yes'\n",
+        encoding="utf-8",
+    )
 
     with pytest.raises(LaunchError, match="disable_extensions"):
-        resolve_runtime_config(config_file=str(config_file))
+        load_config(str(config_file))
 
 
 def test_load_config_rejects_invalid_env_table_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('env = "nope"', encoding="utf-8")
+    config_file.write_text('[harness.codex]\nenv = "nope"', encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a table"):
         load_config(str(config_file))
@@ -359,7 +422,7 @@ def test_load_config_rejects_invalid_prompt_template_type(tmp_path) -> None:
 
     with pytest.raises(
         LaunchError,
-        match="Move it to \\[harnesses\\.<name>\\]\\.prompt_template_file",
+        match="Move it to \\[harness\\.<name>\\]\\.prompt_template_file",
     ):
         load_config(str(config_file))
 
@@ -369,7 +432,7 @@ def test_load_config_rejects_invalid_agent_name_type_in_harness_section(
 ) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        "[harnesses.opencode]\nagent_name = false\n",
+        "[harness.opencode]\nagent_name = false\n",
         encoding="utf-8",
     )
 
@@ -404,7 +467,7 @@ def test_load_config_rejects_invalid_copilot_string_list(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                "[harnesses.copilot]",
+                "[harness.copilot]",
                 'allow_tools = ["shell(ls)", false]',
             ]
         ),
@@ -420,9 +483,9 @@ def test_resolve_runtime_context_uses_copilot_provider_precedence(tmp_path) -> N
     config_file.write_text(
         "\n".join(
             [
-                'harness = "copilot"',
+                'default_harness = "copilot"',
                 "",
-                "[harnesses.copilot]",
+                "[harness.copilot]",
                 'title_prefix = "base"',
                 'permission_preset = "allow-all"',
                 'allow_tools = ["shell(ls)"]',
@@ -451,7 +514,7 @@ def test_resolve_runtime_context_uses_copilot_provider_precedence(tmp_path) -> N
 
 def test_resolve_runtime_context_defaults_copilot_permissions_on(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('harness = "copilot"\n', encoding="utf-8")
+    config_file.write_text('default_harness = "copilot"\n', encoding="utf-8")
 
     resolved = resolve_runtime_context(config_file=str(config_file))
 
@@ -488,8 +551,8 @@ def test_resolve_runtime_context_uses_codex_ephemeral_precedence(tmp_path) -> No
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 "ephemeral = true",
             ]
         ),
@@ -517,8 +580,8 @@ def test_resolve_runtime_context_uses_disable_extensions_precedence(tmp_path) ->
     config_file.write_text(
         "\n".join(
             [
-                'harness = "pi"',
-                "[harnesses.pi]",
+                'default_harness = "pi"',
+                "[harness.pi]",
                 "disable_extensions = true",
             ]
         ),
@@ -551,8 +614,8 @@ def test_resolve_runtime_context_uses_shared_session_mode_precedence(tmp_path) -
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'session_mode = "transient"',
             ]
         ),
@@ -584,9 +647,9 @@ def test_resolve_runtime_context_maps_pi_legacy_no_session_to_session_mode(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "pi"',
+                'default_harness = "pi"',
                 "",
-                "[harnesses.pi]",
+                "[harness.pi]",
                 "no_session = true",
             ]
         ),
@@ -610,9 +673,9 @@ def test_resolve_runtime_context_rejects_conflicting_codex_session_controls(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
+                'default_harness = "codex"',
                 "",
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'session_mode = "persistent"',
                 "ephemeral = true",
             ]
@@ -641,8 +704,8 @@ def test_resolve_runtime_context_uses_pi_provider_precedence(tmp_path) -> None:
     config_file.write_text(
         "\n".join(
             [
-                'harness = "pi"',
-                "[harnesses.pi]",
+                'default_harness = "pi"',
+                "[harness.pi]",
                 'provider = "anthropic"',
                 'thinking = "high"',
                 'tools = ["read", "grep"]',
@@ -677,8 +740,8 @@ def test_resolve_runtime_context_uses_harness_scoped_variant_for_pi(tmp_path) ->
     config_file.write_text(
         "\n".join(
             [
-                'harness = "pi"',
-                "[harnesses.pi]",
+                'default_harness = "pi"',
+                "[harness.pi]",
                 'provider = "anthropic"',
                 'variant = "medium"',
             ]
@@ -722,8 +785,8 @@ def test_resolve_runtime_config_uses_capture_settings_with_precedence(tmp_path) 
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'capture_strategy = "off"',
                 "max_stdout_bytes = 444",
                 "max_stderr_bytes = 555",
@@ -768,7 +831,10 @@ def test_resolve_runtime_config_uses_capture_settings_with_precedence(tmp_path) 
 
 def test_load_config_rejects_invalid_capture_strategy(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('capture_strategy = "weird"', encoding="utf-8")
+    config_file.write_text(
+        '[harness.codex]\ncapture_strategy = "weird"',
+        encoding="utf-8",
+    )
 
     with pytest.raises(LaunchError, match="must be one of"):
         load_config(str(config_file))
@@ -776,7 +842,10 @@ def test_load_config_rejects_invalid_capture_strategy(tmp_path) -> None:
 
 def test_load_config_rejects_invalid_max_stdout_bytes_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('max_stdout_bytes = "a lot"', encoding="utf-8")
+    config_file.write_text(
+        '[harness.codex]\nmax_stdout_bytes = "a lot"',
+        encoding="utf-8",
+    )
 
     with pytest.raises(LaunchError, match="must be an integer"):
         load_config(str(config_file))
@@ -784,7 +853,7 @@ def test_load_config_rejects_invalid_max_stdout_bytes_type(tmp_path) -> None:
 
 def test_load_config_rejects_invalid_collect_events_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('collect_events = "yes"', encoding="utf-8")
+    config_file.write_text('[harness.codex]\ncollect_events = "yes"', encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a boolean"):
         load_config(str(config_file))
@@ -792,7 +861,7 @@ def test_load_config_rejects_invalid_collect_events_type(tmp_path) -> None:
 
 def test_load_config_rejects_invalid_collect_usage_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text('collect_usage = "yes"', encoding="utf-8")
+    config_file.write_text('[harness.codex]\ncollect_usage = "yes"', encoding="utf-8")
 
     with pytest.raises(LaunchError, match="must be a boolean"):
         load_config(str(config_file))
@@ -814,8 +883,8 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     (global_root / "config.toml").write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'model = "global-codex-model"',
                 'env = { CODEX_GLOBAL = "1", SHARED = "global-harness" }',
             ]
@@ -825,7 +894,7 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     (custom_root / "config.toml").write_text(
         "\n".join(
             [
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'variant = "medium"',
                 'env = { CODEX_CUSTOM = "1", SHARED = "custom-harness" }',
             ]
@@ -836,7 +905,7 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     local_file.write_text(
         "\n".join(
             [
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'model = "project-codex-model"',
                 'env = { CODEX_PROJECT = "1" }',
             ]
@@ -847,7 +916,7 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     explicit_file.write_text(
         "\n".join(
             [
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'variant = "high"',
                 'env = { CODEX_EXPLICIT = "1", SHARED = "explicit-harness" }',
             ]
@@ -917,8 +986,8 @@ def test_resolve_runtime_context_tracks_path_sources(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'cwd = "workspace"',
                 'done_file = "artifacts/done.json"',
                 'prompt_template_file = "templates/review.md"',
@@ -937,7 +1006,7 @@ def test_resolve_runtime_context_tracks_path_sources(
     assert cwd_source is not None
     assert cwd_source.origin == "config"
     assert cwd_source.path == config_file.resolve()
-    assert cwd_source.section == "harnesses.codex"
+    assert cwd_source.section == "harness.codex"
     assert context.source_for("cwd") == config_file.resolve()
     assert context.source_for("done_file") == config_file.resolve()
     assert context.source_for("prompt_template_file") == config_file.resolve()
@@ -948,8 +1017,8 @@ def test_resolve_runtime_context_tracks_cli_and_default_sources(tmp_path: Path) 
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'variant = "high"',
             ]
         ),
@@ -976,7 +1045,7 @@ def test_resolve_runtime_context_tracks_cli_and_default_sources(tmp_path: Path) 
     assert variant_source is not None
     assert variant_source.origin == "config"
     assert variant_source.path == config_file.resolve()
-    assert variant_source.section == "harnesses.codex"
+    assert variant_source.section == "harness.codex"
     agent_source = context.value_source_for("agent_name")
     assert agent_source is not None
     assert agent_source.origin == "default"

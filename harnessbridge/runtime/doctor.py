@@ -112,13 +112,13 @@ def build_doctor_payload(
     )
 
     if raw_config is not None:
-        configured_harnesses = raw_config.get("harnesses")
+        configured_harnesses = raw_config.get("harness")
         if isinstance(configured_harnesses, dict):
             supported = set(supported_harnesses_fn())
             for name in sorted(configured_harnesses):
                 checks.append(
                     doctor_check(
-                        f"config:harnesses.{name}",
+                        f"config:harness.{name}",
                         name in supported,
                         "supported harness section"
                         if name in supported

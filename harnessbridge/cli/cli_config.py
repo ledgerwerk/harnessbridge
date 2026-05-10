@@ -26,9 +26,9 @@ from harnessbridge.rendering.json_payloads import render_payload_json
 
 config_app = typer.Typer(add_completion=False, help="Inspect configuration.")
 
-CONFIG_EXAMPLE = """harness = "opencode"
+CONFIG_EXAMPLE = """default_harness = "opencode"
 
-[harnesses.opencode]
+[harness.opencode]
 model = "github-copilot/gpt-5-mini"
 timeout = 180
 auto_title = true
@@ -36,7 +36,7 @@ title_prefix = "rtd"
 disable_autocompact = true
 permission_json = '{"edit":"allow"}'
 
-[harnesses.copilot]
+[harness.copilot]
 model = "gpt-5"
 timeout = 180
 auto_title = true
@@ -50,7 +50,7 @@ deny_urls = []
 allow_all_paths = false
 allow_all_urls = false
 
-[harnesses.pi]
+[harness.pi]
 model = "deepseek-v4-flash"
 provider = "openai"
 variant = "high"
@@ -66,10 +66,10 @@ no_tools = false
 session_dir = ".harnessbridge/pi-sessions"
 offline = false
 
-[harnesses.pi.env]
+[harness.pi.env]
 EXAMPLE = "1"
 
-[harnesses.codex]
+[harness.codex]
 model = "gpt-4"
 variant = "high"
 timeout = 180

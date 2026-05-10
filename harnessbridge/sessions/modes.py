@@ -76,8 +76,8 @@ def resolve_session_mode(
     harness_source = None
     if harness_value is not None and selected_harness is not None:
         harness_source = _config_source(
-            source_map.get(("harnesses", selected_harness, "session_mode")),
-            section=f"harnesses.{selected_harness}",
+            source_map.get(("harness", selected_harness, "session_mode")),
+            section=f"harness.{selected_harness}",
         )
     (
         harness_legacy_value,
@@ -92,7 +92,7 @@ def resolve_session_mode(
     resolved = _resolve_layer(
         harness=selected_harness,
         context=(
-            f"[harnesses.{selected_harness}]"
+            f"[harness.{selected_harness}]"
             if selected_harness is not None
             else "harness config"
         ),
@@ -155,8 +155,8 @@ def _legacy_harness_config(
             return (
                 session_mode_from_codex_ephemeral(ephemeral),
                 _config_source(
-                    source_map.get(("harnesses", "codex", "ephemeral")),
-                    section="harnesses.codex",
+                    source_map.get(("harness", "codex", "ephemeral")),
+                    section="harness.codex",
                 ),
                 "ephemeral",
                 ephemeral,
@@ -167,8 +167,8 @@ def _legacy_harness_config(
             return (
                 session_mode_from_pi_no_session(no_session),
                 _config_source(
-                    source_map.get(("harnesses", "pi", "no_session")),
-                    section="harnesses.pi",
+                    source_map.get(("harness", "pi", "no_session")),
+                    section="harness.pi",
                 ),
                 "no_session",
                 no_session,

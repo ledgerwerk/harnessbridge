@@ -754,7 +754,7 @@ def test_prepare_run_expands_slash_commands_before_done_file_suffix(
     commands_dir = tmp_path / "commands"
     done_file = tmp_path / "done.json"
     commands_dir.mkdir()
-    config_file.write_text('harness = "codex"\n', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
     (commands_dir / "test.md").write_text(
         "---\ndescription: Run tests\n---\nExpanded body\n",
         encoding="utf-8",
@@ -800,7 +800,7 @@ def test_prepare_run_re_resolves_harness_specific_model_from_command_harness(
     config_file.write_text(
         "\n".join(
             [
-                "[harnesses.codex]",
+                "[harness.codex]",
                 'model = "gpt-5"',
             ]
         ),
@@ -906,7 +906,7 @@ def test_run_once_returns_launch_error_for_command_runtime_conflict(
     config_file = tmp_path / "config.toml"
     commands_dir = tmp_path / "commands"
     commands_dir.mkdir()
-    config_file.write_text('harness = "codex"\n', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
     (commands_dir / "test.md").write_text(
         "---\ndescription: Run tests\nharness: opencode\n---\nExpanded body\n",
         encoding="utf-8",
@@ -1054,7 +1054,7 @@ def test_build_preview_records_expanded_commands(
     config_file = tmp_path / "config.toml"
     commands_dir = tmp_path / "commands"
     commands_dir.mkdir()
-    config_file.write_text('harness = "codex"\n', encoding="utf-8")
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
     (commands_dir / "review.md").write_text(
         "---\ndescription: Review files\nagent: review\n---\nReview:\n$@\n",
         encoding="utf-8",
@@ -1106,8 +1106,8 @@ def test_run_once_merges_synthesized_harness_env_before_runtime_env(
     config_file.write_text(
         "\n".join(
             [
-                'harness = "codex"',
-                "[harnesses.codex]",
+                'default_harness = "codex"',
+                "[harness.codex]",
                 'env = { FROM_CONFIG = "config", SHARED = "config" }',
             ]
         ),

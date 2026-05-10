@@ -242,7 +242,7 @@ def _resolve_pi_extensions(
                 resolved_value_sources["variant"] = model_source
         elif selected_harness is not None:
             resolved_value_sources["variant"] = _config_source(
-                None, section=f"harnesses.{selected_harness}"
+                None, section=f"harness.{selected_harness}"
             )
         runtime_config = replace(runtime_config, variant=extensions.pi.variant)
     if extensions.pi is not None and extensions.pi.resolved_model is not None:
@@ -431,7 +431,7 @@ def resolve_runtime_context(
     del read_roots, write_roots
     merged_config = _load_merged_config(config_file)
     config = merged_config.data
-    selected_harness = harness or _optional_string(config, "harness")
+    selected_harness = harness or _optional_string(config, "default_harness")
     selected_harness_config = (
         _harness_config(config, selected_harness) if selected_harness else {}
     )
@@ -661,7 +661,7 @@ def _resolved_harness_source(
     if explicit_harness is not None:
         return ResolvedValueSource(origin="cli")
     if selected_harness is not None:
-        return _config_source(source_map.get(("harness",)), section="top-level")
+        return _config_source(source_map.get(("default_harness",)), section="top-level")
     return ResolvedValueSource(origin="default")
 
 
@@ -677,7 +677,7 @@ def _resolved_env_source(
     harness_env = _optional_string_table(harness_config, "env")
     if harness_env is not None and harness_name is not None:
         return _config_source(
-            source_map.get(("harnesses", harness_name, "env")),
-            section=f"harnesses.{harness_name}",
+            source_map.get(("harness", harness_name, "env")),
+            section=f"harness.{harness_name}",
         )
     return ResolvedValueSource(origin="default")

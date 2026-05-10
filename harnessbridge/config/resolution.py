@@ -22,7 +22,7 @@ class ResolvedValueSource:
 
 
 def harness_config(config: dict[str, Any], harness: str) -> dict[str, Any]:
-    harnesses = config.get("harnesses")
+    harnesses = config.get("harness")
     if not isinstance(harnesses, dict):
         return {}
     selected_harness = harnesses.get(harness)
@@ -58,7 +58,7 @@ def resolve_with_precedence(
     harness_value = getter(selected_harness_config, key)
     if harness_value is not None:
         return harness_value
-    return getter(config, key)
+    return None
 
 
 def resolve_with_source(
@@ -75,13 +75,13 @@ def resolve_with_source(
     harness_value = getter(selected_harness_config, key)
     if harness_value is not None:
         source = (
-            source_map.get(("harnesses", harness_name, key))
+            source_map.get(("harness", harness_name, key))
             if harness_name is not None
             else None
         )
         return harness_value, ResolvedValueSource(
             origin="config",
             path=source,
-            section=(f"harnesses.{harness_name}" if harness_name is not None else None),
+            section=(f"harness.{harness_name}" if harness_name is not None else None),
         )
     return None, ResolvedValueSource(origin="default")
