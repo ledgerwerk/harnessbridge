@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, cast
@@ -56,7 +57,9 @@ from harnessbridge.rendering.common import event_matches_filter
 from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime._internal_supervisor import (
+    build_dry_run_payload,
     build_preview,
+    prepare_run,
     run_once,
     run_stream,
 )
@@ -277,6 +280,41 @@ def run_prompt(
     run_prompt_with_options(
         options_from_context(ctx), prompt_text=prompt_text, harness=harness
     )
+
+
+def dry_run_with_options(
+    options: CLIOptions,
+    *,
+    prompt_text: str,
+    harness: str | None = None,
+) -> None:
+    resolved_output_mode = requested_output_mode(options)
+    try:
+        prepared = prepare_run(
+            prompt=prompt_text,
+            live_output=options.live_output,
+            **options.prepare_kwargs(harness=harness),
+        )
+        resolved_output_mode = resolve_output_mode(
+            options, prepared.runtime_config.json_output
+        )
+        if resolved_output_mode in {"jsonl", "raw", "final-message", "quiet"}:
+            raise LaunchError(
+                f"--dry-run cannot be combined with --output {resolved_output_mode}"
+            )
+        payload = build_dry_run_payload(prepared, original_prompt=prompt_text)
+    except HarnessError as exc:
+        emit_error(
+            str(exc),
+            json_output=resolved_output_mode == "json",
+            jsonl_output=resolved_output_mode == "jsonl",
+        )
+        raise typer.Exit(code=1) from exc
+    if resolved_output_mode == "json":
+        typer.echo(render_payload_json(payload))
+    else:
+        typer.echo(render_dry_run_human(payload).rstrip())
+    raise typer.Exit(code=0)
 
 
 def run_prompt_with_options(
@@ -511,6 +549,45 @@ def build_live_renderer(
         output_mode=output_mode,
         event_filter=event_filter,
     )
+
+
+def render_dry_run_human(payload: Mapping[str, object]) -> str:
+    summary = cast(dict[str, object], payload.get("summary", {}))
+    prepared = cast(dict[str, object], payload.get("prepared", {}))
+    command = cast(dict[str, object], payload.get("command", {}))
+    environment = cast(dict[str, object], payload.get("environment", {}))
+    overlay = cast(dict[str, object], environment.get("overlay", {}))
+    effective = cast(dict[str, object], environment.get("effective", {}))
+    lines = [
+        f"DRY RUN  {summary.get('harness', 'unknown')}",
+        "",
+        "cwd:",
+        str(prepared.get("run_cwd") or "default"),
+        "",
+        "command:",
+        str(command.get("display", "")),
+        "",
+        "argv:",
+        _render_argv(command.get("argv")),
+        "",
+        "environment overlay:",
+    ]
+    if overlay:
+        lines.extend(f"{key}={value}" for key, value in overlay.items())
+    else:
+        lines.append("(none)")
+    lines.extend(["", "effective environment:"])
+    if effective:
+        lines.extend(f"{key}={value}" for key, value in effective.items())
+    else:
+        lines.append("(none)")
+    return "\n".join(lines) + "\n"
+
+
+def _render_argv(value: object) -> str:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        return ""
+    return " ".join(str(item) for item in value)
 
 
 def replay_live_entries(

@@ -69,6 +69,10 @@ Common run options
 ``--output FORMAT``
     Output format: ``text`` (default) or ``json``.
 
+``--dry-run``
+    Resolve the provider command/config/env and print a debug payload without
+    launching the child harness process.
+
 ``--live``
     Stream output to the terminal as the run progresses.
 
@@ -125,6 +129,24 @@ Preview commands
 
 ``hbridge preview prompt PROMPT``
     Dry-run for a text prompt.
+
+
+Provider dry-run
+----------------
+
+Use ``--dry-run`` directly on provider run commands to inspect the exact
+resolved command and environment:
+
+.. code-block:: bash
+
+   hbridge opencode run --dry-run --model github-copilot/gpt-5-mini "Fix tests"
+   hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
+   hbridge codex run --dry-run --ephemeral "Fix tests"
+   hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
+
+The output includes command argv/display, cwd, config/value sources, harness and
+provider env maps, runtime env overrides, environment overlay, and effective
+child environment. This output can include secrets.
 
 
 Commands (slash commands)

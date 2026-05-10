@@ -60,6 +60,7 @@ class CommonRunCliValues:
     live_include_stdout: bool
     rich_output: bool | None
     verbosity: VerbosityMode
+    dry_run: bool
 
 
 @dataclass(slots=True, frozen=True)
@@ -221,7 +222,11 @@ def dispatch_provider_run(
     common: CommonRunCliValues,
     provider: ProviderRunCliValues | None,
     run_prompt_with_options: Callable[..., None],
+    dry_run_with_options: Callable[..., None],
 ) -> None:
     options = merge_common_run_cli_values(base, harness=harness, values=common)
     options = merge_provider_cli_values(options, provider)
+    if common.dry_run:
+        dry_run_with_options(options, prompt_text=prompt, harness=harness)
+        return
     run_prompt_with_options(options, prompt_text=prompt, harness=harness)

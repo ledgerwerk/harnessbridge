@@ -171,6 +171,18 @@ EnvFileOpt = Annotated[
     ),
 ]
 
+DryRunOpt = Annotated[
+    bool,
+    typer.Option(
+        "--dry-run",
+        help=(
+            "Resolve the provider command and environment, print them, and exit"
+            " without launching the child process."
+        ),
+        rich_help_panel=PROCESS_PANEL,
+    ),
+]
+
 # --- Artifacts ---
 
 ArtifactDirOpt = Annotated[

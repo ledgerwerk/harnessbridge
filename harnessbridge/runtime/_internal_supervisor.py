@@ -9,7 +9,7 @@ import signal
 import subprocess
 import threading
 import time as _time
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -621,11 +621,8 @@ def _execute_run(  # noqa: C901
         )
         return
 
-    child_env = os.environ.copy()
-    child_env.update(synthesized_harness_env)
-    child_env.update(synthesized_provider_env)
-    if runtime_config.env:
-        child_env.update(runtime_config.env)
+    assert prepared is not None
+    child_env = build_child_env(prepared)
     effective_collect_events = bool(getattr(runtime_config, "collect_events", None))
 
     stdout_target = (
@@ -1809,6 +1806,100 @@ def _prepared_value_sources(
         key: payload
         for key, source in prepared.resolved_value_sources.items()
         if (payload := value_source_to_dict(source)) is not None
+    }
+
+
+def build_child_env(
+    prepared: PreparedRun,
+    *,
+    inherited_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    child_env = dict(os.environ if inherited_env is None else inherited_env)
+    child_env.update(prepared.synthesized_harness_env)
+    child_env.update(prepared.synthesized_provider_env)
+    if prepared.runtime_config.env:
+        child_env.update(prepared.runtime_config.env)
+    return child_env
+
+
+def build_env_overlay(prepared: PreparedRun) -> dict[str, str]:
+    overlay: dict[str, str] = {}
+    overlay.update(prepared.synthesized_harness_env)
+    overlay.update(prepared.synthesized_provider_env)
+    if prepared.runtime_config.env:
+        overlay.update(prepared.runtime_config.env)
+    return overlay
+
+
+def build_dry_run_payload(
+    prepared: PreparedRun,
+    *,
+    original_prompt: str,
+    inherited_env: Mapping[str, str] | None = None,
+) -> dict[str, object]:
+    provider_metadata_payload = prepared.harness.provider_metadata(
+        extensions=prepared.harness_extensions
+    )
+    env_sources = {
+        "harness_config_env": dict(sorted(prepared.synthesized_harness_env.items())),
+        "provider_env": dict(sorted(prepared.synthesized_provider_env.items())),
+        "runtime_env": dict(sorted((prepared.runtime_config.env or {}).items())),
+    }
+    overlay = dict(sorted(build_env_overlay(prepared).items()))
+    effective = dict(
+        sorted(build_child_env(prepared, inherited_env=inherited_env).items())
+    )
+    return {
+        "kind": "dry_run",
+        "version": 1,
+        "schema_version": 1,
+        "summary": {
+            "harness": prepared.runtime_config.harness or prepared.harness.name,
+            "model": prepared.runtime_config.model,
+            "agent_name": prepared.runtime_config.agent_name,
+            "variant": prepared.runtime_config.variant,
+            "session_mode": prepared.runtime_config.session_mode,
+        },
+        "prepared": {
+            "run_cwd": prepared.run_cwd,
+            "resolved_done_file": prepared.resolved_done_file,
+            "resolved_prompt_template_file": prepared.resolved_prompt_template_file,
+            "session_title": prepared.session_title,
+            "structured_output": prepared.structured_output,
+            "final_message_path": prepared.final_message_path,
+            "read_roots": list(prepared.resolved_read_roots) or None,
+            "write_roots": list(prepared.resolved_write_roots) or None,
+        },
+        "config": {
+            "discovered_config_files": list(prepared.resolved_config_files),
+            "primary_config_root": prepared.resolved_primary_config_root,
+            "value_sources": _prepared_value_sources(prepared),
+        },
+        "harness": {
+            "name": prepared.harness.name,
+            "provider_settings": provider_settings_payload(
+                prepared.runtime_config.harness,
+                extensions=prepared.harness_extensions,
+            ),
+            "provider_metadata": provider_metadata_payload,
+        },
+        "command": {
+            "argv": list(prepared.command),
+            "display": prepared.command_display,
+        },
+        "environment": {
+            "sources": env_sources,
+            "overlay": overlay,
+            "effective": effective,
+        },
+        "prompt": {
+            "hash": _prompt_hash(prepared.final_prompt),
+            "preview": _prompt_preview(prepared.final_prompt),
+            "original_chars": len(original_prompt),
+            "final_chars": len(prepared.final_prompt),
+            "templated": prepared.resolved_prompt_template_file is not None,
+            "done_file_suffix_injected": prepared.resolved_done_file is not None,
+        },
     }
 
 

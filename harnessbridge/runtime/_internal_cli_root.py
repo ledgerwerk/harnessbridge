@@ -51,6 +51,7 @@ from harnessbridge.cli.cli_param_defs import (
     CwdOpt,
     DisableExtensionsOpt,
     DoneFileOpt,
+    DryRunOpt,
     EnvFileOpt,
     EnvOpt,
     EventFilterOpt,
@@ -102,6 +103,9 @@ from harnessbridge.models import CaptureStrategy, SessionMode
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime import cli_root_registry as _cli_root_registry
 from harnessbridge.runtime import cli_root_sessions as _session_commands
+from harnessbridge.runtime._internal_cli import (
+    dry_run_with_options as _dry_run_with_options,
+)
 from harnessbridge.runtime._internal_cli import emit_error as _emit_error
 from harnessbridge.runtime._internal_cli import (
     register_runtime_commands,
@@ -250,6 +254,7 @@ def opencode_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    dry_run: DryRunOpt = False,
     auto_title: Annotated[
         bool | None,
         typer.Option(
@@ -336,6 +341,7 @@ def opencode_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        dry_run=dry_run,
     )
     provider = OpenCodeRunCliValues(
         auto_title=auto_title,
@@ -353,6 +359,7 @@ def opencode_run_command(
         common=common,
         provider=provider,
         run_prompt_with_options=_run_prompt_with_options,
+        dry_run_with_options=_dry_run_with_options,
     )
 
 
@@ -402,6 +409,7 @@ def copilot_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    dry_run: DryRunOpt = False,
     permission_preset: Annotated[
         str | None,
         typer.Option(
@@ -497,6 +505,7 @@ def copilot_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        dry_run=dry_run,
     )
     provider = CopilotRunCliValues(
         permission_preset=permission_preset,
@@ -517,6 +526,7 @@ def copilot_run_command(
         common=common,
         provider=provider,
         run_prompt_with_options=_run_prompt_with_options,
+        dry_run_with_options=_dry_run_with_options,
     )
 
 
@@ -565,6 +575,7 @@ def pi_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    dry_run: DryRunOpt = False,
     provider: PiProviderOpt = None,
     thinking: PiThinkingOpt = None,
     tools: PiToolsOpt = None,
@@ -629,6 +640,7 @@ def pi_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        dry_run=dry_run,
     )
     provider_values = PiRunCliValues(
         provider=provider,
@@ -648,6 +660,7 @@ def pi_run_command(
         common=common,
         provider=provider_values,
         run_prompt_with_options=_run_prompt_with_options,
+        dry_run_with_options=_dry_run_with_options,
     )
 
 
@@ -696,6 +709,7 @@ def codex_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    dry_run: DryRunOpt = False,
     codex_ephemeral: CodexEphemeralOpt = None,
 ) -> None:
     common = CommonRunCliValues(
@@ -741,6 +755,7 @@ def codex_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        dry_run=dry_run,
     )
     provider = CodexRunCliValues(codex_ephemeral=codex_ephemeral)
     dispatch_provider_run(
@@ -750,6 +765,7 @@ def codex_run_command(
         common=common,
         provider=provider,
         run_prompt_with_options=_run_prompt_with_options,
+        dry_run_with_options=_dry_run_with_options,
     )
 
 

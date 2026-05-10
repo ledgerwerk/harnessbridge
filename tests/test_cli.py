@@ -31,6 +31,10 @@ from harnessbridge.models import (
 )
 from harnessbridge.rendering.live import live_event_text, live_status_text
 from harnessbridge.runtime._internal_cli_root import _should_use_rich_output, app
+from harnessbridge.runtime._internal_supervisor import (
+    build_dry_run_payload,
+    prepare_run,
+)
 from harnessbridge.runtime.registry import ListedRun
 from harnessbridge.utils import result_to_dict
 from harnessbridge.versioning import get_version
@@ -3086,6 +3090,7 @@ def test_pi_run_help_has_old_run_options() -> None:
         "--write-root",
         "--env",
         "--env-file",
+        "--dry-run",
         "--artifact-dir",
         "--transcript-dir",
         "--stdout-transcript",
@@ -3217,6 +3222,130 @@ def test_codex_run_has_codex_ephemeral_short_option() -> None:
 
     assert "--ephemeral" in output
     assert "--codex-ephemeral" not in output
+
+
+def test_provider_run_help_includes_dry_run() -> None:
+    for provider in ["pi", "codex", "copilot", "opencode"]:
+        result = runner.invoke(app, [provider, "run", "--help"])
+        assert result.exit_code == 0
+        assert "--dry-run" in normalize_cli_output(result.output)
+
+
+def test_provider_run_dry_run_does_not_launch_subprocess() -> None:
+    result = runner.invoke(app, ["pi", "run", "--dry-run", "Fix tests"])
+    assert result.exit_code == 0
+    assert "DRY RUN  pi" in result.stdout
+
+
+def test_provider_run_dry_run_json_payload() -> None:
+    previous = os.environ.get("BASE_ENV")
+    os.environ["BASE_ENV"] = "base"
+    try:
+        result = runner.invoke(
+            app,
+            [
+                "--output",
+                "json",
+                "opencode",
+                "run",
+                "--dry-run",
+                "--env",
+                "FROM_CLI=cli",
+                "--disable-prune",
+                "Fix tests",
+            ],
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("BASE_ENV", None)
+        else:
+            os.environ["BASE_ENV"] = previous
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "dry_run"
+    assert payload["summary"]["harness"] == "opencode"
+    assert payload["command"]["argv"]
+    assert payload["environment"]["sources"]["runtime_env"]["FROM_CLI"] == "cli"
+    assert payload["environment"]["overlay"]["FROM_CLI"] == "cli"
+    assert payload["environment"]["effective"]["FROM_CLI"] == "cli"
+    assert payload["environment"]["effective"]["BASE_ENV"] == "base"
+
+
+def test_pi_run_dry_run_includes_provider_flags() -> None:
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "run",
+            "--dry-run",
+            "--provider",
+            "openai",
+            "--thinking",
+            "high",
+            "--tool",
+            "bash",
+            "Fix tests",
+        ],
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    argv = payload["command"]["argv"]
+    assert payload["summary"]["harness"] == "pi"
+    assert "--provider" in argv
+    assert "openai" in argv
+    assert "--thinking" in argv
+    assert "high" in argv
+    assert "--tools" in argv
+    assert "bash" in argv
+
+
+def test_build_dry_run_payload_environment_precedence(monkeypatch) -> None:
+    class EnvHarness(FakeCLIAdapter):
+        def __init__(self) -> None:
+            super().__init__("envtest")
+            self.executable = "envtest"
+
+        def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]:
+            del primary_config_root
+            return {"SHARED": "harness", "HARNESS_ONLY": "1"}
+
+        def runtime_env(self, *, extensions=None) -> dict[str, str]:
+            del extensions
+            return {"SHARED": "provider", "PROVIDER_ONLY": "1"}
+
+        def build_command(self, prompt: str, **kwargs) -> list[str]:
+            del kwargs
+            return ["envtest", prompt]
+
+    env_harness = EnvHarness()
+    get_harness_path = "harnessbridge.runtime._internal_supervisor.get_harness"
+    monkeypatch.setattr(get_harness_path, lambda name: env_harness)
+    prepared = prepare_run(
+        prompt="x",
+        harness="envtest",
+        env={"SHARED": "runtime", "RUNTIME_ONLY": "1"},
+    )
+    payload = build_dry_run_payload(
+        prepared,
+        original_prompt="x",
+        inherited_env={"SHARED": "inherited", "INHERITED_ONLY": "1"},
+    )
+    assert payload["environment"]["overlay"]["SHARED"] == "runtime"
+    assert payload["environment"]["effective"]["SHARED"] == "runtime"
+    assert payload["environment"]["effective"]["INHERITED_ONLY"] == "1"
+
+
+def test_dry_run_rejects_jsonl_output() -> None:
+    result = runner.invoke(
+        app,
+        ["--output", "jsonl", "opencode", "run", "--dry-run", "Fix tests"],
+    )
+    assert result.exit_code != 0
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert "--dry-run cannot be combined" in combined
 
 
 def test_config_example_includes_provider_sections() -> None:

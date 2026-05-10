@@ -60,6 +60,9 @@ The ``hbridge`` command provides shell access to the same functionality:
    # Preview without executing
    hbridge preview run --harness codex "Fix tests"
 
+   # Provider dry-run without launching the harness process
+   hbridge opencode run --dry-run "Fix tests"
+
    # List sessions
    hbridge opencode sessions list
 

@@ -35,6 +35,12 @@ hbridge opencode run --disable-autocompact --result-file result.json "Refactor m
 hbridge copilot run --permission-preset allow-all-tools --read-root ../shared "Fix tests"
 hbridge codex run --session-mode transient --markdown-report report.md "Quick check"
 
+# Provider dry-run (no subprocess launch)
+hbridge opencode run --dry-run --model github-copilot/gpt-5-mini "Fix tests"
+hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
+hbridge codex run --dry-run --ephemeral "Fix tests"
+hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
+
 # Preview, diagnose, configure
 hbridge preview run --harness codex "Fix tests"
 hbridge doctor
@@ -45,6 +51,10 @@ hbridge config example
 hbridge opencode sessions list
 hbridge copilot sessions list
 ```
+
+`--dry-run` output includes the resolved command and full environment maps
+(harness/provider/runtime sources, overlay, and effective child environment). It
+may include secrets; review before sharing.
 
 ## Configuration
 
