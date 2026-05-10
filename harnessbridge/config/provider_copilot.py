@@ -73,13 +73,11 @@ def build_copilot_runtime_config(
     continue_last: bool | None,
     resume: str | None,
     selected_harness_config: dict[str, object],
-    provider_defaults: dict[str, object],
 ) -> CopilotRuntimeConfig:
     return CopilotRuntimeConfig(
         title=resolve_provider_value(
             explicit_value=title,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="title",
             getter=_optional_string,
             default=None,
@@ -87,7 +85,6 @@ def build_copilot_runtime_config(
         auto_title=resolve_provider_value(
             explicit_value=None,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="auto_title",
             getter=_optional_bool,
             default=True,
@@ -95,7 +92,6 @@ def build_copilot_runtime_config(
         title_prefix=resolve_provider_value(
             explicit_value=None,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="title_prefix",
             getter=_optional_string,
             default="rtd",
@@ -104,7 +100,6 @@ def build_copilot_runtime_config(
             resolve_provider_value(
                 explicit_value=permission_preset,
                 selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
                 key="permission_preset",
                 getter=_optional_string,
                 default="allow-all-tools",
@@ -113,7 +108,6 @@ def build_copilot_runtime_config(
         add_dirs=resolve_provider_value(
             explicit_value=add_dirs,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="add_dirs",
             getter=_optional_string_list,
             default=(),
@@ -121,7 +115,6 @@ def build_copilot_runtime_config(
         allow_all_paths=resolve_provider_value(
             explicit_value=allow_all_paths,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="allow_all_paths",
             getter=_optional_bool,
             default=None,
@@ -129,7 +122,6 @@ def build_copilot_runtime_config(
         allow_tools=resolve_provider_value(
             explicit_value=allow_tools,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="allow_tools",
             getter=_optional_string_list,
             default=(),
@@ -137,7 +129,6 @@ def build_copilot_runtime_config(
         deny_tools=resolve_provider_value(
             explicit_value=deny_tools,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="deny_tools",
             getter=_optional_string_list,
             default=(),
@@ -145,7 +136,6 @@ def build_copilot_runtime_config(
         allow_urls=resolve_provider_value(
             explicit_value=allow_urls,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="allow_urls",
             getter=_optional_string_list,
             default=(),
@@ -153,7 +143,6 @@ def build_copilot_runtime_config(
         deny_urls=resolve_provider_value(
             explicit_value=deny_urls,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="deny_urls",
             getter=_optional_string_list,
             default=(),
@@ -161,7 +150,6 @@ def build_copilot_runtime_config(
         allow_all_urls=resolve_provider_value(
             explicit_value=allow_all_urls,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="allow_all_urls",
             getter=_optional_bool,
             default=None,
@@ -169,7 +157,6 @@ def build_copilot_runtime_config(
         continue_last=resolve_provider_value(
             explicit_value=continue_last,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="continue_last",
             getter=_optional_bool,
             default=None,
@@ -177,7 +164,6 @@ def build_copilot_runtime_config(
         resume=resolve_provider_value(
             explicit_value=resume,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="resume",
             getter=_optional_string,
             default=None,

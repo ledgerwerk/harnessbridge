@@ -32,13 +32,11 @@ def build_codex_runtime_config(
     *,
     ephemeral: bool | None,
     selected_harness_config: dict[str, object],
-    provider_defaults: dict[str, object],
 ) -> CodexRuntimeConfig:
     return CodexRuntimeConfig(
         ephemeral=resolve_provider_value(
             explicit_value=ephemeral,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="ephemeral",
             getter=_optional_bool,
             default=None,

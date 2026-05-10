@@ -37,8 +37,8 @@ def resolve_env(
     harness_config: dict[str, Any],
     explicit_env: dict[str, str] | None,
 ) -> dict[str, str] | None:
+    del config
     resolved_env = {
-        **(optional_string_table(config, "env") or {}),
         **(optional_string_table(harness_config, "env") or {}),
     }
     if explicit_env is not None:
@@ -65,7 +65,6 @@ def resolve_with_source(
     *,
     explicit_value: Any,
     selected_harness_config: dict[str, Any],
-    config: dict[str, Any],
     harness_name: str | None,
     key: str,
     getter: Callable[[dict[str, Any], str], Any],
@@ -85,11 +84,4 @@ def resolve_with_source(
             path=source,
             section=(f"harnesses.{harness_name}" if harness_name is not None else None),
         )
-    config_value = getter(config, key)
-    if config_value is not None:
-        return config_value, ResolvedValueSource(
-            origin="config",
-            path=source_map.get((key,)),
-            section="top-level",
-        )
-    return config_value, ResolvedValueSource(origin="default")
+    return None, ResolvedValueSource(origin="default")

@@ -33,7 +33,6 @@ from harnessbridge.config.providers import (
     opencode_config_payload as _opencode_config_payload,
 )
 from harnessbridge.config.providers import pi_config_payload as _pi_config_payload
-from harnessbridge.config.providers import provider_config as _provider_config
 from harnessbridge.config.providers import (
     require_provider_harness as _require_provider_harness,
 )
@@ -117,18 +116,15 @@ def _with_common_extensions(
 
 def _resolve_codex_extensions(
     *,
-    config: dict[str, Any],
     selected_harness_config: dict[str, Any],
     runtime_config: RuntimeConfig,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
-    provider_defaults = _provider_config(config, "codex")
     return (
         HarnessExtensions(
             codex=_build_codex_runtime_config(
                 ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
                 selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
             )
         ),
         runtime_config,
@@ -137,7 +133,6 @@ def _resolve_codex_extensions(
 
 def _resolve_copilot_extensions(
     *,
-    config: dict[str, Any],
     selected_harness_config: dict[str, Any],
     runtime_config: RuntimeConfig,
     title: str | None,
@@ -153,7 +148,6 @@ def _resolve_copilot_extensions(
     copilot_resume: str | None,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
-    provider_defaults = _provider_config(config, "copilot")
     return (
         HarnessExtensions(
             copilot=_build_copilot_runtime_config(
@@ -169,7 +163,6 @@ def _resolve_copilot_extensions(
                 continue_last=continue_last,
                 resume=copilot_resume,
                 selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
             )
         ),
         runtime_config,
@@ -178,7 +171,6 @@ def _resolve_copilot_extensions(
 
 def _resolve_opencode_extensions(
     *,
-    config: dict[str, Any],
     selected_harness_config: dict[str, Any],
     runtime_config: RuntimeConfig,
     title: str | None,
@@ -191,7 +183,6 @@ def _resolve_opencode_extensions(
     permission_json: str | None,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
-    provider_defaults = _provider_config(config, "opencode")
     return (
         HarnessExtensions(
             opencode=_build_opencode_runtime_config(
@@ -204,7 +195,6 @@ def _resolve_opencode_extensions(
                 disable_default_plugins=disable_default_plugins,
                 permission_json=permission_json,
                 selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
             )
         ),
         runtime_config,
@@ -213,9 +203,10 @@ def _resolve_opencode_extensions(
 
 def _resolve_pi_extensions(
     *,
-    config: dict[str, Any],
+    selected_harness: str | None,
     selected_harness_config: dict[str, Any],
     runtime_config: RuntimeConfig,
+    resolved_value_sources: dict[str, ResolvedValueSource],
     variant: str | None,
     provider: str | None,
     thinking: str | None,
@@ -227,7 +218,6 @@ def _resolve_pi_extensions(
     offline: bool | None,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
-    provider_defaults = _provider_config(config, "pi")
     extensions = HarnessExtensions(
         pi=_build_pi_runtime_config(
             model=runtime_config.model,
@@ -243,10 +233,17 @@ def _resolve_pi_extensions(
             resume=pi_resume,
             offline=offline,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
         )
     )
     if extensions.pi is not None and extensions.pi.variant is not None:
+        if extensions.pi.model_thinking is not None:
+            model_source = resolved_value_sources.get("model")
+            if model_source is not None:
+                resolved_value_sources["variant"] = model_source
+        elif selected_harness is not None:
+            resolved_value_sources["variant"] = _config_source(
+                None, section=f"harnesses.{selected_harness}"
+            )
         runtime_config = replace(runtime_config, variant=extensions.pi.variant)
     if extensions.pi is not None and extensions.pi.resolved_model is not None:
         runtime_config = replace(runtime_config, model=extensions.pi.resolved_model)
@@ -460,7 +457,6 @@ def resolve_runtime_context(
         value, source = _resolve_with_source(
             explicit_value=explicit_value,
             selected_harness_config=selected_harness_config,
-            config=config,
             harness_name=selected_harness,
             key=config_key,
             getter=getter,
@@ -506,7 +502,6 @@ def resolve_runtime_context(
         **resolved_runtime_values,
     )
     resolved_value_sources["env"] = _resolved_env_source(
-        config=config,
         harness_name=selected_harness,
         harness_config=selected_harness_config,
         explicit_env=env,
@@ -514,15 +509,9 @@ def resolve_runtime_context(
     )
     session_mode_resolution = _resolve_session_mode(
         selected_harness=selected_harness,
-        config=config,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
         explicit_session_mode=session_mode,
-        provider_defaults=(
-            _provider_config(config, selected_harness)
-            if selected_harness in {"codex", "pi"}
-            else {}
-        ),
         codex_ephemeral=codex_ephemeral,
         pi_no_session=pi_no_session,
     )
@@ -588,9 +577,10 @@ def resolve_runtime_context(
     extensions = HarnessExtensions(disable_extensions=runtime_config.disable_extensions)
     if selected_harness in _PROVIDER_RESOLVERS:
         extensions, runtime_config = _PROVIDER_RESOLVERS[selected_harness](
-            config=config,
+            selected_harness=selected_harness,
             selected_harness_config=selected_harness_config,
             runtime_config=runtime_config,
+            resolved_value_sources=resolved_value_sources,
             title=title,
             permission_preset=copilot_permission_preset,
             add_dirs=copilot_add_dirs,
@@ -677,7 +667,6 @@ def _resolved_harness_source(
 
 def _resolved_env_source(
     *,
-    config: dict[str, Any],
     harness_name: str | None,
     harness_config: dict[str, Any],
     explicit_env: dict[str, str] | None,
@@ -691,6 +680,4 @@ def _resolved_env_source(
             source_map.get(("harnesses", harness_name, "env")),
             section=f"harnesses.{harness_name}",
         )
-    if _optional_string_table(config, "env") is not None:
-        return _config_source(source_map.get(("env",)), section="top-level")
     return ResolvedValueSource(origin="default")

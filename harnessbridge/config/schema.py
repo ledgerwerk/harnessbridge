@@ -38,15 +38,7 @@ from harnessbridge.config.validation import (
 )
 from harnessbridge.errors import LaunchError
 
-_TOP_LEVEL_STRING_KEYS = (
-    "harness",
-    "model",
-    "agent_name",
-    "variant",
-    "cwd",
-    "done_file",
-    "prompt_template_file",
-)
+_TOP_LEVEL_STRING_KEYS = ("harness",)
 _HARNESSED_STRING_KEYS = (
     "model",
     "agent_name",
@@ -69,6 +61,30 @@ _INT_KEYS = (
 )
 _BOOL_KEYS = ("collect_events", "collect_usage", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
+_FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
+    "model",
+    "agent_name",
+    "variant",
+    "session_mode",
+    "cwd",
+    "timeout",
+    "done_file",
+    "prompt_template_file",
+    "poll_interval_seconds",
+    "terminate_grace_seconds",
+    "kill_grace_seconds",
+    "thread_join_timeout_seconds",
+    "capture_strategy",
+    "max_stdout_bytes",
+    "max_stderr_bytes",
+    "max_combined_output_bytes",
+    "collect_events",
+    "collect_usage",
+    "disable_extensions",
+    "json",
+    "env",
+)
+_FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS = ("opencode", "copilot", "pi", "codex")
 
 
 def _validate_runtime_keys(
@@ -101,6 +117,22 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
         source=str(config_path),
         string_keys=_TOP_LEVEL_STRING_KEYS,
     )
+    for key in _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS:
+        if key in data:
+            if key == "env":
+                target = "[harnesses.<name>.env]"
+            else:
+                target = f"[harnesses.<name>].{key}"
+            raise LaunchError(
+                f"Config key '{key}' is no longer supported at top level in "
+                f"{config_path}. Move it to {target}."
+            )
+    for section in _FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS:
+        if section in data:
+            raise LaunchError(
+                f"Config section [{section}] is no longer supported in {config_path}. "
+                f"Move its keys to [harnesses.{section}]."
+            )
     if "project" in data:
         raise LaunchError(
             "Config section [project] is no longer supported in harnessbridge."
@@ -110,27 +142,6 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
             "Config section [ingest] is no longer supported in harnessbridge. "
             "Use taskingest configuration instead."
         )
-    _validate_opencode_config_section(
-        data.get("opencode"),
-        source=f"{config_path} [opencode]",
-        required=False,
-    )
-    _validate_copilot_config_section(
-        data.get("copilot"),
-        source=f"{config_path} [copilot]",
-        required=False,
-    )
-    _validate_pi_config_section(
-        data.get("pi"),
-        source=f"{config_path} [pi]",
-        required=False,
-    )
-    _validate_codex_config_section(
-        data.get("codex"),
-        source=f"{config_path} [codex]",
-        required=False,
-    )
-
     harnesses = data.get("harnesses")
     if harnesses is None:
         return

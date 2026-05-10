@@ -52,13 +52,11 @@ def build_opencode_runtime_config(
     disable_default_plugins: bool | None,
     permission_json: str | None,
     selected_harness_config: dict[str, object],
-    provider_defaults: dict[str, object],
 ) -> OpenCodeRuntimeConfig:
     return OpenCodeRuntimeConfig(
         title=resolve_provider_value(
             explicit_value=title,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="title",
             getter=_optional_string,
             default=None,
@@ -66,7 +64,6 @@ def build_opencode_runtime_config(
         auto_title=resolve_provider_value(
             explicit_value=auto_title,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="auto_title",
             getter=_optional_bool,
             default=True,
@@ -74,7 +71,6 @@ def build_opencode_runtime_config(
         title_prefix=resolve_provider_value(
             explicit_value=title_prefix,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="title_prefix",
             getter=_optional_string,
             default="rtd",
@@ -82,7 +78,6 @@ def build_opencode_runtime_config(
         disable_prune=resolve_provider_value(
             explicit_value=disable_prune,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="disable_prune",
             getter=_optional_bool,
             default=None,
@@ -90,7 +85,6 @@ def build_opencode_runtime_config(
         disable_autocompact=resolve_provider_value(
             explicit_value=disable_autocompact,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="disable_autocompact",
             getter=_optional_bool,
             default=True,
@@ -98,7 +92,6 @@ def build_opencode_runtime_config(
         disable_claude_code_skills=resolve_provider_value(
             explicit_value=disable_claude_code_skills,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="disable_claude_code_skills",
             getter=_optional_bool,
             default=None,
@@ -106,7 +99,6 @@ def build_opencode_runtime_config(
         disable_default_plugins=resolve_provider_value(
             explicit_value=disable_default_plugins,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="disable_default_plugins",
             getter=_optional_bool,
             default=None,
@@ -114,7 +106,6 @@ def build_opencode_runtime_config(
         permission_json=resolve_provider_value(
             explicit_value=permission_json,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="permission_json",
             getter=_optional_string,
             default=None,

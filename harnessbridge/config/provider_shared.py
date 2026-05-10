@@ -13,18 +13,10 @@ _PROVIDER_LABELS = {
 }
 
 
-def provider_config(config: dict[str, Any], provider: str) -> dict[str, Any]:
-    selected = config.get(provider)
-    if not isinstance(selected, dict):
-        return {}
-    return selected
-
-
 def resolve_provider_value(
     *,
     explicit_value: Any,
     selected_harness_config: dict[str, Any],
-    provider_defaults: dict[str, Any],
     key: str,
     getter: Callable[[dict[str, Any], str], Any],
     default: Any,
@@ -34,9 +26,6 @@ def resolve_provider_value(
     harness_value = getter(selected_harness_config, key)
     if harness_value is not None:
         return harness_value
-    provider_value = getter(provider_defaults, key)
-    if provider_value is not None:
-        return provider_value
     return default
 
 

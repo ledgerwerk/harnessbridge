@@ -80,7 +80,6 @@ def build_pi_runtime_config(
     resume: str | None,
     offline: bool | None,
     selected_harness_config: dict[str, object],
-    provider_defaults: dict[str, object],
 ) -> PiRuntimeConfig:
     explicit_variant = _normalize_pi_thinking(variant)
     explicit_thinking = _normalize_pi_thinking(thinking)
@@ -93,7 +92,6 @@ def build_pi_runtime_config(
     configured_provider = resolve_provider_value(
         explicit_value=provider,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="provider",
         getter=_optional_string,
         default=None,
@@ -121,7 +119,6 @@ def build_pi_runtime_config(
         resolve_provider_value(
             explicit_value=thinking,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="thinking",
             getter=_optional_string,
             default=None,
@@ -131,7 +128,6 @@ def build_pi_runtime_config(
         resolve_provider_value(
             explicit_value=None,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="variant",
             getter=_optional_string,
             default=resolved_variant,
@@ -147,7 +143,6 @@ def build_pi_runtime_config(
     resolved_tools = resolve_provider_value(
         explicit_value=tools,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="tools",
         getter=_optional_string_list,
         default=(),
@@ -155,7 +150,6 @@ def build_pi_runtime_config(
     resolved_no_tools = resolve_provider_value(
         explicit_value=no_tools,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="no_tools",
         getter=_optional_bool,
         default=None,
@@ -163,7 +157,6 @@ def build_pi_runtime_config(
     resolved_continue_last = resolve_provider_value(
         explicit_value=continue_last,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="continue_last",
         getter=_optional_bool,
         default=None,
@@ -172,7 +165,6 @@ def build_pi_runtime_config(
         resolve_provider_value(
             explicit_value=resume,
             selected_harness_config=selected_harness_config,
-            provider_defaults=provider_defaults,
             key="resume",
             getter=_optional_string,
             default=None,
@@ -181,7 +173,6 @@ def build_pi_runtime_config(
     resolved_session_dir = resolve_provider_value(
         explicit_value=session_dir,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="session_dir",
         getter=_optional_string,
         default=None,
@@ -189,7 +180,6 @@ def build_pi_runtime_config(
     resolved_offline = resolve_provider_value(
         explicit_value=offline,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="offline",
         getter=_optional_bool,
         default=None,
@@ -197,7 +187,6 @@ def build_pi_runtime_config(
     resolved_no_session = resolve_provider_value(
         explicit_value=no_session,
         selected_harness_config=selected_harness_config,
-        provider_defaults=provider_defaults,
         key="no_session",
         getter=_optional_bool,
         default=None,

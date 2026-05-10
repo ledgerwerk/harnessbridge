@@ -26,29 +26,19 @@ from harnessbridge.rendering.json_payloads import render_payload_json
 
 config_app = typer.Typer(add_completion=False, help="Inspect configuration.")
 
-CONFIG_EXAMPLE = """harness = "codex"
-model = "gpt-4"
-variant = "high"
-timeout = 300
-session_mode = "transient"
-prompt_template_file = "templates/review.md"
-capture_strategy = "tail"
-max_combined_output_bytes = 65536
-collect_events = true
-collect_usage = false
-disable_extensions = false
-json = false
+CONFIG_EXAMPLE = """harness = "opencode"
 
-[env]
-EXAMPLE = "1"
-
-[opencode]
+[harnesses.opencode]
+model = "github-copilot/gpt-5-mini"
+timeout = 180
 auto_title = true
 title_prefix = "rtd"
 disable_autocompact = true
 permission_json = '{"edit":"allow"}'
 
-[copilot]
+[harnesses.copilot]
+model = "gpt-5"
+timeout = 180
 auto_title = true
 title_prefix = "rtd"
 permission_preset = "allow-all-tools"
@@ -60,26 +50,30 @@ deny_urls = []
 allow_all_paths = false
 allow_all_urls = false
 
-[pi]
+[harnesses.pi]
+model = "deepseek-v4-flash"
 provider = "openai"
 variant = "high"
+timeout = 300
+session_mode = "transient"
+capture_strategy = "tail"
+max_combined_output_bytes = 65536
+collect_events = true
+collect_usage = false
+json = false
 tools = ["shell", "web"]
 no_tools = false
 session_dir = ".harnessbridge/pi-sessions"
 offline = false
 
-[codex]
-ephemeral = true
-
-[harnesses.opencode]
-model = "github-copilot/gpt-5-mini"
-timeout = 180
-disable_autocompact = true
+[harnesses.pi.env]
+EXAMPLE = "1"
 
 [harnesses.codex]
 model = "gpt-4"
 variant = "high"
 timeout = 180
+session_mode = "transient"
 prompt_template_file = "templates/codex-review.md"
 json = true
 """

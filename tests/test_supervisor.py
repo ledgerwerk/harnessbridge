@@ -1107,6 +1107,7 @@ def test_run_once_merges_synthesized_harness_env_before_runtime_env(
         "\n".join(
             [
                 'harness = "codex"',
+                "[harnesses.codex]",
                 'env = { FROM_CONFIG = "config", SHARED = "config" }',
             ]
         ),

@@ -34,19 +34,6 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
         "\n".join(
             [
                 'harness = "copilot"',
-                'model = "top-level-model"',
-                'agent_name = "top-level-agent"',
-                'variant = "medium"',
-                'cwd = "/tmp/default"',
-                "timeout = 30",
-                'done_file = "/tmp/default.done"',
-                'prompt_template_file = "/tmp/default-template.md"',
-                "poll_interval_seconds = 0.2",
-                "terminate_grace_seconds = 3",
-                "kill_grace_seconds = 4",
-                "thread_join_timeout_seconds = 6",
-                'env = { TOP = "top", SHARED = "top" }',
-                "json = true",
                 "",
                 "[harnesses.codex]",
                 'model = "codex-config-model"',
@@ -60,7 +47,7 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
                 "terminate_grace_seconds = 7",
                 "kill_grace_seconds = 8",
                 "thread_join_timeout_seconds = 9",
-                'env = { AGENT = "agent", SHARED = "agent" }',
+                'env = { AGENT = "agent", SHARED = "agent", TOP = "top" }',
                 "json = false",
             ]
         ),
@@ -97,12 +84,7 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
     assert resolved.terminate_grace_seconds == 11.0
     assert resolved.kill_grace_seconds == 12.0
     assert resolved.thread_join_timeout_seconds == 13.0
-    assert resolved.env == {
-        "TOP": "top",
-        "AGENT": "agent",
-        "CLI": "cli",
-        "SHARED": "cli",
-    }
+    assert resolved.env == {"AGENT": "agent", "CLI": "cli", "SHARED": "cli", "TOP": "top"}
     assert resolved.json_output is False
 
 
@@ -142,20 +124,6 @@ def test_resolve_runtime_config_uses_agent_specific_model(tmp_path) -> None:
         "\n".join(
             [
                 'harness = "codex"',
-                'model = "top-level-model"',
-                'agent_name = "top-level-agent"',
-                'variant = "medium"',
-                'cwd = "/tmp/default"',
-                "timeout = 30",
-                'done_file = "/tmp/default.done"',
-                'prompt_template_file = "/tmp/default-template.md"',
-                "poll_interval_seconds = 0.2",
-                "terminate_grace_seconds = 3",
-                "kill_grace_seconds = 4",
-                "thread_join_timeout_seconds = 6",
-                'env = { TOP = "top", SHARED = "top" }',
-                "json = true",
-                "",
                 "[harnesses.codex]",
                 'model = "codex-config-model"',
                 'agent_name = "review"',
@@ -168,7 +136,7 @@ def test_resolve_runtime_config_uses_agent_specific_model(tmp_path) -> None:
                 "terminate_grace_seconds = 7",
                 "kill_grace_seconds = 8",
                 "thread_join_timeout_seconds = 9",
-                'env = { AGENT = "agent", SHARED = "agent" }',
+                'env = { AGENT = "agent", SHARED = "agent", TOP = "top" }',
                 "json = false",
             ]
         ),
@@ -189,11 +157,11 @@ def test_resolve_runtime_config_uses_agent_specific_model(tmp_path) -> None:
     assert resolved.terminate_grace_seconds == 7.0
     assert resolved.kill_grace_seconds == 8.0
     assert resolved.thread_join_timeout_seconds == 9.0
-    assert resolved.env == {"TOP": "top", "AGENT": "agent", "SHARED": "agent"}
+    assert resolved.env == {"AGENT": "agent", "SHARED": "agent", "TOP": "top"}
     assert resolved.json_output is False
 
 
-def test_resolve_runtime_config_uses_top_level_model_when_agent_specific_missing(
+def test_resolve_runtime_config_rejects_top_level_model_when_set(
     tmp_path,
 ) -> None:
     config_file = tmp_path / "config.toml"
@@ -202,29 +170,13 @@ def test_resolve_runtime_config_uses_top_level_model_when_agent_specific_missing
             [
                 'harness = "opencode"',
                 'model = "top-level-model"',
-                'agent_name = "build"',
-                'variant = "high"',
-                'cwd = "/tmp/default"',
-                "timeout = 30",
-                'done_file = "/tmp/default.done"',
-                'prompt_template_file = "/tmp/default-template.md"',
-                "json = true",
             ]
         ),
         encoding="utf-8",
     )
 
-    resolved = resolve_runtime_config(config_file=str(config_file))
-
-    assert resolved.harness == "opencode"
-    assert resolved.model == "top-level-model"
-    assert resolved.agent_name == "build"
-    assert resolved.variant == "high"
-    assert resolved.cwd == "/tmp/default"
-    assert resolved.timeout == 30
-    assert resolved.done_file == "/tmp/default.done"
-    assert resolved.prompt_template_file == "/tmp/default-template.md"
-    assert resolved.json_output is True
+    with pytest.raises(LaunchError, match="Move it to \\[harnesses\\.<name>\\]\\.model"):
+        resolve_runtime_config(config_file=str(config_file))
 
 
 def test_resolve_runtime_config_prefers_cli_prompt_template_file_over_config(
@@ -235,8 +187,6 @@ def test_resolve_runtime_config_prefers_cli_prompt_template_file_over_config(
         "\n".join(
             [
                 'harness = "codex"',
-                'prompt_template_file = "/tmp/default-template.md"',
-                "",
                 "[harnesses.codex]",
                 'prompt_template_file = "/tmp/agent-template.md"',
             ]
@@ -261,8 +211,6 @@ def test_resolve_runtime_config_uses_agent_specific_prompt_template_file(
         "\n".join(
             [
                 'harness = "codex"',
-                'prompt_template_file = "/tmp/default-template.md"',
-                "",
                 "[harnesses.codex]",
                 'prompt_template_file = "/tmp/agent-template.md"',
             ]
@@ -275,7 +223,7 @@ def test_resolve_runtime_config_uses_agent_specific_prompt_template_file(
     assert resolved.prompt_template_file == "/tmp/agent-template.md"
 
 
-def test_resolve_runtime_config_uses_top_level_prompt_template_file(
+def test_resolve_runtime_config_rejects_top_level_prompt_template_file(
     tmp_path,
 ) -> None:
     config_file = tmp_path / "config.toml"
@@ -289,9 +237,11 @@ def test_resolve_runtime_config_uses_top_level_prompt_template_file(
         encoding="utf-8",
     )
 
-    resolved = resolve_runtime_config(config_file=str(config_file))
-
-    assert resolved.prompt_template_file == "/tmp/default-template.md"
+    with pytest.raises(
+        LaunchError,
+        match="Move it to \\[harnesses\\.<name>\\]\\.prompt_template_file",
+    ):
+        resolve_runtime_config(config_file=str(config_file))
 
 
 def test_resolve_runtime_context_canonicalizes_pi_provider_model() -> None:
@@ -358,7 +308,7 @@ def test_load_config_rejects_invalid_variant_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text("variant = 1", encoding="utf-8")
 
-    with pytest.raises(LaunchError, match="must be a string"):
+    with pytest.raises(LaunchError, match="Move it to \\[harnesses\\.<name>\\]\\.variant"):
         load_config(str(config_file))
 
 
@@ -367,7 +317,7 @@ def test_load_config_rejects_conflicting_pi_variant_and_thinking(tmp_path) -> No
     config_file.write_text(
         "\n".join(
             [
-                "[pi]",
+                "[harnesses.pi]",
                 'variant = "high"',
                 'thinking = "low"',
             ]
@@ -407,7 +357,10 @@ def test_load_config_rejects_invalid_prompt_template_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text("prompt_template_file = 1", encoding="utf-8")
 
-    with pytest.raises(LaunchError, match="must be a string"):
+    with pytest.raises(
+        LaunchError,
+        match="Move it to \\[harnesses\\.<name>\\]\\.prompt_template_file",
+    ):
         load_config(str(config_file))
 
 
@@ -428,7 +381,10 @@ def test_load_config_rejects_invalid_top_level_opencode_section(tmp_path) -> Non
     config_file = tmp_path / "config.toml"
     config_file.write_text('opencode = "nope"\n', encoding="utf-8")
 
-    with pytest.raises(LaunchError, match="Config section must be a table"):
+    with pytest.raises(
+        LaunchError,
+        match="Config section \\[opencode\\] is no longer supported",
+    ):
         load_config(str(config_file))
 
 
@@ -436,7 +392,10 @@ def test_load_config_rejects_invalid_top_level_copilot_section(tmp_path) -> None
     config_file = tmp_path / "config.toml"
     config_file.write_text('copilot = "nope"\n', encoding="utf-8")
 
-    with pytest.raises(LaunchError, match="Config section must be a table"):
+    with pytest.raises(
+        LaunchError,
+        match="Config section \\[copilot\\] is no longer supported",
+    ):
         load_config(str(config_file))
 
 
@@ -463,13 +422,10 @@ def test_resolve_runtime_context_uses_copilot_provider_precedence(tmp_path) -> N
             [
                 'harness = "copilot"',
                 "",
-                "[copilot]",
+                "[harnesses.copilot]",
                 'title_prefix = "base"',
                 'permission_preset = "allow-all"',
                 'allow_tools = ["shell(ls)"]',
-                "",
-                "[harnesses.copilot]",
-                'permission_preset = "allow-all-tools"',
                 'add_dirs = ["../shared"]',
                 "allow_all_paths = true",
             ]
@@ -533,10 +489,6 @@ def test_resolve_runtime_context_uses_codex_ephemeral_precedence(tmp_path) -> No
         "\n".join(
             [
                 'harness = "codex"',
-                "",
-                "[codex]",
-                "ephemeral = false",
-                "",
                 "[harnesses.codex]",
                 "ephemeral = true",
             ]
@@ -566,7 +518,6 @@ def test_resolve_runtime_context_uses_disable_extensions_precedence(tmp_path) ->
         "\n".join(
             [
                 'harness = "pi"',
-                "disable_extensions = false",
                 "[harnesses.pi]",
                 "disable_extensions = true",
             ]
@@ -601,8 +552,6 @@ def test_resolve_runtime_context_uses_shared_session_mode_precedence(tmp_path) -
         "\n".join(
             [
                 'harness = "codex"',
-                'session_mode = "persistent"',
-                "",
                 "[harnesses.codex]",
                 'session_mode = "transient"',
             ]
@@ -693,17 +642,11 @@ def test_resolve_runtime_context_uses_pi_provider_precedence(tmp_path) -> None:
         "\n".join(
             [
                 'harness = "pi"',
-                'variant = "minimal"',
-                "",
-                "[pi]",
-                'provider = "anthropic"',
-                'variant = "medium"',
-                'tools = ["read"]',
-                "offline = true",
-                "",
                 "[harnesses.pi]",
+                'provider = "anthropic"',
                 'thinking = "high"',
                 'tools = ["read", "grep"]',
+                "offline = true",
                 "no_session = true",
             ]
         ),
@@ -729,16 +672,15 @@ def test_resolve_runtime_context_uses_pi_provider_precedence(tmp_path) -> None:
     assert resolved.extensions.pi.offline is True
 
 
-def test_resolve_runtime_context_uses_top_level_variant_for_pi(tmp_path) -> None:
+def test_resolve_runtime_context_uses_harness_scoped_variant_for_pi(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
         "\n".join(
             [
                 'harness = "pi"',
-                'variant = "medium"',
-                "",
-                "[pi]",
+                "[harnesses.pi]",
                 'provider = "anthropic"',
+                'variant = "medium"',
             ]
         ),
         encoding="utf-8",
@@ -781,13 +723,6 @@ def test_resolve_runtime_config_uses_capture_settings_with_precedence(tmp_path) 
         "\n".join(
             [
                 'harness = "codex"',
-                'capture_strategy = "tail"',
-                "max_stdout_bytes = 111",
-                "max_stderr_bytes = 222",
-                "max_combined_output_bytes = 333",
-                "collect_events = false",
-                "collect_usage = false",
-                "",
                 "[harnesses.codex]",
                 'capture_strategy = "off"',
                 "max_stdout_bytes = 444",
@@ -880,9 +815,6 @@ def test_load_merged_config_layers_merge_in_discovery_order(
         "\n".join(
             [
                 'harness = "codex"',
-                'model = "global-model"',
-                'env = { GLOBAL = "1", SHARED = "global" }',
-                "",
                 "[harnesses.codex]",
                 'model = "global-codex-model"',
                 'env = { CODEX_GLOBAL = "1", SHARED = "global-harness" }',
@@ -893,9 +825,6 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     (custom_root / "config.toml").write_text(
         "\n".join(
             [
-                'model = "custom-model"',
-                'env = { CUSTOM = "1", SHARED = "custom" }',
-                "",
                 "[harnesses.codex]",
                 'variant = "medium"',
                 'env = { CODEX_CUSTOM = "1", SHARED = "custom-harness" }',
@@ -907,9 +836,6 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     local_file.write_text(
         "\n".join(
             [
-                'model = "project-model"',
-                'env = { PROJECT = "1" }',
-                "",
                 "[harnesses.codex]",
                 'model = "project-codex-model"',
                 'env = { CODEX_PROJECT = "1" }',
@@ -921,9 +847,6 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     explicit_file.write_text(
         "\n".join(
             [
-                'model = "explicit-top-model"',
-                'env = { EXPLICIT = "1" }',
-                "",
                 "[harnesses.codex]",
                 'variant = "high"',
                 'env = { CODEX_EXPLICIT = "1", SHARED = "explicit-harness" }',
@@ -951,10 +874,6 @@ def test_load_merged_config_layers_merge_in_discovery_order(
     assert resolved.model == "project-codex-model"
     assert resolved.variant == "high"
     assert resolved.env == {
-        "GLOBAL": "1",
-        "CUSTOM": "1",
-        "PROJECT": "1",
-        "EXPLICIT": "1",
         "CODEX_GLOBAL": "1",
         "CODEX_CUSTOM": "1",
         "CODEX_PROJECT": "1",
@@ -999,6 +918,7 @@ def test_resolve_runtime_context_tracks_path_sources(
         "\n".join(
             [
                 'harness = "codex"',
+                "[harnesses.codex]",
                 'cwd = "workspace"',
                 'done_file = "artifacts/done.json"',
                 'prompt_template_file = "templates/review.md"',
@@ -1017,7 +937,7 @@ def test_resolve_runtime_context_tracks_path_sources(
     assert cwd_source is not None
     assert cwd_source.origin == "config"
     assert cwd_source.path == config_file.resolve()
-    assert cwd_source.section == "top-level"
+    assert cwd_source.section == "harnesses.codex"
     assert context.source_for("cwd") == config_file.resolve()
     assert context.source_for("done_file") == config_file.resolve()
     assert context.source_for("prompt_template_file") == config_file.resolve()

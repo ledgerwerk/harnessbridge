@@ -27,23 +27,22 @@ Example configuration
 .. code-block:: toml
 
    harness = "opencode"
+
+   [harnesses.opencode]
    model = "github-copilot/gpt-5-mini"
    timeout = 300
-   session_mode = "transient"
-   disable_extensions = true
-
-   [opencode]
    auto_title = true
    title_prefix = "rtd"
    disable_autocompact = true
 
-   [copilot]
+   [harnesses.copilot]
    permission_preset = "allow-all-tools"
    add_dirs = ["../shared"]
 
-   [pi]
+   [harnesses.pi]
    provider = "openai"
    tools = ["shell", "web"]
+   session_mode = "transient"
 
 
 Top-level options
@@ -52,23 +51,8 @@ Top-level options
 ``harness``
     Default harness to use (``"opencode"``, ``"copilot"``, ``"codex"``, ``"pi"``).
 
-``model``
-    Default model identifier.
-
-``timeout``
-    Default run timeout in seconds.
-
-``session_mode``
-    Default session mode (``"transient"`` or ``"persistent"``).
-
-``variant``
-    Default variant for the harness.
-
-``disable_extensions``
-    Disable extension/plugin discovery where supported by the selected harness.
-
-``agent_name``
-    Default agent name for harnesses that support multiple agents.
+Top-level run settings are intentionally not supported. Configure run-affecting
+values under ``[harnesses.<name>]`` instead.
 
 
 Inspecting resolved config

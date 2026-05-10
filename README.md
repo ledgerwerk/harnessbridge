@@ -64,24 +64,23 @@ Prefer config for stable provider defaults. Create a config file:
 hbridge config init
 ```
 
-Example config with provider sections:
+Example config with harness-scoped runtime/provider settings:
 
 ```toml
 harness = "opencode"
+
+[harnesses.opencode]
 model = "github-copilot/gpt-5-mini"
 timeout = 300
-session_mode = "transient"
-
-[opencode]
 auto_title = true
 title_prefix = "rtd"
 disable_autocompact = true
 
-[copilot]
+[harnesses.copilot]
 permission_preset = "allow-all-tools"
 add_dirs = ["../shared"]
 
-[pi]
+[harnesses.pi]
 provider = "openai"
 tools = ["shell", "web"]
 ```

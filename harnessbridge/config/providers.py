@@ -21,7 +21,6 @@ from harnessbridge.config.provider_pi import (
     validate_pi_config_section,
 )
 from harnessbridge.config.provider_shared import (
-    provider_config,
     provider_option_is_explicit,
     require_provider_harness,
     resolve_provider_value,
@@ -36,7 +35,6 @@ __all__ = [
     "copilot_config_payload",
     "opencode_config_payload",
     "pi_config_payload",
-    "provider_config",
     "provider_option_is_explicit",
     "require_provider_harness",
     "resolve_provider_value",

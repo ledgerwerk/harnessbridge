@@ -42,11 +42,9 @@ def session_mode_to_pi_no_session(mode: SessionMode) -> bool:
 def resolve_session_mode(
     *,
     selected_harness: str | None,
-    config: dict[str, Any],
     selected_harness_config: dict[str, Any],
     source_map: dict[tuple[str, ...], Path],
     explicit_session_mode: SessionMode | None,
-    provider_defaults: dict[str, Any] | None = None,
     codex_ephemeral: bool | None = None,
     pi_no_session: bool | None = None,
 ) -> ResolvedSessionMode:
@@ -104,35 +102,6 @@ def resolve_session_mode(
         legacy_source=harness_legacy_source,
         legacy_label=harness_legacy_label,
         legacy_raw=harness_legacy_raw,
-    )
-    if resolved is not None:
-        return resolved
-
-    top_value = _optional_session_mode(config, "session_mode")
-    top_source = (
-        _config_source(source_map.get(("session_mode",)), section="top-level")
-        if top_value is not None
-        else None
-    )
-    (
-        provider_legacy_value,
-        provider_legacy_source,
-        provider_legacy_label,
-        provider_legacy_raw,
-    ) = _legacy_provider_config(
-        selected_harness=selected_harness,
-        provider_defaults=provider_defaults or {},
-        source_map=source_map,
-    )
-    resolved = _resolve_layer(
-        harness=selected_harness,
-        context="top-level config",
-        shared_value=top_value,
-        shared_source=top_source,
-        legacy_value=provider_legacy_value,
-        legacy_source=provider_legacy_source,
-        legacy_label=provider_legacy_label,
-        legacy_raw=provider_legacy_raw,
     )
     if resolved is not None:
         return resolved
@@ -201,33 +170,6 @@ def _legacy_harness_config(
                     source_map.get(("harnesses", "pi", "no_session")),
                     section="harnesses.pi",
                 ),
-                "no_session",
-                no_session,
-            )
-    return None, None, None, None
-
-
-def _legacy_provider_config(
-    *,
-    selected_harness: str | None,
-    provider_defaults: dict[str, Any],
-    source_map: dict[tuple[str, ...], Path],
-) -> tuple[SessionMode | None, ResolvedValueSource | None, str | None, bool | None]:
-    if selected_harness == "codex":
-        ephemeral = _optional_bool(provider_defaults, "ephemeral")
-        if ephemeral is not None:
-            return (
-                session_mode_from_codex_ephemeral(ephemeral),
-                _config_source(source_map.get(("codex", "ephemeral")), section="codex"),
-                "ephemeral",
-                ephemeral,
-            )
-    if selected_harness == "pi":
-        no_session = _optional_bool(provider_defaults, "no_session")
-        if no_session is not None:
-            return (
-                session_mode_from_pi_no_session(no_session),
-                _config_source(source_map.get(("pi", "no_session")), section="pi"),
                 "no_session",
                 no_session,
             )
