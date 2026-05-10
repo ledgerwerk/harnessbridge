@@ -3,8 +3,10 @@ from __future__ import annotations
 import errno
 import subprocess
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-from harnessbridge.runtime._internal_supervisor import PreparedRun
+if TYPE_CHECKING:
+    from harnessbridge.runtime._internal_supervisor import PreparedRun
 
 
 def stdin_fallback_command_for_launch_error(
