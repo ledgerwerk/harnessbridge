@@ -56,6 +56,15 @@ def test_codex_build_command() -> None:
     ) == ["codex", "exec", "fix tests"]
 
 
+def test_codex_build_command_disables_plugins() -> None:
+    harness = CodexHarness()
+
+    assert harness.build_command(
+        "fix tests",
+        extensions=HarnessExtensions(disable_extensions=True),
+    ) == ["codex", "exec", "--disable", "plugins", "fix tests"]
+
+
 def test_codex_rejects_agent_name() -> None:
     harness = CodexHarness()
 

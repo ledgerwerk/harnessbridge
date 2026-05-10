@@ -30,6 +30,7 @@ Example configuration
    model = "github-copilot/gpt-5-mini"
    timeout = 300
    session_mode = "transient"
+   disable_extensions = true
 
    [opencode]
    auto_title = true
@@ -62,6 +63,9 @@ Top-level options
 
 ``variant``
     Default variant for the harness.
+
+``disable_extensions``
+    Disable extension/plugin discovery where supported by the selected harness.
 
 ``agent_name``
     Default agent name for harnesses that support multiple agents.

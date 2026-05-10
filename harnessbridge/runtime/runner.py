@@ -27,6 +27,7 @@ class Runner:
     agent_name: str | None = None
     variant: str | None = None
     session_mode: SessionMode | None = None
+    disable_extensions: bool | None = None
     config_file: str | None = None
     cwd: str | None = None
     read_roots: tuple[str, ...] | None = None
@@ -98,6 +99,7 @@ class Runner:
             "agent_name": self.agent_name,
             "variant": self.variant,
             "session_mode": self.session_mode,
+            "disable_extensions": self.disable_extensions,
             "config_file": self.config_file,
             "cwd": self.cwd,
             "read_roots": self.read_roots,

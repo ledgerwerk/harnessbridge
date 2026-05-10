@@ -63,6 +63,9 @@ Common run options
 ``--session-mode MODE``
     One of ``transient`` (default) or ``persistent``.
 
+``--disable-extensions`` / ``--enable-extensions``
+    Disable or re-enable extension/plugin discovery where supported by the harness.
+
 ``--output FORMAT``
     Output format: ``text`` (default) or ``json``.
 

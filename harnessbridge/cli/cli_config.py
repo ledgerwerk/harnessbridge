@@ -36,6 +36,7 @@ capture_strategy = "tail"
 max_combined_output_bytes = 65536
 collect_events = true
 collect_usage = false
+disable_extensions = false
 json = false
 
 [env]
@@ -107,6 +108,7 @@ TRACE_FIELDS = (
     "max_combined_output_bytes",
     "collect_events",
     "collect_usage",
+    "disable_extensions",
     "json_output",
 )
 
@@ -179,6 +181,7 @@ def config_show_command(ctx: typer.Context) -> None:
             "max_combined_output_bytes",
             "collect_events",
             "collect_usage",
+            "disable_extensions",
             "env",
             "json_output",
         ):

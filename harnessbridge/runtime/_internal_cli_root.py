@@ -49,6 +49,7 @@ from harnessbridge.cli.cli_param_defs import (
     CollectEventsOpt,
     CollectUsageOpt,
     CwdOpt,
+    DisableExtensionsOpt,
     DoneFileOpt,
     EnvFileOpt,
     EnvOpt,
@@ -211,6 +212,7 @@ def opencode_run_command(
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
     title: TitleOpt = None,
     cwd: CwdOpt = None,
     timeout: TimeoutOpt = None,
@@ -296,6 +298,7 @@ def opencode_run_command(
         agent_name=agent_name,
         variant=variant,
         session_mode=session_mode,
+        disable_extensions=disable_extensions,
         title=title,
         cwd=cwd,
         timeout=timeout,
@@ -361,6 +364,7 @@ def copilot_run_command(
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
     title: TitleOpt = None,
     cwd: CwdOpt = None,
     timeout: TimeoutOpt = None,
@@ -455,6 +459,7 @@ def copilot_run_command(
         agent_name=agent_name,
         variant=variant,
         session_mode=session_mode,
+        disable_extensions=disable_extensions,
         title=title,
         cwd=cwd,
         timeout=timeout,
@@ -522,6 +527,7 @@ def pi_run_command(
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
     title: TitleOpt = None,
     cwd: CwdOpt = None,
     timeout: TimeoutOpt = None,
@@ -568,12 +574,24 @@ def pi_run_command(
     pi_continue: PiContinueOpt = None,
     pi_resume: PiResumeOpt = None,
     offline: PiOfflineOpt = None,
+    no_extensions: Annotated[
+        bool | None,
+        typer.Option(
+            "--no-extensions",
+            "-ne",
+            help="Alias for --disable-extensions on PI.",
+        ),
+    ] = None,
 ) -> None:
+    resolved_disable_extensions = (
+        disable_extensions if disable_extensions is not None else no_extensions
+    )
     common = CommonRunCliValues(
         model=model,
         agent_name=None,
         variant=variant,
         session_mode=session_mode,
+        disable_extensions=resolved_disable_extensions,
         title=title,
         cwd=cwd,
         timeout=timeout,
@@ -640,6 +658,7 @@ def codex_run_command(
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
     title: TitleOpt = None,
     cwd: CwdOpt = None,
     timeout: TimeoutOpt = None,
@@ -684,6 +703,7 @@ def codex_run_command(
         agent_name=None,
         variant=variant,
         session_mode=session_mode,
+        disable_extensions=disable_extensions,
         title=title,
         cwd=cwd,
         timeout=timeout,
@@ -774,6 +794,17 @@ def main(
             help=(
                 "Normalized reasoning/model variant mapped per harness CLI. "
                 "On PI this maps to --thinking."
+            ),
+            hidden=True,
+        ),
+    ] = None,
+    disable_extensions: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-extensions/--enable-extensions",
+            help=(
+                "Disable external extension/plugin discovery where the selected "
+                "harness supports it."
             ),
             hidden=True,
         ),
@@ -1348,6 +1379,7 @@ def main(
         agent_name=agent_name,
         variant=variant,
         session_mode=session_mode,
+        disable_extensions=disable_extensions,
         title=title,
         codex_ephemeral=codex_ephemeral,
         copilot_permission_preset=copilot_permission_preset,

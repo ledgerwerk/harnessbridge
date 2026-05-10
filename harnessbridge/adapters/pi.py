@@ -58,6 +58,8 @@ class PiHarness(BaseHarness):
             "--mode",
             "json" if structured_output else "text",
         ]
+        if extensions is not None and extensions.disable_extensions:
+            command.append("--no-extensions")
         if model:
             command.extend(["--model", model])
         command.extend(_build_command_flags(pi_config, model=model))

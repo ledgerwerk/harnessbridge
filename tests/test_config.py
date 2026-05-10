@@ -387,6 +387,14 @@ def test_load_config_rejects_invalid_json_type(tmp_path) -> None:
         load_config(str(config_file))
 
 
+def test_load_config_rejects_invalid_disable_extensions_type(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("disable_extensions = 'yes'\n", encoding="utf-8")
+
+    with pytest.raises(LaunchError, match="disable_extensions"):
+        resolve_runtime_config(config_file=str(config_file))
+
+
 def test_load_config_rejects_invalid_env_table_type(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text('env = "nope"', encoding="utf-8")
@@ -550,6 +558,33 @@ def test_resolve_runtime_context_uses_codex_ephemeral_precedence(tmp_path) -> No
     )
     assert resolved_explicit.extensions.codex is not None
     assert resolved_explicit.extensions.codex.ephemeral is False
+
+
+def test_resolve_runtime_context_uses_disable_extensions_precedence(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'harness = "pi"',
+                "disable_extensions = false",
+                "[harnesses.pi]",
+                "disable_extensions = true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    resolved_from_config = resolve_runtime_context(config_file=str(config_file))
+    assert resolved_from_config.runtime_config.disable_extensions is True
+    assert resolved_from_config.extensions.disable_extensions is True
+
+    resolved_explicit = resolve_runtime_context(
+        harness="pi",
+        disable_extensions=False,
+        config_file=str(config_file),
+    )
+    assert resolved_explicit.runtime_config.disable_extensions is False
+    assert resolved_explicit.extensions.disable_extensions is False
 
 
 def test_resolve_runtime_context_defaults_session_mode_to_transient() -> None:

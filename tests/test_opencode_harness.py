@@ -45,6 +45,15 @@ def test_opencode_build_command() -> None:
     ]
 
 
+def test_opencode_build_command_disables_extensions() -> None:
+    harness = OpenCodeHarness()
+
+    assert harness.build_command(
+        "fix tests",
+        extensions=HarnessExtensions(disable_extensions=True),
+    ) == ["opencode", "run", "--pure", "fix tests"]
+
+
 def test_opencode_prompt_suffix_only_when_done_file_provided() -> None:
     harness = OpenCodeHarness()
 

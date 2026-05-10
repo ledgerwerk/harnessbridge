@@ -31,6 +31,7 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         agent_name="build",
         variant="high",
         session_mode="persistent",
+        disable_extensions=True,
         title="title",
         codex_ephemeral=None,
         copilot_permission_preset="allow-all",
@@ -107,6 +108,7 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
     assert event_filter_set(options) == frozenset({"turn.completed", "turn.started"})
     assert effective_live_view(options) == "events"
     assert options.session_mode == "persistent"
+    assert options.disable_extensions is True
 
 
 def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
@@ -178,6 +180,7 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
         agent_name=None,
         variant=None,
         session_mode="transient",
+        disable_extensions=None,
         title=None,
         codex_ephemeral=True,
         copilot_permission_preset=None,

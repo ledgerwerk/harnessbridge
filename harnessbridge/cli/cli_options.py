@@ -38,6 +38,7 @@ class CLIOptions:
     agent_name: str | None
     variant: str | None
     session_mode: SessionMode | None
+    disable_extensions: bool | None
     title: str | None
     codex_ephemeral: bool | None
     copilot_permission_preset: str | None
@@ -112,6 +113,7 @@ class CLIOptions:
             agent_name=None,
             variant=None,
             session_mode=None,
+            disable_extensions=None,
             title=None,
             codex_ephemeral=None,
             copilot_permission_preset=None,
@@ -188,6 +190,7 @@ class CLIOptions:
         agent_name: str | None,
         variant: str | None,
         session_mode: SessionMode | None,
+        disable_extensions: bool | None,
         title: str | None,
         codex_ephemeral: bool | None,
         copilot_permission_preset: str | None,
@@ -263,6 +266,7 @@ class CLIOptions:
             agent_name=agent_name,
             variant=variant,
             session_mode=session_mode,
+            disable_extensions=disable_extensions,
             title=title,
             codex_ephemeral=codex_ephemeral,
             copilot_permission_preset=copilot_permission_preset,
@@ -390,6 +394,7 @@ class CLIOptions:
             "agent_name": self.agent_name,
             "variant": self.variant,
             "session_mode": self.session_mode,
+            "disable_extensions": self.disable_extensions,
             "title": self.title,
             "codex_ephemeral": self.codex_ephemeral,
             "copilot_permission_preset": self.copilot_permission_preset,
@@ -443,6 +448,7 @@ class _CommonKwargs(TypedDict):
     agent_name: str | None
     variant: str | None
     session_mode: SessionMode | None
+    disable_extensions: bool | None
     title: str | None
     codex_ephemeral: bool | None
     copilot_permission_preset: str | None

@@ -22,6 +22,7 @@ class CommonRunCliValues:
     agent_name: str | None
     variant: str | None
     session_mode: SessionMode | None
+    disable_extensions: bool | None
     title: str | None
     cwd: Path | None
     timeout: float | None
@@ -122,6 +123,7 @@ def merge_common_run_cli_values(
         agent_name=values.agent_name,
         variant=values.variant,
         session_mode=values.session_mode,
+        disable_extensions=values.disable_extensions,
         title=values.title,
         cwd=values.cwd,
         timeout=values.timeout,

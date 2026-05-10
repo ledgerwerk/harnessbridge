@@ -67,7 +67,7 @@ _INT_KEYS = (
     "max_stderr_bytes",
     "max_combined_output_bytes",
 )
-_BOOL_KEYS = ("collect_events", "collect_usage", "json")
+_BOOL_KEYS = ("collect_events", "collect_usage", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
 
 

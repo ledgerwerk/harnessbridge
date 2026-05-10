@@ -17,6 +17,7 @@ class RunSelectionOptions:
     agent_name: str | None
     variant: str | None
     session_mode: SessionMode | None
+    disable_extensions: bool | None
     title: str | None
 
 
@@ -96,6 +97,7 @@ def run_options_from_cli(
             agent_name=options.agent_name,
             variant=options.variant,
             session_mode=options.session_mode,
+            disable_extensions=options.disable_extensions,
             title=options.title,
         ),
         process=ProcessOptions(
@@ -181,6 +183,7 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "agent_name": options.selection.agent_name,
         "variant": options.selection.variant,
         "session_mode": options.selection.session_mode,
+        "disable_extensions": options.selection.disable_extensions,
         "title": options.selection.title,
         "codex_ephemeral": options.provider.codex_ephemeral,
         "copilot_permission_preset": options.provider.copilot_permission_preset,

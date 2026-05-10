@@ -33,6 +33,15 @@ def test_pi_build_command_supports_structured_output_mode() -> None:
     ]
 
 
+def test_pi_build_command_disables_extensions() -> None:
+    harness = PiHarness()
+
+    assert harness.build_command(
+        "fix tests",
+        extensions=HarnessExtensions(disable_extensions=True),
+    ) == ["pi", "-p", "--mode", "text", "--no-extensions", "--no-session"]
+
+
 def test_pi_build_command_does_not_duplicate_provider_in_prefixed_model() -> None:
     harness = PiHarness()
 

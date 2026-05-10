@@ -28,6 +28,8 @@ class CodexHarness(BaseHarness):
         self.require_no_agent_name(agent_name)
         command = [self.executable, "exec"]
         codex_config = extensions.codex if extensions is not None else None
+        if extensions is not None and extensions.disable_extensions:
+            command.extend(["--disable", "plugins"])
         if model:
             command.extend(["--model", model])
         if variant:

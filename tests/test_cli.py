@@ -283,6 +283,7 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "agent_name": None,
         "variant": None,
         "session_mode": None,
+        "disable_extensions": None,
         "title": None,
         "codex_ephemeral": None,
         "copilot_permission_preset": None,
@@ -1128,6 +1129,33 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
     assert payload["prepared"]["expanded_commands"][0]["name"] == "review"
     assert payload["prompt"]["final_text"] == "wrapped prompt"
     assert payload["prompt"]["estimated_tokens"] == 42
+
+
+def test_preview_prompt_includes_disable_extensions_from_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        'harness = "codex"\ndisable_extensions = true\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "--config-file",
+            str(config_file),
+            "preview",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    argv = payload["command"]["argv"]
+    assert argv[0:4] == ["codex", "exec", "--disable", "plugins"]
+    assert "fix tests" in argv
 
 
 def test_preview_prompt_shell_emits_command_only(monkeypatch) -> None:
@@ -3048,6 +3076,7 @@ def test_pi_run_help_has_old_run_options() -> None:
         "--model",
         "--variant",
         "--session-mode",
+        "--disable-extensions",
         "--title",
         "--cwd",
         "--timeout",
@@ -3098,6 +3127,8 @@ def test_pi_run_help_has_short_pi_options() -> None:
     assert "--continue" in output
     assert "--resume" in output
     assert "--offline" in output
+    assert "--no-extensions" in output
+    assert "-ne" in output
 
     assert "--pi-provider" not in output
     assert "--pi-thinking" not in output
@@ -3128,6 +3159,7 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
             "--artifact-dir",
             str(tmp_path / "artifacts"),
             "--collect-usage",
+            "--disable-extensions",
             "Fix tests",
         ],
     )
@@ -3137,6 +3169,7 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     assert captured["model"] == "gpt-5-mini"
     assert captured["variant"] == "high"
     assert captured["collect_usage"] is True
+    assert captured["disable_extensions"] is True
     assert captured["pi_provider"] == "openai"
     assert captured["pi_thinking"] == "high"
 

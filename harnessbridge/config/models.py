@@ -33,6 +33,7 @@ class RuntimeConfig:
     max_combined_output_bytes: int | None
     collect_events: bool | None
     collect_usage: bool | None
+    disable_extensions: bool | None
     env: dict[str, str] | None
     json_output: bool | None
 
@@ -55,6 +56,7 @@ class MergedConfig:
 
 @dataclass(slots=True, frozen=True)
 class HarnessExtensions:
+    disable_extensions: bool | None = None
     codex: CodexRuntimeConfig | None = None
     opencode: OpenCodeRuntimeConfig | None = None
     copilot: CopilotRuntimeConfig | None = None

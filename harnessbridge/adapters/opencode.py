@@ -34,8 +34,10 @@ class OpenCodeHarness(BaseHarness):
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
     ) -> list[str]:
-        del live_output, final_message_path, extensions
+        del live_output, final_message_path
         command = [self.executable, "run"]
+        if extensions is not None and extensions.disable_extensions:
+            command.append("--pure")
         if model:
             command.extend(["--model", model])
         if agent_name:

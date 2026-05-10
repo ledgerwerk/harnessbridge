@@ -74,6 +74,18 @@ SessionModeOpt = Annotated[
     ),
 ]
 
+DisableExtensionsOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--disable-extensions/--enable-extensions",
+        help=(
+            "Disable external extension/plugin discovery where the selected harness "
+            "supports it. No-op for harnesses without an equivalent."
+        ),
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
 TitleOpt = Annotated[
     str | None,
     typer.Option(

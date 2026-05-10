@@ -102,8 +102,17 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
     ),
     RuntimeField("collect_events", "collect_events", _optional_bool),
     RuntimeField("collect_usage", "collect_usage", _optional_bool),
+    RuntimeField("disable_extensions", "disable_extensions", _optional_bool),
     RuntimeField("json_output", "json", _optional_bool),
 )
+
+
+def _with_common_extensions(
+    extensions: HarnessExtensions,
+    *,
+    runtime_config: RuntimeConfig,
+) -> HarnessExtensions:
+    return replace(extensions, disable_extensions=runtime_config.disable_extensions)
 
 
 def _resolve_codex_extensions(
@@ -277,6 +286,7 @@ def resolve_runtime_config(
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
     collect_usage: bool | None = None,
+    disable_extensions: bool | None = None,
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
@@ -330,6 +340,7 @@ def resolve_runtime_config(
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
         collect_usage=collect_usage,
+        disable_extensions=disable_extensions,
         env=env,
         json_output=json_output,
         title=title,
@@ -387,6 +398,7 @@ def resolve_runtime_context(
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
     collect_usage: bool | None = None,
+    disable_extensions: bool | None = None,
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
@@ -475,6 +487,7 @@ def resolve_runtime_context(
         "max_combined_output_bytes": max_combined_output_bytes,
         "collect_events": collect_events,
         "collect_usage": collect_usage,
+        "disable_extensions": disable_extensions,
         "json_output": json_output,
     }
     resolved_runtime_values: dict[str, Any] = {}
@@ -572,7 +585,7 @@ def resolve_runtime_context(
         explicit_values=explicit_pi_values,
     )
 
-    extensions = HarnessExtensions()
+    extensions = HarnessExtensions(disable_extensions=runtime_config.disable_extensions)
     if selected_harness in _PROVIDER_RESOLVERS:
         extensions, runtime_config = _PROVIDER_RESOLVERS[selected_harness](
             config=config,
@@ -604,6 +617,10 @@ def resolve_runtime_context(
             session_dir=pi_session_dir,
             pi_resume=pi_resume,
             offline=pi_offline,
+        )
+        extensions = _with_common_extensions(
+            extensions,
+            runtime_config=runtime_config,
         )
     return ResolvedRuntimeContext(
         runtime_config=runtime_config,
