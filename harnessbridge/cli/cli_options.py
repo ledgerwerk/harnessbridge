@@ -9,6 +9,12 @@ import typer
 from harnessbridge.cli.cli_artifacts import ArtifactDestinations
 from harnessbridge.cli.cli_env import resolve_cli_env
 from harnessbridge.models import CaptureStrategy, SessionMode
+from harnessbridge.runtime.options import (
+    execution_kwargs_from_run_options,
+    prepare_kwargs_from_run_options,
+    run_options_from_cli,
+    runtime_kwargs_from_run_options,
+)
 
 OutputMode = Literal[
     "human",
@@ -331,16 +337,15 @@ class CLIOptions:
         )
 
     def runtime_kwargs(self, *, harness: str | None = None) -> _RuntimeKwargs:
+        run_options = run_options_from_cli(
+            self,
+            harness=harness,
+            collect_events=self.collect_events,
+            collect_usage=self.collect_usage,
+        )
         return cast(
             _RuntimeKwargs,
-            {
-                **self._common_kwargs(
-                    harness=harness,
-                    collect_events=self.collect_events,
-                    collect_usage=self.collect_usage,
-                ),
-                "json_output": self.json_output,
-            },
+            runtime_kwargs_from_run_options(run_options),
         )
 
     def execution_kwargs(
@@ -349,26 +354,28 @@ class CLIOptions:
         harness: str | None = None,
         artifacts: ArtifactDestinations,
     ) -> _ExecutionKwargs:
-        return cast(
-            _ExecutionKwargs,
-            {
-                **self._common_kwargs(
-                    harness=harness,
-                    collect_events=effective_collect_events(self),
-                    collect_usage=self.collect_usage,
-                ),
-                "stdout_transcript_path": artifacts.stdout_transcript_path,
-                "stderr_transcript_path": artifacts.stderr_transcript_path,
-                "event_transcript_path": artifacts.event_transcript_path,
-            },
-        )
-
-    def prepare_kwargs(self, *, harness: str | None = None) -> _PrepareKwargs:
-        return self._common_kwargs(
+        run_options = run_options_from_cli(
+            self,
             harness=harness,
             collect_events=effective_collect_events(self),
             collect_usage=self.collect_usage,
         )
+        return cast(
+            _ExecutionKwargs,
+            execution_kwargs_from_run_options(run_options, artifacts=artifacts),
+        )
+
+    def prepare_kwargs(self, *, harness: str | None = None) -> _PrepareKwargs:
+        run_options = run_options_from_cli(
+            self,
+            harness=harness,
+            collect_events=effective_collect_events(self),
+            collect_usage=self.collect_usage,
+        )
+        return cast(_PrepareKwargs, prepare_kwargs_from_run_options(run_options))
+
+    def cli_env(self) -> dict[str, str] | None:
+        return resolve_cli_env(env_file=self.env_file, env_items=self.env_items)
 
     def _common_kwargs(
         self,
@@ -561,7 +568,7 @@ def effective_live_view(options: CLIOptions) -> LiveView:
 
 
 def cli_env(options: CLIOptions) -> dict[str, str] | None:
-    return resolve_cli_env(env_file=options.env_file, env_items=options.env_items)
+    return options.cli_env()
 
 
 def json_requested(options: CLIOptions) -> bool:

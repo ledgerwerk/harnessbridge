@@ -123,6 +123,14 @@ from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copi
 from harnessbridge.runtime._internal_cli import (
     run_prompt_with_options as _run_prompt_with_options,
 )
+from harnessbridge.runtime.provider_run_dispatch import (
+    CodexRunCliValues,
+    CommonRunCliValues,
+    CopilotRunCliValues,
+    OpenCodeRunCliValues,
+    PiRunCliValues,
+    dispatch_provider_run,
+)
 from harnessbridge.versioning import get_version
 
 __version__ = get_version()
@@ -192,99 +200,6 @@ __all__ = [
 
 
 # --- Provider run wrappers ---
-
-
-def _merge_common_run_options(
-    base: CLIOptions,
-    *,
-    harness: str,
-    model: str | None,
-    variant: str | None,
-    session_mode: SessionMode | None,
-    title: str | None,
-    cwd: Path | None,
-    timeout: float | None,
-    done_file: Path | None,
-    prompt_template_file: Path | None,
-    read_roots: list[str] | None,
-    write_roots: list[str] | None,
-    env_items: list[str] | None,
-    env_file: Path | None,
-    artifact_dir: Path | None,
-    transcript_dir: Path | None,
-    stdout_transcript_path: Path | None,
-    stderr_transcript_path: Path | None,
-    event_transcript_path: Path | None,
-    result_file: Path | None,
-    save_final_message_path: Path | None,
-    markdown_report_path: Path | None,
-    capture_strategy: CaptureStrategy | None,
-    max_stdout_bytes: int | None,
-    max_stderr_bytes: int | None,
-    max_combined_output_bytes: int | None,
-    collect_events: bool | None,
-    collect_usage: bool | None,
-    event_filter: str | None,
-    show_events: bool,
-    hide_stdout: bool,
-    output_mode: OutputMode | None,
-    view_mode: OutputView | None,
-    json_output: bool | None,
-    live_output: bool,
-    live_view: LiveView | None,
-    present_live: bool,
-    live_style: LiveStyle,
-    live_max_steps: int,
-    live_include_stdout: bool,
-    rich_output: bool | None,
-    verbosity: VerbosityMode,
-    agent_name: str | None = None,
-) -> CLIOptions:
-    return _merge_cli_options(
-        base,
-        harness=harness,
-        model=model,
-        agent_name=agent_name,
-        variant=variant,
-        session_mode=session_mode,
-        title=title,
-        cwd=cwd,
-        timeout=timeout,
-        done_file=done_file,
-        prompt_template_file=prompt_template_file,
-        read_roots=read_roots,
-        write_roots=write_roots,
-        env_items=env_items,
-        env_file=env_file,
-        artifact_dir=artifact_dir,
-        transcript_dir=transcript_dir,
-        stdout_transcript_path=stdout_transcript_path,
-        stderr_transcript_path=stderr_transcript_path,
-        event_transcript_path=event_transcript_path,
-        result_file=result_file,
-        save_final_message_path=save_final_message_path,
-        markdown_report_path=markdown_report_path,
-        capture_strategy=capture_strategy,
-        max_stdout_bytes=max_stdout_bytes,
-        max_stderr_bytes=max_stderr_bytes,
-        max_combined_output_bytes=max_combined_output_bytes,
-        collect_events=collect_events,
-        collect_usage=collect_usage,
-        event_filter=event_filter,
-        show_events=show_events,
-        hide_stdout=hide_stdout,
-        output_mode=output_mode,
-        view_mode=view_mode,
-        json_output=json_output,
-        live_output=live_output,
-        live_view=live_view,
-        present_live=present_live,
-        live_style=live_style,
-        live_max_steps=live_max_steps,
-        live_include_stdout=live_include_stdout,
-        rich_output=rich_output,
-        verbosity=verbosity,
-    )
 
 
 @opencode_app.command("run")
@@ -375,9 +290,7 @@ def opencode_run_command(
         typer.Option("--permission-json", help="Pass OpenCode permission JSON."),
     ] = None,
 ) -> None:
-    options = _merge_common_run_options(
-        _options_from_context(ctx),
-        harness="opencode",
+    common = CommonRunCliValues(
         model=model,
         agent_name=agent_name,
         variant=variant,
@@ -420,17 +333,23 @@ def opencode_run_command(
         rich_output=rich_output,
         verbosity=verbosity,
     )
-    options = _merge_cli_options(
-        options,
-        opencode_auto_title=auto_title,
-        opencode_title_prefix=title_prefix,
-        opencode_disable_prune=disable_prune,
-        opencode_disable_autocompact=disable_autocompact,
-        opencode_disable_claude_code_skills=disable_claude_code_skills,
-        opencode_disable_default_plugins=disable_default_plugins,
-        opencode_permission_json=permission_json,
+    provider = OpenCodeRunCliValues(
+        auto_title=auto_title,
+        title_prefix=title_prefix,
+        disable_prune=disable_prune,
+        disable_autocompact=disable_autocompact,
+        disable_claude_code_skills=disable_claude_code_skills,
+        disable_default_plugins=disable_default_plugins,
+        permission_json=permission_json,
     )
-    _run_prompt_with_options(options, prompt_text=prompt, harness="opencode")
+    dispatch_provider_run(
+        base=_options_from_context(ctx),
+        prompt=prompt,
+        harness="opencode",
+        common=common,
+        provider=provider,
+        run_prompt_with_options=_run_prompt_with_options,
+    )
 
 
 @copilot_app.command("run")
@@ -530,9 +449,7 @@ def copilot_run_command(
         ),
     ] = None,
 ) -> None:
-    options = _merge_common_run_options(
-        _options_from_context(ctx),
-        harness="copilot",
+    common = CommonRunCliValues(
         model=model,
         agent_name=agent_name,
         variant=variant,
@@ -575,20 +492,26 @@ def copilot_run_command(
         rich_output=rich_output,
         verbosity=verbosity,
     )
-    options = _merge_cli_options(
-        options,
-        copilot_permission_preset=permission_preset,
-        copilot_add_dirs=add_dirs,
-        copilot_allow_all_paths=allow_all_paths,
-        copilot_allow_tools=allow_tools,
-        copilot_deny_tools=deny_tools,
-        copilot_allow_urls=allow_urls,
-        copilot_deny_urls=deny_urls,
-        copilot_allow_all_urls=allow_all_urls,
-        copilot_continue=copilot_continue,
-        copilot_resume=copilot_resume,
+    provider = CopilotRunCliValues(
+        permission_preset=permission_preset,
+        add_dirs=add_dirs,
+        allow_all_paths=allow_all_paths,
+        allow_tools=allow_tools,
+        deny_tools=deny_tools,
+        allow_urls=allow_urls,
+        deny_urls=deny_urls,
+        allow_all_urls=allow_all_urls,
+        continue_last=copilot_continue,
+        resume=copilot_resume,
     )
-    _run_prompt_with_options(options, prompt_text=prompt, harness="copilot")
+    dispatch_provider_run(
+        base=_options_from_context(ctx),
+        prompt=prompt,
+        harness="copilot",
+        common=common,
+        provider=provider,
+        run_prompt_with_options=_run_prompt_with_options,
+    )
 
 
 @pi_app.command("run")
@@ -645,10 +568,9 @@ def pi_run_command(
     pi_resume: PiResumeOpt = None,
     offline: PiOfflineOpt = None,
 ) -> None:
-    options = _merge_common_run_options(
-        _options_from_context(ctx),
-        harness="pi",
+    common = CommonRunCliValues(
         model=model,
+        agent_name=None,
         variant=variant,
         session_mode=session_mode,
         title=title,
@@ -689,19 +611,25 @@ def pi_run_command(
         rich_output=rich_output,
         verbosity=verbosity,
     )
-    options = _merge_cli_options(
-        options,
-        pi_provider=provider,
-        pi_thinking=thinking,
-        pi_tools=tools,
-        pi_no_tools=no_tools,
-        pi_no_session=no_session,
-        pi_session_dir=session_dir,
-        pi_continue=pi_continue,
-        pi_resume=pi_resume,
-        pi_offline=offline,
+    provider_values = PiRunCliValues(
+        provider=provider,
+        thinking=thinking,
+        tools=tools,
+        no_tools=no_tools,
+        no_session=no_session,
+        session_dir=session_dir,
+        continue_last=pi_continue,
+        resume=pi_resume,
+        offline=offline,
     )
-    _run_prompt_with_options(options, prompt_text=prompt, harness="pi")
+    dispatch_provider_run(
+        base=_options_from_context(ctx),
+        prompt=prompt,
+        harness="pi",
+        common=common,
+        provider=provider_values,
+        run_prompt_with_options=_run_prompt_with_options,
+    )
 
 
 @codex_app.command("run")
@@ -750,10 +678,9 @@ def codex_run_command(
     verbosity: VerbosityOpt = "normal",
     codex_ephemeral: CodexEphemeralOpt = None,
 ) -> None:
-    options = _merge_common_run_options(
-        _options_from_context(ctx),
-        harness="codex",
+    common = CommonRunCliValues(
         model=model,
+        agent_name=None,
         variant=variant,
         session_mode=session_mode,
         title=title,
@@ -794,8 +721,15 @@ def codex_run_command(
         rich_output=rich_output,
         verbosity=verbosity,
     )
-    options = _merge_cli_options(options, codex_ephemeral=codex_ephemeral)
-    _run_prompt_with_options(options, prompt_text=prompt, harness="codex")
+    provider = CodexRunCliValues(codex_ephemeral=codex_ephemeral)
+    dispatch_provider_run(
+        base=_options_from_context(ctx),
+        prompt=prompt,
+        harness="codex",
+        common=common,
+        provider=provider,
+        run_prompt_with_options=_run_prompt_with_options,
+    )
 
 
 @app.callback()

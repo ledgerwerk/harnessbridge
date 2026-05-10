@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,11 @@ from harnessbridge.versioning import get_version
 
 _CLI_MOD = "harnessbridge.runtime._internal_cli"
 _CLI_ROOT_MOD = "harnessbridge.runtime._internal_cli_root"
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def normalize_cli_output(text: str) -> str:
+    return " ".join(_ANSI_RE.sub("", text).split())
 
 
 def _make_runner() -> CliRunner:
@@ -3036,7 +3042,7 @@ def test_root_run_command_removed() -> None:
 def test_pi_run_help_has_old_run_options() -> None:
     result = runner.invoke(app, ["pi", "run", "--help"])
     output = result.output
-    normalized = " ".join(output.split())
+    normalized = normalize_cli_output(output)
     assert result.exit_code == 0
 
     for option in [
@@ -3147,6 +3153,12 @@ def test_provider_wrapper_sets_harness(monkeypatch) -> None:
     result = runner.invoke(app, ["opencode", "run", "Fix tests"])
     assert result.exit_code == 0
     assert captured["harness"] == "opencode"
+
+
+def test_cli_root_module_does_not_import_legacy_run_command() -> None:
+    import harnessbridge.runtime._internal_cli_root as cli_root_module
+
+    assert "run_command" not in cli_root_module.__dict__
 
 
 def test_opencode_run_uses_short_options_not_prefixed() -> None:

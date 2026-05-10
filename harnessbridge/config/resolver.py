@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from harnessbridge.config.models import (
     HarnessExtensions,
@@ -64,6 +64,185 @@ def _load_merged_config(config_file: str | None) -> MergedConfig:
     from harnessbridge import config as config_module
 
     return config_module.load_merged_config(config_file)
+
+
+@dataclass(slots=True, frozen=True)
+class RuntimeField:
+    runtime_key: str
+    config_key: str
+    getter: Callable[[dict[str, Any], Any], Any]
+
+
+_RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
+    RuntimeField("model", "model", _optional_string),
+    RuntimeField("agent_name", "agent_name", _optional_string),
+    RuntimeField("variant", "variant", _optional_string),
+    RuntimeField("cwd", "cwd", _optional_string),
+    RuntimeField("timeout", "timeout", _optional_number),
+    RuntimeField("done_file", "done_file", _optional_string),
+    RuntimeField("prompt_template_file", "prompt_template_file", _optional_string),
+    RuntimeField("poll_interval_seconds", "poll_interval_seconds", _optional_number),
+    RuntimeField("terminate_grace_seconds", "terminate_grace_seconds", _optional_number),
+    RuntimeField("kill_grace_seconds", "kill_grace_seconds", _optional_number),
+    RuntimeField(
+        "thread_join_timeout_seconds",
+        "thread_join_timeout_seconds",
+        _optional_number,
+    ),
+    RuntimeField("capture_strategy", "capture_strategy", _optional_capture_strategy),
+    RuntimeField("max_stdout_bytes", "max_stdout_bytes", _optional_int),
+    RuntimeField("max_stderr_bytes", "max_stderr_bytes", _optional_int),
+    RuntimeField("max_combined_output_bytes", "max_combined_output_bytes", _optional_int),
+    RuntimeField("collect_events", "collect_events", _optional_bool),
+    RuntimeField("collect_usage", "collect_usage", _optional_bool),
+    RuntimeField("json_output", "json", _optional_bool),
+)
+
+
+def _resolve_codex_extensions(
+    *,
+    config: dict[str, Any],
+    selected_harness_config: dict[str, Any],
+    runtime_config: RuntimeConfig,
+    **_: Any,
+) -> tuple[HarnessExtensions, RuntimeConfig]:
+    provider_defaults = _provider_config(config, "codex")
+    return (
+        HarnessExtensions(
+            codex=_build_codex_runtime_config(
+                ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
+                selected_harness_config=selected_harness_config,
+                provider_defaults=provider_defaults,
+            )
+        ),
+        runtime_config,
+    )
+
+
+def _resolve_copilot_extensions(
+    *,
+    config: dict[str, Any],
+    selected_harness_config: dict[str, Any],
+    runtime_config: RuntimeConfig,
+    title: str | None,
+    permission_preset: str | None,
+    add_dirs: tuple[str, ...] | None,
+    allow_all_paths: bool | None,
+    allow_tools: tuple[str, ...] | None,
+    deny_tools: tuple[str, ...] | None,
+    allow_urls: tuple[str, ...] | None,
+    deny_urls: tuple[str, ...] | None,
+    allow_all_urls: bool | None,
+    continue_last: bool | None,
+    copilot_resume: str | None,
+    **_: Any,
+) -> tuple[HarnessExtensions, RuntimeConfig]:
+    provider_defaults = _provider_config(config, "copilot")
+    return (
+        HarnessExtensions(
+            copilot=_build_copilot_runtime_config(
+                title=title,
+                permission_preset=permission_preset,
+                add_dirs=add_dirs,
+                allow_all_paths=allow_all_paths,
+                allow_tools=allow_tools,
+                deny_tools=deny_tools,
+                allow_urls=allow_urls,
+                deny_urls=deny_urls,
+                allow_all_urls=allow_all_urls,
+                continue_last=continue_last,
+                resume=copilot_resume,
+                selected_harness_config=selected_harness_config,
+                provider_defaults=provider_defaults,
+            )
+        ),
+        runtime_config,
+    )
+
+
+def _resolve_opencode_extensions(
+    *,
+    config: dict[str, Any],
+    selected_harness_config: dict[str, Any],
+    runtime_config: RuntimeConfig,
+    title: str | None,
+    auto_title: bool | None,
+    title_prefix: str | None,
+    disable_prune: bool | None,
+    disable_autocompact: bool | None,
+    disable_claude_code_skills: bool | None,
+    disable_default_plugins: bool | None,
+    permission_json: str | None,
+    **_: Any,
+) -> tuple[HarnessExtensions, RuntimeConfig]:
+    provider_defaults = _provider_config(config, "opencode")
+    return (
+        HarnessExtensions(
+            opencode=_build_opencode_runtime_config(
+                title=title,
+                auto_title=auto_title,
+                title_prefix=title_prefix,
+                disable_prune=disable_prune,
+                disable_autocompact=disable_autocompact,
+                disable_claude_code_skills=disable_claude_code_skills,
+                disable_default_plugins=disable_default_plugins,
+                permission_json=permission_json,
+                selected_harness_config=selected_harness_config,
+                provider_defaults=provider_defaults,
+            )
+        ),
+        runtime_config,
+    )
+
+
+def _resolve_pi_extensions(
+    *,
+    config: dict[str, Any],
+    selected_harness_config: dict[str, Any],
+    runtime_config: RuntimeConfig,
+    variant: str | None,
+    provider: str | None,
+    thinking: str | None,
+    tools: tuple[str, ...] | None,
+    no_tools: bool | None,
+    session_dir: str | None,
+    continue_last: bool | None,
+    pi_resume: str | None,
+    offline: bool | None,
+    **_: Any,
+) -> tuple[HarnessExtensions, RuntimeConfig]:
+    provider_defaults = _provider_config(config, "pi")
+    extensions = HarnessExtensions(
+        pi=_build_pi_runtime_config(
+            model=runtime_config.model,
+            variant=variant,
+            resolved_variant=runtime_config.variant,
+            provider=provider,
+            thinking=thinking,
+            tools=tools,
+            no_tools=no_tools,
+            no_session=_session_mode_to_pi_no_session(runtime_config.session_mode),
+            session_dir=session_dir,
+            continue_last=continue_last,
+            resume=pi_resume,
+            offline=offline,
+            selected_harness_config=selected_harness_config,
+            provider_defaults=provider_defaults,
+        )
+    )
+    if extensions.pi is not None and extensions.pi.variant is not None:
+        runtime_config = replace(runtime_config, variant=extensions.pi.variant)
+    if extensions.pi is not None and extensions.pi.resolved_model is not None:
+        runtime_config = replace(runtime_config, model=extensions.pi.resolved_model)
+    return extensions, runtime_config
+
+
+_PROVIDER_RESOLVERS: dict[str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]] = {
+    "codex": _resolve_codex_extensions,
+    "copilot": _resolve_copilot_extensions,
+    "opencode": _resolve_opencode_extensions,
+    "pi": _resolve_pi_extensions,
+}
 
 
 def resolve_runtime_config(
@@ -269,93 +448,40 @@ def resolve_runtime_context(
         resolved_value_sources[runtime_key] = source
         return value
 
+    explicit_runtime_values: dict[str, Any] = {
+        "model": model,
+        "agent_name": agent_name,
+        "variant": variant,
+        "cwd": cwd,
+        "timeout": timeout,
+        "done_file": done_file,
+        "prompt_template_file": prompt_template_file,
+        "poll_interval_seconds": poll_interval_seconds,
+        "terminate_grace_seconds": terminate_grace_seconds,
+        "kill_grace_seconds": kill_grace_seconds,
+        "thread_join_timeout_seconds": thread_join_timeout_seconds,
+        "capture_strategy": capture_strategy,
+        "max_stdout_bytes": max_stdout_bytes,
+        "max_stderr_bytes": max_stderr_bytes,
+        "max_combined_output_bytes": max_combined_output_bytes,
+        "collect_events": collect_events,
+        "collect_usage": collect_usage,
+        "json_output": json_output,
+    }
+    resolved_runtime_values: dict[str, Any] = {}
+    for field in _RUNTIME_FIELDS:
+        resolved_runtime_values[field.runtime_key] = resolve_value(
+            field.runtime_key,
+            field.config_key,
+            explicit_runtime_values[field.runtime_key],
+            field.getter,
+        )
+
     runtime_config = RuntimeConfig(
         harness=selected_harness,
-        model=resolve_value("model", "model", model, _optional_string),
-        agent_name=resolve_value(
-            "agent_name",
-            "agent_name",
-            agent_name,
-            _optional_string,
-        ),
-        variant=resolve_value("variant", "variant", variant, _optional_string),
         session_mode="transient",
-        cwd=resolve_value("cwd", "cwd", cwd, _optional_string),
-        timeout=resolve_value("timeout", "timeout", timeout, _optional_number),
-        done_file=resolve_value("done_file", "done_file", done_file, _optional_string),
-        prompt_template_file=resolve_value(
-            "prompt_template_file",
-            "prompt_template_file",
-            prompt_template_file,
-            _optional_string,
-        ),
-        poll_interval_seconds=resolve_value(
-            "poll_interval_seconds",
-            "poll_interval_seconds",
-            poll_interval_seconds,
-            _optional_number,
-        ),
-        terminate_grace_seconds=resolve_value(
-            "terminate_grace_seconds",
-            "terminate_grace_seconds",
-            terminate_grace_seconds,
-            _optional_number,
-        ),
-        kill_grace_seconds=resolve_value(
-            "kill_grace_seconds",
-            "kill_grace_seconds",
-            kill_grace_seconds,
-            _optional_number,
-        ),
-        thread_join_timeout_seconds=resolve_value(
-            "thread_join_timeout_seconds",
-            "thread_join_timeout_seconds",
-            thread_join_timeout_seconds,
-            _optional_number,
-        ),
-        capture_strategy=resolve_value(
-            "capture_strategy",
-            "capture_strategy",
-            capture_strategy,
-            _optional_capture_strategy,
-        ),
-        max_stdout_bytes=resolve_value(
-            "max_stdout_bytes",
-            "max_stdout_bytes",
-            max_stdout_bytes,
-            _optional_int,
-        ),
-        max_stderr_bytes=resolve_value(
-            "max_stderr_bytes",
-            "max_stderr_bytes",
-            max_stderr_bytes,
-            _optional_int,
-        ),
-        max_combined_output_bytes=resolve_value(
-            "max_combined_output_bytes",
-            "max_combined_output_bytes",
-            max_combined_output_bytes,
-            _optional_int,
-        ),
-        collect_events=resolve_value(
-            "collect_events",
-            "collect_events",
-            collect_events,
-            _optional_bool,
-        ),
-        collect_usage=resolve_value(
-            "collect_usage",
-            "collect_usage",
-            collect_usage,
-            _optional_bool,
-        ),
         env=resolved_env or None,
-        json_output=resolve_value(
-            "json_output",
-            "json",
-            json_output,
-            _optional_bool,
-        ),
+        **resolved_runtime_values,
     )
     resolved_value_sources["env"] = _resolved_env_source(
         config=config,
@@ -438,74 +564,38 @@ def resolve_runtime_context(
     )
 
     extensions = HarnessExtensions()
-    if selected_harness == "codex":
-        provider_defaults = _provider_config(config, "codex")
-        extensions = HarnessExtensions(
-            codex=_build_codex_runtime_config(
-                ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
-                selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
-            )
+    if selected_harness in _PROVIDER_RESOLVERS:
+        extensions, runtime_config = _PROVIDER_RESOLVERS[selected_harness](
+            config=config,
+            selected_harness_config=selected_harness_config,
+            runtime_config=runtime_config,
+            title=title,
+            permission_preset=copilot_permission_preset,
+            add_dirs=copilot_add_dirs,
+            allow_all_paths=copilot_allow_all_paths,
+            allow_tools=copilot_allow_tools,
+            deny_tools=copilot_deny_tools,
+            allow_urls=copilot_allow_urls,
+            deny_urls=copilot_deny_urls,
+            allow_all_urls=copilot_allow_all_urls,
+            continue_last=copilot_continue,
+            copilot_resume=copilot_resume,
+            auto_title=opencode_auto_title,
+            title_prefix=opencode_title_prefix,
+            disable_prune=opencode_disable_prune,
+            disable_autocompact=opencode_disable_autocompact,
+            disable_claude_code_skills=opencode_disable_claude_code_skills,
+            disable_default_plugins=opencode_disable_default_plugins,
+            permission_json=opencode_permission_json,
+            variant=variant,
+            provider=pi_provider,
+            thinking=pi_thinking,
+            tools=pi_tools,
+            no_tools=pi_no_tools,
+            session_dir=pi_session_dir,
+            pi_resume=pi_resume,
+            offline=pi_offline,
         )
-    if selected_harness == "copilot":
-        provider_defaults = _provider_config(config, "copilot")
-        extensions = HarnessExtensions(
-            copilot=_build_copilot_runtime_config(
-                title=title,
-                permission_preset=copilot_permission_preset,
-                add_dirs=copilot_add_dirs,
-                allow_all_paths=copilot_allow_all_paths,
-                allow_tools=copilot_allow_tools,
-                deny_tools=copilot_deny_tools,
-                allow_urls=copilot_allow_urls,
-                deny_urls=copilot_deny_urls,
-                allow_all_urls=copilot_allow_all_urls,
-                continue_last=copilot_continue,
-                resume=copilot_resume,
-                selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
-            )
-        )
-    if selected_harness == "opencode":
-        provider_defaults = _provider_config(config, "opencode")
-        extensions = HarnessExtensions(
-            opencode=_build_opencode_runtime_config(
-                title=title,
-                auto_title=opencode_auto_title,
-                title_prefix=opencode_title_prefix,
-                disable_prune=opencode_disable_prune,
-                disable_autocompact=opencode_disable_autocompact,
-                disable_claude_code_skills=opencode_disable_claude_code_skills,
-                disable_default_plugins=opencode_disable_default_plugins,
-                permission_json=opencode_permission_json,
-                selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
-            )
-        )
-    if selected_harness == "pi":
-        provider_defaults = _provider_config(config, "pi")
-        extensions = HarnessExtensions(
-            pi=_build_pi_runtime_config(
-                model=runtime_config.model,
-                variant=variant,
-                resolved_variant=runtime_config.variant,
-                provider=pi_provider,
-                thinking=pi_thinking,
-                tools=pi_tools,
-                no_tools=pi_no_tools,
-                no_session=_session_mode_to_pi_no_session(runtime_config.session_mode),
-                session_dir=pi_session_dir,
-                continue_last=pi_continue,
-                resume=pi_resume,
-                offline=pi_offline,
-                selected_harness_config=selected_harness_config,
-                provider_defaults=provider_defaults,
-            )
-        )
-        if extensions.pi is not None and extensions.pi.variant is not None:
-            runtime_config = replace(runtime_config, variant=extensions.pi.variant)
-        if extensions.pi is not None and extensions.pi.resolved_model is not None:
-            runtime_config = replace(runtime_config, model=extensions.pi.resolved_model)
     return ResolvedRuntimeContext(
         runtime_config=runtime_config,
         merged_config=merged_config,

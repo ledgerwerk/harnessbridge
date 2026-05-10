@@ -221,6 +221,14 @@ class PreparedRun:
     resolved_write_roots: tuple[str, ...] = ()
 
 
+@dataclass(slots=True, frozen=True)
+class RunExecutionContext:
+    started_at: datetime
+    selected_harness: str
+    final_prompt: str
+    run_cwd: str | None
+
+
 def _execute_run(  # noqa: C901
     prompt: str | None = None,
     *,
@@ -307,7 +315,13 @@ def _execute_run(  # noqa: C901
     emitted_states: set[_RuntimeState] = set()
     resolved_prompt_template_file: str | None = None
     final_message_path: str | None = None
-    prompt_hash_value = _prompt_hash(final_prompt)
+    execution_context = RunExecutionContext(
+        started_at=started_at,
+        selected_harness=selected_harness,
+        final_prompt=final_prompt,
+        run_cwd=run_cwd,
+    )
+    prompt_hash_value = _prompt_hash(execution_context.final_prompt)
     resolved_session_id: str | None = None
     resolved_session_title: str | None = None
     provider_metadata_payload: dict[str, object] | None = None
@@ -486,8 +500,14 @@ def _execute_run(  # noqa: C901
         selected_harness = runtime_config.harness or selected_harness
         harness_impl = prepared.harness
         final_prompt = prepared.final_prompt
-        prompt_hash_value = _prompt_hash(final_prompt)
         run_cwd = prepared.run_cwd
+        execution_context = RunExecutionContext(
+            started_at=started_at,
+            selected_harness=selected_harness,
+            final_prompt=final_prompt,
+            run_cwd=run_cwd,
+        )
+        prompt_hash_value = _prompt_hash(execution_context.final_prompt)
         resolved_done_file = prepared.resolved_done_file
         resolved_prompt_template_file = prepared.resolved_prompt_template_file
         synthesized_harness_env = prepared.synthesized_harness_env
