@@ -19,6 +19,7 @@ from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.config import HarnessExtensions
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus, RunStreamItem, SessionCleanup
+from harnessbridge.runtime import registry as runtime_registry
 from harnessbridge.runtime._internal_supervisor import (
     build_preview,
     prepare_run,
@@ -1819,6 +1820,39 @@ def test_registry_entry_written_and_removed_on_clean_shutdown(
 
     assert result.status == RunStatus.SUCCEEDED
     assert list((tmp_path / "harnessbridge" / "runs").glob("*.json")) == []
+
+
+def test_runtime_runs_dir_defaults_to_tempdir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(runtime_registry.tempfile, "gettempdir", lambda: str(tmp_path))
+
+    assert runtime_registry.runtime_runs_dir(create=False) == (
+        tmp_path / "harnessbridge" / "runs"
+    )
+
+
+def test_register_active_run_skips_registry_when_runs_dir_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_permission_error(*, create: bool) -> Path:
+        assert create is True
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(runtime_registry, "runtime_runs_dir", raise_permission_error)
+
+    registered = runtime_registry.register_active_run(
+        pid=123,
+        pgid=123,
+        harness="codex",
+        command=["codex", "exec"],
+        cwd=None,
+        prompt_hash=None,
+        started_at=datetime(2026, 4, 17, tzinfo=timezone.utc),
+    )
+
+    assert registered is None
 
 
 def test_registry_entry_removed_on_handled_interrupt(

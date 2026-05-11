@@ -61,7 +61,7 @@ def build_command_flags(
     if resolved.continue_last and resolved.resume is not None:
         raise LaunchError("PI options --pi-continue and --pi-resume conflict.")
     if resolved.no_tools and resolved.tools:
-        raise LaunchError("PI options --pi-no-tools and --pi-tool conflict.")
+        raise LaunchError("PI options --no-tools and --tool conflict.")
     parsed_model = parse_model_ref(model) if model is not None else None
     if resolved.provider is not None and (
         parsed_model is None or parsed_model.provider is None

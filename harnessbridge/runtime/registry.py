@@ -5,6 +5,7 @@ import logging
 import os
 import signal
 import socket
+import tempfile
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -71,7 +72,11 @@ def register_active_run(
     session_title: str | None = None,
     started_at: datetime,
 ) -> RegisteredRun | None:
-    runs_dir = runtime_runs_dir(create=True)
+    try:
+        runs_dir = runtime_runs_dir(create=True)
+    except OSError:
+        logger.exception("Failed to create runtime registry directory")
+        return None
     run_id = uuid.uuid4().hex
     registry_path = runs_dir / f"{run_id}.json"
     parent_pid = os.getpid()
@@ -216,7 +221,7 @@ def cleanup_stale_runs(
 
 
 def runtime_runs_dir(*, create: bool) -> Path:
-    base_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    base_dir = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
     runs_dir = Path(base_dir).expanduser() / "harnessbridge" / "runs"
     if create:
         runs_dir.mkdir(parents=True, exist_ok=True)

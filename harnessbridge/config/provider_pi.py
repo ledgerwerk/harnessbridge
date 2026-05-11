@@ -154,6 +154,10 @@ def build_pi_runtime_config(
         getter=_optional_bool,
         default=None,
     )
+    if no_tools is True and tools is None:
+        resolved_tools = ()
+    if tools is not None and no_tools is None:
+        resolved_no_tools = None
     resolved_continue_last = resolve_provider_value(
         explicit_value=continue_last,
         selected_harness_config=selected_harness_config,
@@ -206,7 +210,7 @@ def build_pi_runtime_config(
             "or configured no_session=false."
         )
     if resolved_no_tools and resolved_tools:
-        raise LaunchError("PI options --pi-no-tools and --pi-tool conflict.")
+        raise LaunchError("PI options --no-tools and --tool conflict.")
     return PiRuntimeConfig(
         provider=(
             resolved_model.provider

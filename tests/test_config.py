@@ -897,6 +897,67 @@ def test_resolve_runtime_context_rejects_conflicting_pi_variant_and_thinking() -
         )
 
 
+def test_resolve_runtime_context_pi_no_tools_overrides_configured_tools(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "[harness.pi]",
+                'tools = ["read", "grep"]',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    resolved = resolve_runtime_context(
+        harness="pi",
+        config_file=str(config_file),
+        pi_no_tools=True,
+    )
+
+    assert resolved.extensions.pi is not None
+    assert resolved.extensions.pi.no_tools is True
+    assert resolved.extensions.pi.tools == ()
+
+
+def test_resolve_runtime_context_pi_tools_override_configured_no_tools(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "[harness.pi]",
+                "no_tools = true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    resolved = resolve_runtime_context(
+        harness="pi",
+        config_file=str(config_file),
+        pi_tools=("read",),
+    )
+
+    assert resolved.extensions.pi is not None
+    assert resolved.extensions.pi.no_tools is None
+    assert resolved.extensions.pi.tools == ("read",)
+
+
+def test_resolve_runtime_context_rejects_explicit_pi_tool_conflict() -> None:
+    with pytest.raises(LaunchError, match="--no-tools and --tool conflict"):
+        resolve_runtime_context(
+            harness="pi",
+            pi_no_tools=True,
+            pi_tools=("read",),
+        )
+
+
 def test_resolve_runtime_context_rejects_pi_options_without_pi_harness() -> None:
     with pytest.raises(
         LaunchError,
