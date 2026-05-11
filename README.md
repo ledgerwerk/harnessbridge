@@ -118,6 +118,8 @@ Dry-run the exact provider command and environment without launching an agent:
 hbridge pi run --dry-run --provider openai --thinking high --tool shell --output json "Fix tests"
 ```
 
+> **Security note:** Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
+
 Run with live progress and replayable artifacts:
 
 ```bash
@@ -249,7 +251,8 @@ restored = result_from_dict(payload)
 ## Security note
 
 `--dry-run`, `preview`, and result artifacts can include resolved environment
-variables and provider settings. Review output before sharing logs.
+variables and provider settings. Dry-run output can include resolved environment
+values and provider settings. Redact secrets before sharing logs.
 
 ## Release maturity
 

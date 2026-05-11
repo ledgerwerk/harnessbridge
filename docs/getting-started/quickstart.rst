@@ -30,8 +30,8 @@ Three-minute CLI demo
 
 .. warning::
 
-   ``--dry-run`` and artifact outputs can include environment values and provider
-   settings.  Redact sensitive values before sharing.
+   Dry-run output can include resolved environment values and provider settings.
+   Redact secrets before sharing logs.
 
 **Step 3 — Run with live progress, usage collection, and replayable artifacts:**
 

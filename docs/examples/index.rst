@@ -50,8 +50,8 @@ dry-run, and a live run with artifacts.
 
 .. warning::
 
-   ``--dry-run`` and artifact outputs can include environment values and provider
-   settings.  Redact sensitive values before sharing.
+   Dry-run output can include resolved environment values and provider settings.
+   Redact secrets before sharing logs.
 
 
 Provider-specific CLI examples

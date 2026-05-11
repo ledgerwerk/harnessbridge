@@ -197,10 +197,10 @@ resolved command and environment:
 
 The output includes command argv/display, cwd, config/value sources, harness and
 provider env maps, runtime env overrides, environment overlay, and effective
-child environment. This output can include secrets.
+child environment.
 
-When sharing dry-run output publicly, redact environment values and provider
-settings that may contain sensitive tokens.
+Dry-run output can include resolved environment values and provider settings.
+Redact secrets before sharing logs.
 
 
 Commands (slash commands)

@@ -38,8 +38,7 @@ hbridge pi run \
   "Inspect this repository and propose the smallest test-first improvement."
 ```
 
-> **Security note:** `--dry-run` and artifact outputs can include environment values and
-> provider settings. Redact sensitive values before sharing.
+> **Security note:** Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
 
 ### 3. Run with live progress, usage collection, and replayable artifacts
 
