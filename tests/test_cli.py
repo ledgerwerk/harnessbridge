@@ -1073,6 +1073,44 @@ def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
     assert (config_root / "harnesses" / "pi").is_dir()
     assert (config_root / "templates").is_dir()
     assert (config_root / "commands").is_dir()
+    dry_run = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_root / "config.toml"),
+            "pi",
+            "run",
+            "--dry-run",
+            "Fix tests",
+        ],
+    )
+    assert dry_run.exit_code == 0
+
+
+def test_config_doctor_reports_pi_session_conflict(tmp_path) -> None:
+    config_file = tmp_path / "harnessbridge.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "",
+                "[harness.pi]",
+                'session_mode = "transient"',
+                'session_dir = ".harnessbridge/pi-sessions"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "config", "doctor"],
+    )
+
+    assert result.exit_code == 1
+    assert "config doctor: unhealthy" in result.stdout
+    assert "[harness.pi] session options" in result.stdout
+    assert 'session_mode = "persistent"' in result.stdout
 
 
 def test_preview_prompt_renders_human_summary(monkeypatch) -> None:

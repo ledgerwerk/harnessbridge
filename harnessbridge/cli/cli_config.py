@@ -63,7 +63,7 @@ collect_usage = false
 json = false
 tools = ["shell", "web"]
 no_tools = false
-session_dir = ".harnessbridge/pi-sessions"
+# session_dir = ".harnessbridge/pi-sessions"  # Requires session_mode = "persistent".
 offline = false
 
 [harness.pi.env]
@@ -333,8 +333,7 @@ def config_doctor_command(ctx: typer.Context) -> None:
         runtime_context = resolve_runtime_context(**options.runtime_kwargs())
         payload = _config_doctor_payload(runtime_context)
     except HarnessError as exc:
-        _emit_error(str(exc), json_output=json_requested(options))
-        raise typer.Exit(code=1) from exc
+        payload = _config_doctor_error_payload(str(exc))
     if json_requested(options):
         typer.echo(render_payload_json(payload))
         raise typer.Exit(code=0 if payload["healthy"] else 1)
@@ -492,6 +491,21 @@ def _config_doctor_payload(runtime_context: ResolvedRuntimeContext) -> dict[str,
             if runtime_context.primary_config_root is not None
             else None
         ),
+    }
+
+
+def _config_doctor_error_payload(message: str) -> dict[str, Any]:
+    if "PI session options require" in message:
+        message = (
+            '[harness.pi] session options such as session_dir, resume, or '
+            'continue_last require session_mode = "persistent" or no_session = false.'
+        )
+    return {
+        "kind": "config_doctor",
+        "healthy": False,
+        "warnings": [],
+        "errors": [message],
+        "primary_config_root": None,
     }
 
 
