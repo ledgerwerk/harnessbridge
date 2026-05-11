@@ -311,9 +311,7 @@ def _print_expansion_details(payload: dict[str, object]) -> None:
     for field_name, override in overrides.items():
         assert isinstance(override, dict)
         typer.echo(
-            "- "
-            f"{field_name}={override['value']} "
-            f"(from /{override['command_name']})"
+            f"- {field_name}={override['value']} (from /{override['command_name']})"
         )
 
 

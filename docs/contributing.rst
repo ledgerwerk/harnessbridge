@@ -10,7 +10,7 @@ Development setup
 
    git clone https://github.com/holgern/harnessbridge.git
    cd harnessbridge
-   pip install -e ".[dev]"
+   pip install -e ".[dev,rich]"
 
 Running checks
 --------------

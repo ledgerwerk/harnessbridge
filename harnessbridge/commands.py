@@ -211,7 +211,7 @@ def _parse_command_definition(
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         raise LaunchError(
-            f"Command '/{name}' from {source_text} " "must start with frontmatter."
+            f"Command '/{name}' from {source_text} must start with frontmatter."
         )
     frontmatter_end = None
     values: dict[str, str] = {}

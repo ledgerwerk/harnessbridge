@@ -1,0 +1,179 @@
+# harnessbridge examples
+
+This directory contains executable examples that demonstrate harnessbridge as a typed,
+inspectable, automation-friendly runtime layer over Pi, Codex, OpenCode, and Copilot.
+
+Three points to take away:
+
+1. The same Python API returns the same `RunResult` shape across all harnesses.
+2. `--dry-run`, `preview`, config tracing, and artifacts expose the resolved command,
+   environment, prompts, and result metadata without launching any agent.
+3. The runtime adds process supervision, structured events, capture limits, transcripts,
+   sessions, usage collection, result serialization, and replayable artifacts over raw
+   subprocess calls.
+
+See [`docs/examples/`](../docs/examples/index.rst) for the full annotated reference.
+
+---
+
+## Three-minute CLI demo
+
+### 1. Confirm harnessbridge can see local tools and config
+
+```bash
+hbridge doctor
+hbridge harnesses
+```
+
+### 2. Inspect the exact command and environment without launching Pi
+
+```bash
+hbridge pi run \
+  --dry-run \
+  --provider openai \
+  --thinking high \
+  --tool shell \
+  --disable-extensions \
+  --output json \
+  "Inspect this repository and propose the smallest test-first improvement."
+```
+
+> **Security note:** `--dry-run` and artifact outputs can include environment values and
+> provider settings. Redact sensitive values before sharing.
+
+### 3. Run with live progress, usage collection, and replayable artifacts
+
+```bash
+mkdir -p .hbridge/demo
+
+hbridge pi run \
+  --provider openai \
+  --thinking high \
+  --tool shell \
+  --present-live \
+  --collect-events \
+  --collect-usage \
+  --artifact-dir .hbridge/demo \
+  --result-file .hbridge/demo/result.json \
+  --save-final-message .hbridge/demo/final.md \
+  --markdown-report .hbridge/demo/report.md \
+  --transcript-dir .hbridge/demo/transcripts \
+  "Run the test suite. If one test fails, fix only the first failure."
+```
+
+Why this demo works:
+
+- `doctor` / `harnesses` — setup diagnostics
+- `--dry-run` — safe introspection before spending tokens
+- `--provider` / `--thinking` / `--tool` — provider-specific controls
+- `--disable-extensions` — global safety switch
+- `--present-live` + artifact flags — live progress and replayable evidence
+
+---
+
+## Directory layout
+
+```text
+examples/
+  README.md               ← you are here
+  python/
+    basic_run.py          ← HarnessClient: typed result, status, usage, best_text
+    stream_events.py      ← Runner.stream(): drive a custom log/dashboard
+    preview_command.py    ← client.preview(): dry-run from Python
+    benchmark_matrix.py   ← BenchmarkMatrix: compare harnesses with one contract
+    coding_window.py      ← CodingWindow: bounded multi-step work
+  config/
+    harnessbridge.toml    ← scoped defaults for all four harnesses
+  commands/
+    review.md             ← slash command: review selected files
+    fix-tests.md          ← slash command: run tests and fix the first failure
+```
+
+---
+
+## Python API quick start
+
+```python
+from harnessbridge import HarnessClient
+
+client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+result = client.run("Run tests and fix the first failure.", timeout=600)
+result.raise_for_status()
+print(result.best_text)
+```
+
+See `python/basic_run.py` for the full example with error handling and usage reporting.
+
+---
+
+## Provider-specific CLI examples
+
+### Pi — provider, reasoning level, tool selection, usage collection
+
+```bash
+hbridge pi run \
+  --provider openai \
+  --thinking high \
+  --tool shell \
+  --collect-usage \
+  "Review tests and propose the smallest safe fix."
+```
+
+### Codex — sandbox, profile, extra workspace roots, config overrides
+
+```bash
+hbridge codex run \
+  --sandbox workspace-write \
+  --profile default \
+  --add-dir ../shared \
+  --config-override sandbox_policy.network_access=enabled \
+  "Fix failing tests without editing unrelated files."
+```
+
+### OpenCode — session title and plugin/extension controls
+
+```bash
+hbridge opencode run \
+  --auto-title \
+  --title-prefix hb-demo \
+  --disable-extensions \
+  --disable-default-plugins \
+  "Refactor parser.py and update focused tests."
+```
+
+### Copilot — permissions and URL/tool allow/deny controls
+
+```bash
+hbridge copilot run \
+  --permission-preset allow-all-tools \
+  --allow-tool shell \
+  --deny-tool browser \
+  --allow-url github.com \
+  "Update README examples and run formatting."
+```
+
+---
+
+## Configuration
+
+`config/harnessbridge.toml` shows all four harnesses configured with scoped defaults.
+Run-affecting defaults live under `[harness.<name>]`, not at top level.
+
+```bash
+hbridge config show
+hbridge config trace
+hbridge config why model
+hbridge config doctor
+```
+
+---
+
+## Slash commands
+
+```bash
+hbridge commands list
+hbridge commands show review
+hbridge commands lint
+hbridge commands expand "/review harnessbridge/client.py harnessbridge/models.py"
+hbridge pi run "/fix-tests prioritize public API tests"
+```

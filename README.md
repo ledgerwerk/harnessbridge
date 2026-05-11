@@ -1,6 +1,22 @@
 # harnessbridge
 
-Run, resume, observe, compare, and clean up coding harness sessions through one typed Python API.
+Typed Python bridge around coding harness CLIs.
+
+## Why
+
+`harnessbridge` gives Python applications one API for running coding harnesses
+such as OpenCode, GitHub Copilot CLI, Codex, and Pi. It handles command
+construction, process supervision, timeouts, structured event parsing, output
+capture, usage collection, sessions, previews, and normalized result objects.
+
+## Supported harnesses
+
+| Harness | Command | Structured output | Sessions | Usage | Notes |
+| --- | --- | --- | --- | --- | --- |
+| OpenCode | `hbridge opencode run` | yes | yes | no | supports title and plugin controls |
+| Copilot | `hbridge copilot run` | yes | yes | no | supports permission presets and URL/tool allow/deny |
+| Codex | `hbridge codex run` | yes | transient only | no | supports sandbox/profile/add-dir/config overrides |
+| Pi | `hbridge pi run` | yes | yes | yes | supports provider/thinking/tools |
 
 ## Install
 
@@ -8,81 +24,245 @@ Run, resume, observe, compare, and clean up coding harness sessions through one 
 pip install harnessbridge
 ```
 
-## Quick start
+Optional rich terminal output:
+
+```bash
+pip install "harnessbridge[rich]"
+```
+
+Development:
+
+```bash
+git clone https://github.com/holgern/harnessbridge.git
+cd harnessbridge
+python -m pip install -e ".[dev,rich]"
+pytest -q
+```
+
+## Quick start: Python
 
 ```python
-from harnessbridge import HarnessClient
+from harnessbridge import HarnessClient, RunStatus
 
-client = HarnessClient(harness="opencode", cwd=".", session_mode="transient")
-result = client.run("Create a hello-world CLI and run its tests.", timeout=300)
+client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+result = client.run("Run tests and fix the first failure.", timeout=300)
 
-print(result.status)
-print(result.best_text)
-print(result.usage)
+if result.status is RunStatus.SUCCEEDED:
+    print(result.best_text)
+else:
+    print(result.summary_line)
+    print(result.best_text)
+```
+
+## Preview without executing
+
+```python
+preview = client.preview("Fix tests", pi_provider="openai")
+print(preview.command_display)
+print(preview.provider_settings)
+```
+
+## Streaming
+
+```python
+for item in client.stream("Refactor utils.py and run tests."):
+    if item.kind == "stdout":
+        print(item.text, end="")
+    elif item.kind == "event":
+        print(item.event)
+    elif item.kind == "result" and item.result is not None:
+        print(item.result.summary_line)
+```
+
+## Advanced configuration with Runner
+
+```python
+from harnessbridge import Runner
+
+runner = Runner(
+    harness="codex",
+    cwd=".",
+    model="gpt-5.1-codex",
+    timeout=600,
+    disable_extensions=True,
+    codex_sandbox="workspace-write",
+    codex_add_dirs=("../shared",),
+    codex_config_overrides={"sandbox_policy.network_access": "enabled"},
+)
+
+result = runner.run("Fix failing tests.")
+result.raise_for_status()
 ```
 
 ## CLI
 
 ```bash
-# Provider run commands
-hbridge opencode run "Create hello world"
-hbridge pi run --live "Run tests"
-hbridge codex run --output json "Fix tests"
-
-# Provider-specific short options plus generic run options
-hbridge pi run --provider openai --artifact-dir .artifacts --collect-usage --live "Run tests"
-hbridge opencode run --disable-autocompact --result-file result.json "Refactor module"
-hbridge copilot run --permission-preset allow-all-tools --read-root ../shared "Fix tests"
-hbridge codex run --session-mode transient --markdown-report report.md "Quick check"
-
-# Provider dry-run (no subprocess launch)
-hbridge opencode run --dry-run --model github-copilot/gpt-5-mini "Fix tests"
-hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
-hbridge codex run --dry-run --ephemeral "Fix tests"
-hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
-
-# Preview, diagnose, configure
-hbridge preview run --harness codex "Fix tests"
 hbridge doctor
+hbridge harnesses
+
+hbridge pi run --live --collect-usage "Run tests"
+hbridge opencode run --disable-extensions "Fix tests"
+hbridge codex run --sandbox workspace-write "Fix tests"
+hbridge copilot run --permission-preset allow-all-tools "Fix tests"
+
+hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
 hbridge config show
 hbridge config example
-
-# Session management
-hbridge opencode sessions list
-hbridge copilot sessions list
 ```
 
-`--dry-run` output includes the resolved command and full environment maps
-(harness/provider/runtime sources, overlay, and effective child environment). It
-may include secrets; review before sharing.
+## Examples
+
+Dry-run the exact provider command and environment without launching an agent:
+
+```bash
+hbridge pi run --dry-run --provider openai --thinking high --tool shell --output json "Fix tests"
+```
+
+Run with live progress and replayable artifacts:
+
+```bash
+hbridge pi run \
+  --present-live \
+  --collect-events \
+  --collect-usage \
+  --artifact-dir .hbridge/demo \
+  --result-file .hbridge/demo/result.json \
+  --save-final-message .hbridge/demo/final.md \
+  "Run tests and fix the first failure."
+```
+
+Use the typed Python API:
+
+```python
+from harnessbridge import HarnessClient
+
+client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+result = client.run("Run tests and fix the first failure.", timeout=600)
+result.raise_for_status()
+print(result.best_text)
+```
+
+See [`examples/`](examples/) and [`docs/examples/`](docs/examples/index.rst) for
+provider-specific CLI examples, streaming, result serialization, benchmark matrices,
+sessions, and config tracing.
 
 ## Configuration
 
-Prefer config for stable provider defaults. Create a config file:
+`harnessbridge` uses `harnessbridge.toml`.
 
-```bash
-hbridge config init
-```
+Discovery order:
 
-Example config with harness-scoped runtime/provider settings:
+1. `--config-file`
+2. `HBRIDGE_CONFIG`
+3. `./harnessbridge.toml`
+4. `~/.config/harnessbridge/harnessbridge.toml`
+
+Example:
 
 ```toml
-default_harness = "opencode"
+default_harness = "pi"
+
+[harness.pi]
+model = "openai/gpt-5.1"
+provider = "openai"
+thinking = "high"
+session_mode = "transient"
+disable_extensions = true
+timeout = 300
+
+[harness.codex]
+model = "gpt-5.1-codex"
+sandbox = "workspace-write"
+add_dirs = ["../shared"]
 
 [harness.opencode]
 model = "github-copilot/gpt-5-mini"
-timeout = 300
 auto_title = true
-title_prefix = "rtd"
-disable_autocompact = true
+title_prefix = "hb"
 
 [harness.copilot]
 permission_preset = "allow-all-tools"
 add_dirs = ["../shared"]
-
-[harness.pi]
-provider = "openai"
-tools = ["shell", "web"]
 ```
 
-Run `hbridge config example` to see all available options.
+## Public API stability
+
+Stable imports for application code:
+
+```python
+from harnessbridge import (
+    HarnessClient,
+    Runner,
+    RunRequest,
+    RunResult,
+    PreviewResult,
+    RunStreamItem,
+    RunStatus,
+    RunEvent,
+    TokenUsage,
+    AssistantFrame,
+    SessionCleanup,
+    HarnessCapabilities,
+    CapturePolicy,
+    CaptureStrategy,
+    CompletionMode,
+    SessionMode,
+    SessionPolicy,
+    StructuredOutputMode,
+    HarnessError,
+    LaunchError,
+    InvalidPromptError,
+    HarnessNotInstalledError,
+    UnsupportedHarnessError,
+    UnsupportedCapabilityError,
+    run_once,
+    run_stream,
+    build_preview,
+    prepare_run,
+    result_from_dict,
+)
+```
+
+Avoid importing from `harnessbridge.runtime._internal_*`.
+
+## Error handling
+
+```python
+from harnessbridge import HarnessError
+
+try:
+    result = client.run("Fix tests")
+    result.raise_for_status()
+except HarnessError as exc:
+    print(exc)
+```
+
+## Serialization
+
+```python
+from harnessbridge import result_from_dict
+
+payload = result.to_dict()
+restored = result_from_dict(payload)
+```
+
+## Security note
+
+`--dry-run`, `preview`, and result artifacts can include resolved environment
+variables and provider settings. Review output before sharing logs.
+
+## Release maturity
+
+`harnessbridge` is currently **alpha** and iterating toward a stable `0.1.x`
+public API. Breaking changes can still occur between minor releases.
+
+## License
+
+Apache-2.0.
+
+## Links
+
+- Docs: https://holgern.github.io/harnessbridge/
+- Changelog: https://github.com/holgern/harnessbridge/releases
+- Issues: https://github.com/holgern/harnessbridge/issues
+- Release checklist: [RELEASE.md](RELEASE.md)

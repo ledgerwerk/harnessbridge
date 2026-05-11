@@ -36,7 +36,7 @@ def normalize_permission_preset(value: str | None) -> str | None:
         return None
     if normalized not in _ALLOWED_PERMISSION_PRESETS:
         allowed = ", ".join(sorted(_ALLOWED_PERMISSION_PRESETS | {"default"}))
-        raise LaunchError("Copilot permission_preset must be one of: " f"{allowed}.")
+        raise LaunchError(f"Copilot permission_preset must be one of: {allowed}.")
     return normalized
 
 

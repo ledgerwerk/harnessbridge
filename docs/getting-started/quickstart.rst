@@ -1,23 +1,85 @@
 Quick start
 ===========
 
-The simplest way to use harnessbridge is through the :class:`~harnessbridge.HarnessClient`.
+The fastest way to evaluate harnessbridge is three commands: a setup check, a
+dry-run, and a live run with artifacts.
 
-Basic run
----------
+
+Three-minute CLI demo
+---------------------
+
+**Step 1 — Confirm harnessbridge can see local tools and config:**
+
+.. code-block:: bash
+
+   hbridge doctor
+   hbridge harnesses
+
+**Step 2 — Inspect the exact command and environment without launching Pi:**
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --dry-run \
+     --provider openai \
+     --thinking high \
+     --tool shell \
+     --disable-extensions \
+     --output json \
+     "Inspect this repository and propose the smallest test-first improvement."
+
+.. warning::
+
+   ``--dry-run`` and artifact outputs can include environment values and provider
+   settings.  Redact sensitive values before sharing.
+
+**Step 3 — Run with live progress, usage collection, and replayable artifacts:**
+
+.. code-block:: bash
+
+   mkdir -p .hbridge/demo
+
+   hbridge pi run \
+     --provider openai \
+     --thinking high \
+     --tool shell \
+     --present-live \
+     --collect-events \
+     --collect-usage \
+     --artifact-dir .hbridge/demo \
+     --result-file .hbridge/demo/result.json \
+     --save-final-message .hbridge/demo/final.md \
+     --markdown-report .hbridge/demo/report.md \
+     --transcript-dir .hbridge/demo/transcripts \
+     "Run the test suite. If one test fails, fix only the first failure."
+
+Why this demo works:
+
+- ``doctor`` / ``harnesses`` — setup diagnostics
+- ``--dry-run`` — safe introspection without spending tokens
+- ``--provider`` / ``--thinking`` / ``--tool`` — provider-specific controls
+- ``--disable-extensions`` — global safety switch
+- ``--present-live`` + artifact flags — live progress and replayable evidence
+
+
+Python API quick start
+----------------------
+
+The simplest way to use harnessbridge programmatically is through
+:class:`~harnessbridge.HarnessClient`:
 
 .. code-block:: python
 
    from harnessbridge import HarnessClient
 
-   client = HarnessClient(harness="opencode", cwd=".", session_mode="transient")
-   result = client.run("Create a hello-world CLI and run its tests.", timeout=300)
+   client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+   result = client.run("Run tests and fix the first failure.", timeout=600)
+   result.raise_for_status()
+   print(result.best_text)
 
-   print(result.status)        # RunStatus.SUCCEEDED
-   print(result.best_text)     # Best available assistant output
-   print(result.usage)         # TokenUsage or None
-
-The client selects the right adapter for the chosen harness, builds the command, launches the process, captures output, and returns a typed :class:`~harnessbridge.RunResult`.
+The client selects the right adapter for the chosen harness, builds the command,
+launches the process, captures output, and returns a typed
+:class:`~harnessbridge.RunResult`.
 
 
 Streaming
@@ -27,46 +89,33 @@ For long-running prompts, use ``stream()`` to receive events incrementally:
 
 .. code-block:: python
 
-   for item in client.stream("Refactor utils.py into separate modules."):
+   from harnessbridge import Runner
+
+   runner = Runner(harness="opencode", cwd=".", collect_events=True)
+   for item in runner.stream("Refactor utils.py into separate modules."):
        if item.kind == "event" and item.event:
-           print(item.event)
-       elif item.kind == "result":
+           event_type = item.event.get("type") or item.event.get("event")
+           print(f"[event] {event_type}")
+       elif item.kind == "result" and item.result:
            print(item.result.summary_line)
 
 
-Preview
--------
+Preview (dry-run from Python)
+-----------------------------
 
-Dry-run a prompt to see the resolved command, model, and config without executing:
+Inspect the resolved command and config without executing:
 
 .. code-block:: python
 
    preview = client.preview("Fix the failing test in test_main.py")
    print(preview.command_display)
-   print(preview.resolved_model)
-   print(preview.final_prompt)
+   print(preview.summary_line)
 
 
-Using the CLI
--------------
+Next steps
+----------
 
-The ``hbridge`` command provides shell access to the same functionality:
-
-.. code-block:: bash
-
-   # Run a prompt
-   hbridge opencode run "Create hello world"
-
-   # Preview without executing
-   hbridge preview run --harness codex "Fix tests"
-
-   # Provider dry-run without launching the harness process
-   hbridge opencode run --dry-run "Fix tests"
-
-   # List sessions
-   hbridge opencode sessions list
-
-   # Diagnose setup issues
-   hbridge doctor
-
-See :doc:`/cli/index` for the full CLI reference.
+- See :doc:`/examples/index` for provider-specific CLI examples, streaming, benchmark
+  matrices, sessions, and config tracing.
+- See :doc:`/cli/index` for the full CLI reference.
+- See :doc:`/api/client` for the full Python API reference.

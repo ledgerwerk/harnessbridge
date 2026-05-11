@@ -1,0 +1,40 @@
+default_harness = "pi"
+
+[harness.pi]
+model = "openai/gpt-5.1"
+provider = "openai"
+thinking = "high"
+tools = ["shell"]
+session_mode = "transient"
+disable_extensions = true
+timeout = 300
+collect_events = true
+collect_usage = true
+capture_strategy = "tail"
+max_combined_output_bytes = 65536
+
+[harness.codex]
+model = "gpt-5.1-codex"
+sandbox = "workspace-write"
+profile = "default"
+add_dirs = ["../shared"]
+config_overrides = { "sandbox_policy.network_access" = "enabled" }
+disable_extensions = true
+timeout = 600
+
+[harness.opencode]
+model = "github-copilot/gpt-5-mini"
+agent_name = "build"
+variant = "max"
+auto_title = true
+title_prefix = "hb"
+disable_extensions = true
+disable_default_plugins = true
+
+[harness.copilot]
+model = "gpt-5.1"
+permission_preset = "allow-all-tools"
+add_dirs = ["../shared"]
+allow_urls = ["github.com"]
+deny_tools = ["browser"]
+session_mode = "persistent"

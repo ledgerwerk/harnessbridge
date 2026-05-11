@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 import harnessbridge
-from harnessbridge import Runner
+from harnessbridge import HarnessClient, Runner
 from harnessbridge.commands import CommandInvocation
-from harnessbridge.errors import HarnessError
+from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import (
     AssistantFrame,
     HarnessCapabilities,
@@ -20,6 +20,7 @@ from harnessbridge.models import (
     SessionCleanup,
     TokenUsage,
 )
+from harnessbridge.requests import RunRequest
 
 EXPECTED_RUN_RESULT_KEYS = [
     "harness",
@@ -458,3 +459,10 @@ def test_runner_preview_matches_top_level_build_preview(
     assert preview_from_runner.to_dict() == preview_top_level.to_dict()
     assert len(captured_calls) == 2
     assert captured_calls[0] == captured_calls[1]
+
+
+def test_harness_client_rejects_run_request_session_field() -> None:
+    client = HarnessClient(harness="pi")
+
+    with pytest.raises(LaunchError, match="RunRequest.session is reserved"):
+        client.run(RunRequest(prompt="fix tests", session="session-123"))

@@ -7,6 +7,7 @@ from harnessbridge.errors import (
     HarnessNotInstalledError,
     InvalidPromptError,
     LaunchError,
+    UnsupportedCapabilityError,
     UnsupportedHarnessError,
 )
 from harnessbridge.models import (
@@ -25,7 +26,7 @@ from harnessbridge.models import (
     TokenUsage,
 )
 from harnessbridge.requests import CapturePolicy, RunRequest, SessionPolicy
-from harnessbridge.runtime._internal_supervisor import (
+from harnessbridge.runtime.contracts import (
     build_preview,
     prepare_run,
     run_once,
@@ -66,6 +67,7 @@ __all__ = [
     "SetupProfile",
     "StructuredOutputMode",
     "TokenUsage",
+    "UnsupportedCapabilityError",
     "UnsupportedHarnessError",
     "WindowResult",
     "build_preview",

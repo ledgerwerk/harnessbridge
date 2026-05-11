@@ -99,8 +99,9 @@ class HarnessClient:
         if request is not None:
             if request.session is not None:
                 raise LaunchError(
-                    "RunRequest.session is not implemented yet. Use harness-specific "
-                    "resume options for now."
+                    "RunRequest.session is reserved for a future generic request "
+                    "protocol. For 0.1.x, use harness-specific resume options "
+                    "(for example pi_resume or copilot_resume)."
                 )
             if request.timeout is not None:
                 if isinstance(request.timeout, timedelta):

@@ -58,6 +58,98 @@ Top-level run settings are intentionally not supported. Configure run-affecting
 values under ``[harness.<name>]`` instead.
 
 
+Harness-scoped key reference
+----------------------------
+
+Common keys supported under ``[harness.<name>]``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Description
+   * - ``model``
+     - Harness model identifier.
+   * - ``agent_name``
+     - Agent profile/name selector when supported.
+   * - ``variant``
+     - Variant preset for the selected harness.
+   * - ``cwd``
+     - Working directory override for execution.
+   * - ``done_file``
+     - Completion marker file path.
+   * - ``prompt_template_file``
+     - Prompt template to apply before execution.
+   * - ``timeout``
+     - Run timeout in seconds.
+   * - ``poll_interval_seconds``
+     - Polling interval while monitoring a run.
+   * - ``terminate_grace_seconds``
+     - Grace period after SIGTERM before escalation.
+   * - ``kill_grace_seconds``
+     - Grace period after SIGKILL request.
+   * - ``thread_join_timeout_seconds``
+     - Timeout for watcher thread joins.
+   * - ``capture_strategy``
+     - Output capture mode (``full``, ``tail``, ``off``).
+   * - ``max_stdout_bytes``
+     - Maximum captured stdout bytes.
+   * - ``max_stderr_bytes``
+     - Maximum captured stderr bytes.
+   * - ``max_combined_output_bytes``
+     - Combined output capture limit.
+   * - ``collect_events``
+     - Enable structured event collection.
+   * - ``collect_usage``
+     - Enable token usage collection.
+   * - ``disable_extensions``
+     - Disable external extension/plugin discovery.
+   * - ``json``
+     - Prefer JSON output mode in CLI.
+   * - ``session_mode``
+     - ``transient`` or ``persistent``.
+   * - ``env``
+     - Additional environment variables for child processes.
+
+Provider-specific keys:
+
+``[harness.codex]``
+   ``ephemeral``, ``sandbox``, ``profile``, ``add_dirs``,
+   ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
+
+``[harness.copilot]``
+   ``permission_preset``, ``add_dirs``, ``allow_all_paths``,
+   ``allow_tools``, ``deny_tools``, ``allow_urls``, ``deny_urls``,
+   ``allow_all_urls``, ``continue``, ``resume``.
+
+``[harness.opencode]``
+   ``auto_title``, ``title_prefix``, ``disable_prune``,
+   ``disable_autocompact``, ``disable_claude_code_skills``,
+   ``disable_default_plugins``, ``permission_json``.
+
+``[harness.pi]``
+   ``provider``, ``thinking``, ``tools``, ``no_tools``, ``no_session``,
+   ``session_dir``, ``continue``, ``resume``, ``offline``.
+
+
+Provider examples
+-----------------
+
+.. code-block:: bash
+
+   # Codex: workspace sandbox + profile + extra read roots
+   hbridge codex run --sandbox workspace-write --profile default --add-dir ../shared "Fix tests"
+
+   # Pi: provider and reasoning/tool controls
+   hbridge pi run --provider openai --thinking high --tool shell "Refactor parser"
+
+   # Copilot: permission preset and scoped allowances
+   hbridge copilot run --permission-preset allow-all-tools --allow-url github.com "Update docs"
+
+   # OpenCode: title and plugin controls
+   hbridge opencode run --auto-title --title-prefix hb --disable-default-plugins "Run lint"
+
+
 Inspecting resolved config
 --------------------------
 

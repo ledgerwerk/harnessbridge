@@ -16,9 +16,18 @@ Run, resume, observe, compare, and clean up coding harness sessions through one 
 
 .. toctree::
    :maxdepth: 2
+   :caption: Examples
+
+   examples/index
+
+
+.. toctree::
+   :maxdepth: 2
    :caption: API reference
 
    api/client
+   api/runner
+   api/functions
    api/models
    api/requests
    api/errors
@@ -39,11 +48,19 @@ Run, resume, observe, compare, and clean up coding harness sessions through one 
 
 
 .. toctree::
+   :maxdepth: 2
+   :caption: Extending
+
+   extending/adapters
+
+
+.. toctree::
    :maxdepth: 1
    :caption: Meta
 
    changelog
    contributing
+   release
 
 
 Indices and tables

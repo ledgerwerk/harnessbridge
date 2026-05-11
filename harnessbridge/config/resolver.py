@@ -228,6 +228,10 @@ def _resolve_pi_extensions(
     offline: bool | None,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
+    session_mode_source = resolved_value_sources.get("session_mode")
+    session_mode_is_explicit = (
+        session_mode_source is not None and session_mode_source.origin != "default"
+    )
     extensions = HarnessExtensions(
         pi=_build_pi_runtime_config(
             model=runtime_config.model,
@@ -237,7 +241,11 @@ def _resolve_pi_extensions(
             thinking=thinking,
             tools=tools,
             no_tools=no_tools,
-            no_session=_session_mode_to_pi_no_session(runtime_config.session_mode),
+            no_session=(
+                _session_mode_to_pi_no_session(runtime_config.session_mode)
+                if session_mode_is_explicit
+                else None
+            ),
             session_dir=session_dir,
             continue_last=continue_last,
             resume=pi_resume,
@@ -245,6 +253,11 @@ def _resolve_pi_extensions(
             selected_harness_config=selected_harness_config,
         )
     )
+    if extensions.pi is not None:
+        runtime_config = replace(
+            runtime_config,
+            session_mode=("transient" if extensions.pi.no_session else "persistent"),
+        )
     if extensions.pi is not None and extensions.pi.variant is not None:
         if extensions.pi.model_thinking is not None:
             model_source = resolved_value_sources.get("model")

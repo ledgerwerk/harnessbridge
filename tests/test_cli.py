@@ -3325,6 +3325,45 @@ def test_pi_run_dry_run_includes_provider_flags() -> None:
     assert "bash" in argv
 
 
+def test_pi_run_dry_run_with_configured_session_dir_does_not_require_session_flag(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "harnessbridge.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "",
+                "[harness.pi]",
+                'session_dir = "/tmp/pi-sessions"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "pi",
+            "run",
+            "--dry-run",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    argv = payload["command"]["argv"]
+    assert payload["summary"]["session_mode"] == "persistent"
+    assert "--session-dir" in argv
+    assert "/tmp/pi-sessions" in argv
+    assert "--no-session" not in argv
+
+
 def test_build_dry_run_payload_environment_precedence(monkeypatch) -> None:
     class EnvHarness(FakeCLIAdapter):
         def __init__(self) -> None:

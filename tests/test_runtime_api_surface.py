@@ -32,6 +32,7 @@ EXPECTED_RUNTIME_EXPORTS = [
     "SetupProfile",
     "StructuredOutputMode",
     "TokenUsage",
+    "UnsupportedCapabilityError",
     "UnsupportedHarnessError",
     "WindowResult",
     "build_preview",
@@ -93,13 +94,14 @@ EXPECTED_RUNTIME_EXPORT_MODULES = {
     "SetupProfile": "harnessbridge.benchmark",
     "StructuredOutputMode": "harnessbridge.models",
     "TokenUsage": "harnessbridge.models",
+    "UnsupportedCapabilityError": "harnessbridge.errors",
     "UnsupportedHarnessError": "harnessbridge.errors",
     "WindowResult": "harnessbridge.windows",
-    "build_preview": "harnessbridge.runtime._internal_supervisor",
-    "prepare_run": "harnessbridge.runtime._internal_supervisor",
+    "build_preview": "harnessbridge.runtime.contracts",
+    "prepare_run": "harnessbridge.runtime.contracts",
     "result_from_dict": "harnessbridge.utils",
-    "run_once": "harnessbridge.runtime._internal_supervisor",
-    "run_stream": "harnessbridge.runtime._internal_supervisor",
+    "run_once": "harnessbridge.runtime.contracts",
+    "run_stream": "harnessbridge.runtime.contracts",
 }
 
 EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
@@ -109,7 +111,7 @@ EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
     "CompletionMode": "harnessbridge.models",
     "HarnessCapabilities": "harnessbridge.models",
     "LiveRenderOptions": "harnessbridge.runtime.live",
-    "PreparedRun": "harnessbridge.runtime._internal_supervisor",
+    "PreparedRun": "harnessbridge.runtime.runner",
     "PreviewResult": "harnessbridge.models",
     "RunEvent": "harnessbridge.models",
     "RunResult": "harnessbridge.models",
@@ -121,10 +123,10 @@ EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
     "StructuredOutputMode": "harnessbridge.models",
     "TokenUsage": "harnessbridge.models",
     "build_live_renderer": "harnessbridge.runtime.live",
-    "build_preview": "harnessbridge.runtime._internal_supervisor",
-    "prepare_run": "harnessbridge.runtime._internal_supervisor",
-    "run_once": "harnessbridge.runtime._internal_supervisor",
-    "run_stream": "harnessbridge.runtime._internal_supervisor",
+    "build_preview": "harnessbridge.runtime.runner",
+    "prepare_run": "harnessbridge.runtime.runner",
+    "run_once": "harnessbridge.runtime.runner",
+    "run_stream": "harnessbridge.runtime.runner",
 }
 
 
@@ -146,6 +148,9 @@ def _fresh_runtime_surface() -> dict[str, object]:
             "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
             "harnessbridge.models": importlib.import_module("harnessbridge.models"),
             "harnessbridge.requests": importlib.import_module("harnessbridge.requests"),
+            "harnessbridge.runtime.contracts": importlib.import_module(
+                "harnessbridge.runtime.contracts"
+            ),
             "harnessbridge.runtime._internal_supervisor": importlib.import_module(
                 "harnessbridge.runtime._internal_supervisor"
             ),
@@ -208,6 +213,9 @@ def _fresh_runtime_contract_surface() -> dict[str, object]:
         owners = {
             "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
             "harnessbridge.models": importlib.import_module("harnessbridge.models"),
+            "harnessbridge.runtime.runner": importlib.import_module(
+                "harnessbridge.runtime.runner"
+            ),
             "harnessbridge.runtime._internal_supervisor": importlib.import_module(
                 "harnessbridge.runtime._internal_supervisor"
             ),
@@ -267,6 +275,50 @@ def test_public_errors_are_importable_from_top_level_package() -> None:
     assert harnessbridge.InvalidPromptError is errors.InvalidPromptError
     assert harnessbridge.HarnessNotInstalledError is errors.HarnessNotInstalledError
     assert harnessbridge.UnsupportedHarnessError is errors.UnsupportedHarnessError
+    assert harnessbridge.UnsupportedCapabilityError is errors.UnsupportedCapabilityError
+
+
+def test_recommended_downstream_import_block_is_valid() -> None:
+    namespace: dict[str, object] = {}
+    exec(
+        (
+            "from harnessbridge import (\n"
+            "    HarnessClient,\n"
+            "    Runner,\n"
+            "    RunRequest,\n"
+            "    RunResult,\n"
+            "    PreviewResult,\n"
+            "    RunStreamItem,\n"
+            "    RunStatus,\n"
+            "    RunEvent,\n"
+            "    TokenUsage,\n"
+            "    AssistantFrame,\n"
+            "    SessionCleanup,\n"
+            "    HarnessCapabilities,\n"
+            "    CapturePolicy,\n"
+            "    CaptureStrategy,\n"
+            "    CompletionMode,\n"
+            "    SessionMode,\n"
+            "    SessionPolicy,\n"
+            "    StructuredOutputMode,\n"
+            "    HarnessError,\n"
+            "    LaunchError,\n"
+            "    InvalidPromptError,\n"
+            "    HarnessNotInstalledError,\n"
+            "    UnsupportedHarnessError,\n"
+            "    UnsupportedCapabilityError,\n"
+            "    run_once,\n"
+            "    run_stream,\n"
+            "    build_preview,\n"
+            "    prepare_run,\n"
+            "    result_from_dict,\n"
+            ")\n"
+        ),
+        {},
+        namespace,
+    )
+    assert "HarnessClient" in namespace
+    assert "UnsupportedCapabilityError" in namespace
 
 
 def test_run_status_values_are_stable() -> None:

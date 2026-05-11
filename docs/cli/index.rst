@@ -51,6 +51,54 @@ Each supported harness has its own subcommand for running prompts:
     Run a prompt through Pi.
 
 
+Provider-specific examples
+--------------------------
+
+**Pi** — provider, reasoning level, tool selection, usage collection:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --provider openai \
+     --thinking high \
+     --tool shell \
+     --collect-usage \
+     "Review tests and propose the smallest safe fix."
+
+**Codex** — sandbox, profile, additional workspace roots, and config overrides:
+
+.. code-block:: bash
+
+   hbridge codex run \
+     --sandbox workspace-write \
+     --profile default \
+     --add-dir ../shared \
+     --config-override sandbox_policy.network_access=enabled \
+     "Fix failing tests without editing unrelated files."
+
+**OpenCode** — session title and plugin/extension controls:
+
+.. code-block:: bash
+
+   hbridge opencode run \
+     --auto-title \
+     --title-prefix hb-demo \
+     --disable-extensions \
+     --disable-default-plugins \
+     "Refactor parser.py and update focused tests."
+
+**Copilot** — permissions and URL/tool allow/deny controls:
+
+.. code-block:: bash
+
+   hbridge copilot run \
+     --permission-preset allow-all-tools \
+     --allow-tool shell \
+     --deny-tool browser \
+     --allow-url github.com \
+     "Update README examples and run formatting."
+
+
 Common run options
 ~~~~~~~~~~~~~~~~~~
 
@@ -84,6 +132,9 @@ Common run options
 
 ``--result-file PATH``
     Write the full RunResult JSON to this file.
+
+``--output json``
+    Emit machine-readable structured JSON output for scripts and automation.
 
 
 Session management
@@ -148,6 +199,9 @@ The output includes command argv/display, cwd, config/value sources, harness and
 provider env maps, runtime env overrides, environment overlay, and effective
 child environment. This output can include secrets.
 
+When sharing dry-run output publicly, redact environment values and provider
+settings that may contain sensitive tokens.
+
 
 Commands (slash commands)
 -------------------------
@@ -166,3 +220,58 @@ Commands (slash commands)
 
 ``hbridge commands test NAME [ARGS] ...``
     Test a slash command expansion.
+
+
+CI-friendly final-message output
+---------------------------------
+
+Use ``--output final-message`` when a CI job only needs the clean assistant answer,
+not the full human report:
+
+.. code-block:: bash
+
+   hbridge codex run \
+     --sandbox workspace-write \
+     --output final-message \
+     --save-final-message .hbridge/final.md \
+     "Generate a concise migration checklist."
+
+
+JSONL stream output for automation
+------------------------------------
+
+Use ``--output jsonl`` to consume stream items while the process is still running.
+Dashboards and CI systems can filter by item kind with ``jq``:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --provider openai \
+     --thinking high \
+     --collect-events \
+     --output jsonl \
+     "Run tests and report progress." \
+     | jq -c 'select(.kind == "event" or .kind == "result")'
+
+.. note::
+
+   ``--dry-run`` rejects ``--output jsonl``; use ``--output json`` for dry-run payloads.
+
+
+Output capture limits for noisy agents
+---------------------------------------
+
+Prevent unbounded output from noisy long-running agents by setting capture limits:
+
+.. code-block:: bash
+
+   hbridge opencode run \
+     --capture-strategy tail \
+     --max-stdout-bytes 20000 \
+     --max-stderr-bytes 20000 \
+     --max-combined-output-bytes 40000 \
+     --result-file .hbridge/noisy-run.json \
+     "Run the full test suite and summarize failures."
+
+``--capture-strategy tail`` retains the most recent bytes when limits are reached.
+The result object exposes ``stdout_truncated`` and ``stderr_truncated`` flags.

@@ -10,7 +10,6 @@ include = ["harnessbridge*"]
 harnessbridge = ["py.typed"]
 
 [tool.pytest.ini_options]
-addopts = "-p no:odoo"
 testpaths = ["tests"]
 python_files = "test_*.py"
 
@@ -67,7 +66,15 @@ dev = [
     "mypy",
     "pytest",
     "ruff",
+    "sphinx",
+    "sphinx-autodoc-typehints",
+    "sphinx-rtd-theme",
     "twine",
+]
+docs = [
+    "sphinx",
+    "sphinx-autodoc-typehints",
+    "sphinx-rtd-theme",
 ]
 rich = [
     "rich",

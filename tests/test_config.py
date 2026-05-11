@@ -311,7 +311,7 @@ def test_load_config_rejects_removed_harness_scalar(tmp_path) -> None:
 
 def test_load_config_rejects_removed_harnesses_table(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    config_file.write_text("[harnesses.pi]\nmodel = \"gpt-5\"\n", encoding="utf-8")
+    config_file.write_text('[harnesses.pi]\nmodel = "gpt-5"\n', encoding="utf-8")
 
     with pytest.raises(LaunchError, match=r"\[harnesses\].*no longer supported"):
         load_config(str(config_file))
@@ -588,11 +588,13 @@ def test_resolve_runtime_context_codex_sandbox_explicit(tmp_path) -> None:
 def test_resolve_runtime_context_codex_sandbox_from_config(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        '\n'.join([
-            'default_harness = "codex"',
-            "[harness.codex]",
-            'sandbox = "read-only"',
-        ]),
+        "\n".join(
+            [
+                'default_harness = "codex"',
+                "[harness.codex]",
+                'sandbox = "read-only"',
+            ]
+        ),
         encoding="utf-8",
     )
     resolved = resolve_runtime_context(
@@ -641,8 +643,12 @@ def test_resolve_runtime_context_codex_dangerous_bypass_explicit() -> None:
 
 def test_resolve_runtime_context_rejects_codex_options_for_wrong_harness() -> None:
     import pytest
+
     from harnessbridge.errors import LaunchError
-    with pytest.raises(LaunchError, match="Codex-specific options require --harness codex"):
+
+    with pytest.raises(
+        LaunchError, match="Codex-specific options require --harness codex"
+    ):
         resolve_runtime_context(harness="pi", codex_sandbox="network-disabled")
 
 
@@ -767,6 +773,57 @@ def test_resolve_runtime_context_rejects_conflicting_pi_session_controls() -> No
             harness="pi",
             session_mode="persistent",
             pi_no_session=True,
+        )
+
+
+def test_resolve_runtime_context_pi_session_dir_implies_persistent_session(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "",
+                "[harness.pi]",
+                'session_dir = "/tmp/pi-sessions"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    resolved = resolve_runtime_context(
+        harness="pi",
+        config_file=str(config_file),
+    )
+
+    assert resolved.runtime_config.session_mode == "persistent"
+    assert resolved.extensions.pi is not None
+    assert resolved.extensions.pi.no_session is False
+    assert resolved.extensions.pi.session_dir == "/tmp/pi-sessions"
+
+
+def test_resolve_runtime_context_pi_session_dir_rejects_configured_no_session_true(
+    tmp_path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                'default_harness = "pi"',
+                "",
+                "[harness.pi]",
+                "no_session = true",
+                'session_dir = "/tmp/pi-sessions"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(LaunchError, match="configured no_session=false"):
+        resolve_runtime_context(
+            harness="pi",
+            config_file=str(config_file),
         )
 
 

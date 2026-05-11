@@ -45,12 +45,12 @@ from harnessbridge.cli.cli_param_defs import (
     AgentOpt,
     ArtifactDirOpt,
     CaptureStrategyOpt,
-    CodexEphemeralOpt,
-    CodexSandboxOpt,
-    CodexProfileOpt,
     CodexAddDirsOpt,
     CodexConfigOverridesOpt,
     CodexDangerouslyBypassOpt,
+    CodexEphemeralOpt,
+    CodexProfileOpt,
+    CodexSandboxOpt,
     CollectEventsOpt,
     CollectUsageOpt,
     CwdOpt,
@@ -176,7 +176,10 @@ def _parse_key_value_items(
     items: list[str] | None,
     param_name: str,
 ) -> dict[str, str] | None:
-    """Parse a list of KEY=VALUE strings into a dict, raising UsageError on bad input."""
+    """Parse KEY=VALUE items into a dict.
+
+    Raise UsageError when an input item is malformed.
+    """
     if not items:
         return None
     result: dict[str, str] = {}
@@ -791,7 +794,9 @@ def codex_run_command(
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
-        codex_config_overrides=_parse_key_value_items(codex_config_overrides, "config-override"),
+        codex_config_overrides=_parse_key_value_items(
+            codex_config_overrides, "config-override"
+        ),
         codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
     )
     dispatch_provider_run(
@@ -898,15 +903,23 @@ def main(
     ] = None,
     codex_profile: Annotated[
         str | None,
-        typer.Option("--codex-profile", help="Codex configuration profile.", hidden=True),
+        typer.Option(
+            "--codex-profile", help="Codex configuration profile.", hidden=True
+        ),
     ] = None,
     codex_add_dirs: Annotated[
         list[str] | None,
-        typer.Option("--codex-add-dir", help="Extra directory for Codex sandbox.", hidden=True),
+        typer.Option(
+            "--codex-add-dir", help="Extra directory for Codex sandbox.", hidden=True
+        ),
     ] = None,
     codex_config_overrides: Annotated[
         list[str] | None,
-        typer.Option("--codex-config-override", help="Codex config override KEY=VALUE.", hidden=True),
+        typer.Option(
+            "--codex-config-override",
+            help="Codex config override KEY=VALUE.",
+            hidden=True,
+        ),
     ] = None,
     codex_dangerously_bypass_approvals_and_sandbox: Annotated[
         bool | None,
@@ -1460,8 +1473,10 @@ def main(
         codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
-        codex_add_dirs=tuple(codex_add_dirs) if codex_add_dirs else None,
-        codex_config_overrides=_parse_key_value_items(codex_config_overrides, "codex-config-override"),
+        codex_add_dirs=list(codex_add_dirs) if codex_add_dirs else None,
+        codex_config_overrides=_parse_key_value_items(
+            codex_config_overrides, "codex-config-override"
+        ),
         codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
         copilot_permission_preset=copilot_permission_preset,
         copilot_add_dirs=copilot_add_dirs,

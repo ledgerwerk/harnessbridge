@@ -28,13 +28,51 @@ A ``HarnessClient`` is lightweight and stateless between calls. Construct it onc
 Session management
 ------------------
 
-Access persistent session listing and cleanup through the ``sessions`` property:
+Access persistent session listing and deletion through the ``sessions`` property.
+The ``SessionManager`` exposes ``list_sessions()``, ``get()``, ``delete()``, and
+``clear_transient()``.
 
 .. code-block:: python
 
-   client = HarnessClient(harness="opencode", session_mode="persistent")
+   from harnessbridge import HarnessClient, UnsupportedCapabilityError
 
-   for session in client.sessions.list():
-       print(session.id, session.title)
+   client = HarnessClient(harness="opencode", cwd=".", session_mode="persistent")
 
-   client.sessions.cleanup()
+   try:
+       for session in client.sessions.list_sessions():
+           print(session.session_id, session.title, session.updated)
+
+       # Delete a known session when the user explicitly asks for cleanup.
+       # client.sessions.delete("SESSION_ID")
+   except UnsupportedCapabilityError:
+       print(f"{client.harness} does not expose session listing/deletion")
+
+.. note::
+
+   Use ``list_sessions()`` (not ``list()``), and ``clear_transient()`` (not
+   ``cleanup()``).  These are the stable public method names on ``SessionManager``.
+
+
+Result serialization
+--------------------
+
+Store normalized ``RunResult`` payloads and restore them later without importing
+internal modules:
+
+.. code-block:: python
+
+   import json
+   from pathlib import Path
+
+   from harnessbridge import HarnessClient, result_from_dict
+
+   client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+   result = client.run("Summarize the public API surface.", timeout=300)
+
+   path = Path(".hbridge/result.json")
+   path.parent.mkdir(parents=True, exist_ok=True)
+   path.write_text(result.to_json(indent=2, sort_keys=True), encoding="utf-8")
+
+   restored = result_from_dict(json.loads(path.read_text(encoding="utf-8")))
+   print(restored.status.value)
+   print(restored.best_text)

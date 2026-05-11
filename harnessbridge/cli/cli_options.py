@@ -426,7 +426,9 @@ class CLIOptions:
             "codex_profile": self.codex_profile,
             "codex_add_dirs": self.codex_add_dirs,
             "codex_config_overrides": self.codex_config_overrides,
-            "codex_dangerously_bypass_approvals_and_sandbox": self.codex_dangerously_bypass_approvals_and_sandbox,
+            "codex_dangerously_bypass_approvals_and_sandbox": (
+                self.codex_dangerously_bypass_approvals_and_sandbox
+            ),
             "copilot_allow_urls": self.copilot_allow_urls,
             "copilot_deny_urls": self.copilot_deny_urls,
             "copilot_allow_all_urls": self.copilot_allow_all_urls,

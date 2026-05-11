@@ -202,7 +202,8 @@ def build_pi_runtime_config(
         raise LaunchError("PI options --pi-continue and --pi-resume conflict.")
     if resolved_no_session and session_requested:
         raise LaunchError(
-            "PI session options require --pi-session or no configured no_session=true."
+            "PI session options require --session, --session-mode persistent, "
+            "or configured no_session=false."
         )
     if resolved_no_tools and resolved_tools:
         raise LaunchError("PI options --pi-no-tools and --pi-tool conflict.")
