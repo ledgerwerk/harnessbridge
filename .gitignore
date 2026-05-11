@@ -220,3 +220,4 @@ harnessbridge/_version.py
 .streamlit/secrets.toml
 .taskledger/
 context_harnessbridge*
+todo.md
