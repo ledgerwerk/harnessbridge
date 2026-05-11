@@ -222,10 +222,29 @@ def test_pi_classifies_agent_end_as_success() -> None:
 def test_pi_config_env_uses_primary_root(tmp_path) -> None:
     harness_root = tmp_path / "harnesses" / "pi"
     harness_root.mkdir(parents=True)
+    (harness_root / "settings.json").write_text("{}", encoding="utf-8")
 
     assert PiHarness().config_env(primary_config_root=tmp_path) == {
         "PI_CODING_AGENT_DIR": str(harness_root)
     }
+
+
+def test_pi_config_env_uses_primary_root_with_auth(tmp_path) -> None:
+    harness_root = tmp_path / "harnesses" / "pi"
+    harness_root.mkdir(parents=True)
+    (harness_root / "auth.json").write_text('{"opencode-go": {}}', encoding="utf-8")
+
+    assert PiHarness().config_env(primary_config_root=tmp_path) == {
+        "PI_CODING_AGENT_DIR": str(harness_root)
+    }
+
+
+def test_pi_config_env_omits_empty_auth_only_harness_root(tmp_path) -> None:
+    harness_root = tmp_path / "harnesses" / "pi"
+    harness_root.mkdir(parents=True)
+    (harness_root / "auth.json").write_text("{}", encoding="utf-8")
+
+    assert PiHarness().config_env(primary_config_root=tmp_path) == {}
 
 
 def test_pi_config_env_omits_missing_harness_root(tmp_path) -> None:

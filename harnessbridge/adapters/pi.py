@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -93,7 +94,7 @@ class PiHarness(BaseHarness):
         if primary_config_root is None:
             return {}
         harness_root = primary_config_root / "harnesses" / self.name
-        if not harness_root.exists() or not harness_root.is_dir():
+        if not _has_effective_pi_config(harness_root):
             return {}
         return {"PI_CODING_AGENT_DIR": str(harness_root)}
 
@@ -117,3 +118,26 @@ class PiHarness(BaseHarness):
         if not isinstance(session_id, str):
             return {}
         return {"session_id": session_id}
+
+
+def _has_effective_pi_config(harness_root: Path) -> bool:
+    if not harness_root.exists() or not harness_root.is_dir():
+        return False
+    for child in harness_root.iterdir():
+        if child.is_dir():
+            return True
+        if child.name == "auth.json":
+            if _json_file_has_content(child):
+                return True
+            continue
+        if child.is_file():
+            return True
+    return False
+
+
+def _json_file_has_content(path: Path) -> bool:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return True
+    return bool(payload)
