@@ -240,7 +240,7 @@ __all__ = [
 @opencode_app.command("run")
 def opencode_run_command(
     ctx: typer.Context,
-    prompt: PromptArg,
+    prompt: PromptArg = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
@@ -399,7 +399,7 @@ def opencode_run_command(
 @copilot_app.command("run")
 def copilot_run_command(
     ctx: typer.Context,
-    prompt: PromptArg,
+    prompt: PromptArg = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
@@ -570,7 +570,7 @@ def copilot_run_command(
 @pi_app.command("run")
 def pi_run_command(
     ctx: typer.Context,
-    prompt: PromptArg,
+    prompt: PromptArg = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
@@ -708,7 +708,7 @@ def pi_run_command(
 @codex_app.command("run")
 def codex_run_command(
     ctx: typer.Context,
-    prompt: PromptArg,
+    prompt: PromptArg = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,

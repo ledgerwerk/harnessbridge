@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -234,16 +235,17 @@ def merge_provider_cli_values(
 def dispatch_provider_run(
     *,
     base: CLIOptions,
-    prompt: str,
+    prompt: str | None,
     harness: str,
     common: CommonRunCliValues,
     provider: ProviderRunCliValues | None,
     run_prompt_with_options: Callable[..., None],
     dry_run_with_options: Callable[..., None],
 ) -> None:
+    prompt_text = sys.stdin.read() if prompt is None else prompt
     options = merge_common_run_cli_values(base, harness=harness, values=common)
     options = merge_provider_cli_values(options, provider)
     if common.dry_run:
-        dry_run_with_options(options, prompt_text=prompt, harness=harness)
+        dry_run_with_options(options, prompt_text=prompt_text, harness=harness)
         return
-    run_prompt_with_options(options, prompt_text=prompt, harness=harness)
+    run_prompt_with_options(options, prompt_text=prompt_text, harness=harness)

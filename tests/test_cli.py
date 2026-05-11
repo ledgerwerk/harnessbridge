@@ -3365,6 +3365,22 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     assert captured["pi_thinking"] == "high"
 
 
+def test_provider_run_reads_prompt_from_stdin(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["pi", "run"], input="Fix tests from stdin")
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "pi"
+    assert captured["prompt"] == "Fix tests from stdin"
+
+
 def test_provider_wrapper_sets_harness(monkeypatch) -> None:
     captured: dict[str, object] = {}
 

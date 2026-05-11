@@ -613,6 +613,6 @@ PiOfflineOpt = Annotated[
 # --- Prompt argument ---
 
 PromptArg = Annotated[
-    str,
-    typer.Argument(..., help="Prompt text to execute."),
+    str | None,
+    typer.Argument(help="Prompt text to execute. Omit to read stdin."),
 ]
