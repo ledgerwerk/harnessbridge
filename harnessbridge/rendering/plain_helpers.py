@@ -180,13 +180,14 @@ def build_result_document(
     usage_rows = _usage_rows(result.usage, result.usage_source)
     if usage_rows:
         sections.append(PresentationSection("Usage", rows=usage_rows))
-    if verbosity != "compact":
+    if verbosity == "verbose":
         sections.append(
             PresentationSection(
                 "Event summary",
                 rows=_event_summary_rows(result, event_summary),
             )
         )
+    if verbosity != "compact":
         if artifact_rows:
             sections.append(PresentationSection("Artifacts", rows=artifact_rows))
         notices = _notice_lines(
@@ -394,7 +395,7 @@ def _metadata_rows(
             _optional_row("Agent", resolved_agent_name),
             _optional_row("Variant", resolved_variant),
         ]
-    if verbosity != "compact":
+    if verbosity == "verbose":
         prepared_rows.extend(
             [
                 _optional_row("Config root", result.resolved_primary_config_root),
@@ -415,13 +416,12 @@ def _metadata_rows(
                 ),
             ]
         )
-    prepared_rows.append(
-        _row(
-            "Structured",
-            "yes" if (result.structured_output or structured_output) else "no",
+        prepared_rows.append(
+            _row(
+                "Structured",
+                "yes" if (result.structured_output or structured_output) else "no",
+            )
         )
-    )
-    if verbosity != "compact":
         prepared_rows.extend(
             [
                 _optional_row("Capture", result.capture_strategy),

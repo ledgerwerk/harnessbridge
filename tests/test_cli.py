@@ -399,10 +399,10 @@ def test_prompt_command_works(monkeypatch) -> None:
     assert "Completion: process_exit" in result.stdout
     assert "Stop: completed normally" in result.stdout
     assert "CWD: /tmp/project" in result.stdout
-    assert "Capture: full" in result.stdout
-    assert "Events: 0" in result.stdout
-    assert "Stdout: 4 bytes" in result.stdout
-    assert "Stderr: 0 bytes" in result.stdout
+    assert "Capture: full" not in result.stdout
+    assert "Event summary:" not in result.stdout
+    assert "Stdout: 4 bytes" not in result.stdout
+    assert "Stderr: 0 bytes" not in result.stdout
 
 
 def test_human_output_renders_usage_section(monkeypatch) -> None:
@@ -965,11 +965,16 @@ def test_compact_verbosity_keeps_human_output_minimal(monkeypatch) -> None:
 def test_verbose_verbosity_adds_diagnostics(monkeypatch) -> None:
     sample = _sample_result()
     sample.prompt_hash = "abc123"
+    sample.provider_metadata = {"provider": "pi", "no_session": True}
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
 
     result = runner.invoke(app, ["--verbosity", "verbose", "prompt", "fix tests"])
 
     assert result.exit_code == 0
+    assert "Event summary:" in result.stdout
+    assert "Capture: full" in result.stdout
+    assert "Stdout: 4 bytes" in result.stdout
+    assert "Provider / no_session: true" in result.stdout
     assert "PID: 123" in result.stdout
     assert "Prompt hash: abc123" in result.stdout
 
@@ -2904,7 +2909,10 @@ def test_output_markdown_emits_structured_report(monkeypatch) -> None:
     ]
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
 
-    result = runner.invoke(app, ["--output", "markdown", "prompt", "fix tests"])
+    result = runner.invoke(
+        app,
+        ["--output", "markdown", "--verbosity", "verbose", "prompt", "fix tests"],
+    )
 
     assert result.exit_code == 0
     assert "# SUCCESS  codex" in result.stdout
