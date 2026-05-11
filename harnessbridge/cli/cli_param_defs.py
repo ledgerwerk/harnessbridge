@@ -347,7 +347,28 @@ OutputModeOpt = Annotated[
     typer.Option(
         "--output",
         help="Result output mode: human, json, jsonl, markdown, raw,"
-        " final-message, or quiet.",
+        " final-message, shell-command, or quiet.",
+        rich_help_panel=PRESENTATION_PANEL,
+    ),
+]
+
+RunOutputCommandOpt = Annotated[
+    bool,
+    typer.Option(
+        "--run-output-command",
+        help=(
+            "Extract one shell command from the model output and run it after "
+            "confirmation."
+        ),
+        rich_help_panel=PRESENTATION_PANEL,
+    ),
+]
+
+YesOpt = Annotated[
+    bool,
+    typer.Option(
+        "--yes",
+        help="Skip confirmation for --run-output-command.",
         rich_help_panel=PRESENTATION_PANEL,
     ),
 ]

@@ -60,6 +60,8 @@ class CommonRunCliValues:
     live_include_stdout: bool
     rich_output: bool | None
     verbosity: VerbosityMode
+    run_output_command: bool
+    yes: bool
     dry_run: bool
 
 
@@ -167,6 +169,8 @@ def merge_common_run_cli_values(
         live_include_stdout=values.live_include_stdout,
         rich_output=values.rich_output,
         verbosity=values.verbosity,
+        run_output_command=values.run_output_command,
+        yes=values.yes,
     )
 
 

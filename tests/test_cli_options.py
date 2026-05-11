@@ -97,6 +97,8 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         live_include_stdout=False,
         rich_output=True,
         verbosity="verbose",
+        run_output_command=True,
+        yes=True,
     )
 
     assert options.copilot_add_dirs == ("/tmp/work",)
@@ -109,6 +111,8 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
     assert effective_live_view(options) == "events"
     assert options.session_mode == "persistent"
     assert options.disable_extensions is True
+    assert options.run_output_command is True
+    assert options.yes is True
 
 
 def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
@@ -246,6 +250,8 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
         live_include_stdout=True,
         rich_output=None,
         verbosity="normal",
+        run_output_command=False,
+        yes=False,
     )
 
     assert options.live_output is True

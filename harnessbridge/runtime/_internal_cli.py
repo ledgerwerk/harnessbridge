@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
@@ -47,6 +48,7 @@ from harnessbridge.next_steps import extend_suggested_command_lines
 from harnessbridge.rendering.cli import (
     LivePresentationRenderer,
     LiveRenderer,
+    best_result_text,
     emit_final_message_result,
     emit_human_result,
     emit_raw_result,
@@ -57,6 +59,7 @@ from harnessbridge.rendering.cli import (
 from harnessbridge.rendering.common import event_matches_filter
 from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
+from harnessbridge.rendering.shell_command import extract_shell_command
 from harnessbridge.runtime._internal_supervisor import (
     build_dry_run_payload,
     build_preview,
@@ -299,10 +302,18 @@ def dry_run_with_options(
         resolved_output_mode = resolve_output_mode(
             options, prepared.runtime_config.json_output
         )
-        if resolved_output_mode in {"jsonl", "raw", "final-message", "quiet"}:
+        if resolved_output_mode in {
+            "jsonl",
+            "raw",
+            "final-message",
+            "shell-command",
+            "quiet",
+        }:
             raise LaunchError(
                 f"--dry-run cannot be combined with --output {resolved_output_mode}"
             )
+        if options.run_output_command:
+            raise LaunchError("--dry-run cannot be combined with --run-output-command")
         payload = build_dry_run_payload(prepared, original_prompt=prompt_text)
     except HarnessError as exc:
         emit_error(
@@ -448,6 +459,16 @@ def run_prompt_with_options(
         )
         raise typer.Exit(code=1) from exc
 
+    if options.run_output_command:
+        raise typer.Exit(
+            code=run_output_command_result(
+                result,
+                live_renderer,
+                hide_stdout=options.hide_stdout,
+                assume_yes=options.yes,
+            )
+        )
+
     if resolved_output_mode == "json":
         typer.echo(render_payload_json(payload))
     elif resolved_output_mode == "human":
@@ -482,6 +503,12 @@ def run_prompt_with_options(
     elif resolved_output_mode == "final-message":
         emit_final_message_result(
             result, live_renderer, hide_stdout=options.hide_stdout
+        )
+    elif resolved_output_mode == "shell-command":
+        emit_shell_command_result(
+            result,
+            live_renderer,
+            hide_stdout=options.hide_stdout,
         )
 
     raise typer.Exit(code=0 if result.status == RunStatus.SUCCEEDED else 1)
@@ -529,6 +556,54 @@ def run_jsonl_prompt(
             artifacts=artifacts,
         )
     return exit_code
+
+
+def emit_shell_command_result(
+    result: RunResult,
+    live_renderer: LiveRenderer | LivePresentationRenderer | None,
+    *,
+    hide_stdout: bool,
+) -> None:
+    del live_renderer, hide_stdout
+    try:
+        command = _extract_shell_command_from_result(result)
+    except LaunchError as exc:
+        emit_error(str(exc), json_output=False)
+        raise typer.Exit(code=1) from exc
+    typer.echo(command)
+
+
+def run_output_command_result(
+    result: RunResult,
+    live_renderer: LiveRenderer | LivePresentationRenderer | None,
+    *,
+    hide_stdout: bool,
+    assume_yes: bool,
+) -> int:
+    del live_renderer, hide_stdout
+    try:
+        command = _extract_shell_command_from_result(result)
+    except LaunchError as exc:
+        emit_error(str(exc), json_output=False)
+        return 1
+
+    typer.echo("Command:", err=True)
+    typer.echo(command, err=True)
+    if not assume_yes:
+        if not typer.confirm("Execute?", default=False, err=True):
+            typer.echo("Command execution declined.", err=True)
+            return 1
+    completed = subprocess.run(["sh", "-c", command], check=False)
+    return int(completed.returncode)
+
+
+def _extract_shell_command_from_result(result: RunResult) -> str:
+    if result.status != RunStatus.SUCCEEDED:
+        raise LaunchError("Cannot extract shell command from failed run.")
+    try:
+        return extract_shell_command(best_result_text(result))
+    except ValueError as exc:
+        raise LaunchError(str(exc)) from exc
 
 
 def build_live_renderer(

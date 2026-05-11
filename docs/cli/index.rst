@@ -236,6 +236,30 @@ not the full human report:
      --save-final-message .hbridge/final.md \
      "Generate a concise migration checklist."
 
+Shell command output for chaining
+---------------------------------
+
+Use ``--output shell-command`` when the model should return exactly one shell
+command and the caller needs only that command on stdout:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --output shell-command \
+     "Return a bash command that prints hi."
+
+The output may be a single ``bash``, ``sh``, or ``shell`` fenced code block, or
+a single plain command line. Ambiguous output is rejected.
+
+Use ``--run-output-command`` to review and confirm the extracted command before
+running it locally. Add ``--yes`` to skip the confirmation prompt:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --run-output-command \
+     "Return a bash command that prints hi."
+
 
 JSONL stream output for automation
 ------------------------------------

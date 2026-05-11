@@ -360,6 +360,8 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "live_include_stdout": False,
         "rich_output": None,
         "verbosity": "normal",
+        "run_output_command": False,
+        "yes": False,
     }
     values.update(overrides)
     return CLIOptions(**values)
@@ -2890,6 +2892,121 @@ def test_output_final_message_prefers_final_message(monkeypatch) -> None:
     assert result.stdout == "final answer\n"
 
 
+def test_output_shell_command_prints_extracted_command(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "```bash\necho hi\n```"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["pi", "run", "--output", "shell-command", "fix tests"])
+
+    assert result.exit_code == 0
+    assert result.stdout == "echo hi\n"
+
+
+def test_output_shell_command_rejects_failed_run(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.status = RunStatus.FAILED
+    sample.final_message = "```bash\necho hi\n```"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["pi", "run", "--output", "shell-command", "fix tests"])
+
+    assert result.exit_code == 1
+    assert "Cannot extract shell command from failed run." in result.stderr
+
+
+def test_run_output_command_confirms_and_executes(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "```bash\necho hi\n```"
+    calls: list[list[str]] = []
+
+    class Completed:
+        returncode = 7
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.subprocess.run",
+        lambda command, check: calls.append(command) or Completed(),
+    )
+
+    result = runner.invoke(
+        app,
+        ["pi", "run", "--run-output-command", "fix tests"],
+        input="y\n",
+    )
+
+    assert result.exit_code == 7
+    assert calls == [["sh", "-c", "echo hi"]]
+    assert "Command:" in result.stderr
+    assert "echo hi" in result.stderr
+
+
+def test_run_output_command_decline_does_not_execute(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "```bash\necho hi\n```"
+    calls: list[list[str]] = []
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.subprocess.run",
+        lambda command, check: calls.append(command),
+    )
+
+    result = runner.invoke(
+        app,
+        ["pi", "run", "--run-output-command", "fix tests"],
+        input="\n",
+    )
+
+    assert result.exit_code == 1
+    assert calls == []
+    assert "Command execution declined." in result.stderr
+
+
+def test_run_output_command_yes_skips_confirmation(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.final_message = "```bash\necho hi\n```"
+    calls: list[list[str]] = []
+
+    class Completed:
+        returncode = 0
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.subprocess.run",
+        lambda command, check: calls.append(command) or Completed(),
+    )
+
+    result = runner.invoke(
+        app,
+        ["pi", "run", "--run-output-command", "--yes", "fix tests"],
+    )
+
+    assert result.exit_code == 0
+    assert calls == [["sh", "-c", "echo hi"]]
+    assert "Execute?" not in result.stderr
+
+
+def test_run_output_command_does_not_execute_failed_run(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.status = RunStatus.FAILED
+    sample.final_message = "```bash\necho hi\n```"
+    calls: list[list[str]] = []
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+    monkeypatch.setattr(
+        f"{_CLI_MOD}.subprocess.run",
+        lambda command, check: calls.append(command),
+    )
+
+    result = runner.invoke(
+        app,
+        ["pi", "run", "--run-output-command", "--yes", "fix tests"],
+    )
+
+    assert result.exit_code == 1
+    assert calls == []
+    assert "Cannot extract shell command from failed run." in result.stderr
+
+
 def test_output_markdown_emits_structured_report(monkeypatch) -> None:
     sample = _sample_result()
     sample.final_message = "final answer\n"
@@ -3512,6 +3629,26 @@ def test_dry_run_rejects_jsonl_output() -> None:
     assert result.exit_code != 0
     combined = f"{result.stdout}\n{result.stderr}"
     assert "--dry-run cannot be combined" in combined
+
+
+def test_dry_run_rejects_shell_command_output() -> None:
+    result = runner.invoke(
+        app,
+        ["--output", "shell-command", "opencode", "run", "--dry-run", "Fix tests"],
+    )
+    assert result.exit_code != 0
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert "--dry-run cannot be combined" in combined
+
+
+def test_dry_run_rejects_run_output_command() -> None:
+    result = runner.invoke(
+        app,
+        ["opencode", "run", "--dry-run", "--run-output-command", "Fix tests"],
+    )
+    assert result.exit_code != 0
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert "--dry-run cannot be combined with --run-output-command" in combined
 
 
 def test_config_example_includes_provider_sections() -> None:

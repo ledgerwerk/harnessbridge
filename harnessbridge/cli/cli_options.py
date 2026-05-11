@@ -23,6 +23,7 @@ OutputMode = Literal[
     "markdown",
     "raw",
     "final-message",
+    "shell-command",
     "quiet",
 ]
 OutputView = Literal["compact", "standard", "audit"]
@@ -109,6 +110,8 @@ class CLIOptions:
     live_include_stdout: bool
     rich_output: bool | None
     verbosity: VerbosityMode
+    run_output_command: bool
+    yes: bool
 
     @classmethod
     def empty(cls) -> CLIOptions:
@@ -189,6 +192,8 @@ class CLIOptions:
             live_include_stdout=False,
             rich_output=None,
             verbosity="normal",
+            run_output_command=False,
+            yes=False,
         )
 
     @classmethod
@@ -271,6 +276,8 @@ class CLIOptions:
         live_include_stdout: bool,
         rich_output: bool | None,
         verbosity: VerbosityMode,
+        run_output_command: bool,
+        yes: bool,
     ) -> CLIOptions:
         resolved_live_view: LiveView | None = (
             "presentation" if present_live else live_view
@@ -358,6 +365,8 @@ class CLIOptions:
             live_include_stdout=live_include_stdout,
             rich_output=rich_output,
             verbosity=verbosity,
+            run_output_command=run_output_command,
+            yes=yes,
         )
 
     def runtime_kwargs(self, *, harness: str | None = None) -> _RuntimeKwargs:

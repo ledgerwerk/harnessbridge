@@ -89,6 +89,7 @@ from harnessbridge.cli.cli_param_defs import (
     ReadRootsOpt,
     ResultFileOpt,
     RichOutputOpt,
+    RunOutputCommandOpt,
     SaveFinalMessageOpt,
     SessionModeOpt,
     ShowEventsOpt,
@@ -101,6 +102,7 @@ from harnessbridge.cli.cli_param_defs import (
     VerbosityOpt,
     ViewModeOpt,
     WriteRootsOpt,
+    YesOpt,
 )
 from harnessbridge.cli.cli_preview import preview_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
@@ -281,6 +283,8 @@ def opencode_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    run_output_command: RunOutputCommandOpt = False,
+    yes: YesOpt = False,
     dry_run: DryRunOpt = False,
     auto_title: Annotated[
         bool | None,
@@ -368,6 +372,8 @@ def opencode_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        run_output_command=run_output_command,
+        yes=yes,
         dry_run=dry_run,
     )
     provider = OpenCodeRunCliValues(
@@ -436,6 +442,8 @@ def copilot_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    run_output_command: RunOutputCommandOpt = False,
+    yes: YesOpt = False,
     dry_run: DryRunOpt = False,
     permission_preset: Annotated[
         str | None,
@@ -532,6 +540,8 @@ def copilot_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        run_output_command=run_output_command,
+        yes=yes,
         dry_run=dry_run,
     )
     provider = CopilotRunCliValues(
@@ -602,6 +612,8 @@ def pi_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    run_output_command: RunOutputCommandOpt = False,
+    yes: YesOpt = False,
     dry_run: DryRunOpt = False,
     provider: PiProviderOpt = None,
     thinking: PiThinkingOpt = None,
@@ -667,6 +679,8 @@ def pi_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        run_output_command=run_output_command,
+        yes=yes,
         dry_run=dry_run,
     )
     provider_values = PiRunCliValues(
@@ -736,6 +750,8 @@ def codex_run_command(
     live_include_stdout: LiveIncludeStdoutOpt = False,
     rich_output: RichOutputOpt = None,
     verbosity: VerbosityOpt = "normal",
+    run_output_command: RunOutputCommandOpt = False,
+    yes: YesOpt = False,
     dry_run: DryRunOpt = False,
     codex_ephemeral: CodexEphemeralOpt = None,
     codex_sandbox: CodexSandboxOpt = None,
@@ -787,6 +803,8 @@ def codex_run_command(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        run_output_command=run_output_command,
+        yes=yes,
         dry_run=dry_run,
     )
     provider = CodexRunCliValues(
@@ -1359,7 +1377,7 @@ def main(
             "--output",
             help=(
                 "Result output mode: human, json, jsonl, markdown, raw, "
-                "final-message, or quiet."
+                "final-message, shell-command, or quiet."
             ),
             hidden=True,
         ),
@@ -1541,6 +1559,8 @@ def main(
         live_include_stdout=live_include_stdout,
         rich_output=rich_output,
         verbosity=verbosity,
+        run_output_command=False,
+        yes=False,
     )
 
 
