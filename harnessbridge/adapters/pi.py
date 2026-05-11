@@ -33,8 +33,9 @@ class PiHarness(BaseHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
-        del live_output, final_message_path, session_title
+        del live_output, final_message_path, session_title, cwd
         self.require_no_agent_name(agent_name)
         pi_config = extensions.pi if extensions is not None else None
         if variant is not None:

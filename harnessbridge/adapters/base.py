@@ -35,6 +35,7 @@ class Harness(Protocol):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]: ...
 
     def supports_native_completion(self) -> bool: ...
@@ -107,6 +108,7 @@ class BaseHarness:
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del (
             prompt,
@@ -118,6 +120,7 @@ class BaseHarness:
             final_message_path,
             session_title,
             extensions,
+            cwd,
         )
         raise NotImplementedError
 

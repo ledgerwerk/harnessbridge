@@ -33,9 +33,12 @@ class OpenCodeHarness(BaseHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del live_output, final_message_path
         command = [self.executable, "run"]
+        if cwd:
+            command.extend(["--dir", cwd])
         if extensions is not None and extensions.disable_extensions:
             command.append("--pure")
         if model:

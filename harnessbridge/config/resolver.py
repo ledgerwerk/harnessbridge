@@ -118,12 +118,22 @@ def _resolve_codex_extensions(
     *,
     selected_harness_config: dict[str, Any],
     runtime_config: RuntimeConfig,
+    codex_sandbox: str | None = None,
+    codex_profile: str | None = None,
+    codex_add_dirs: tuple[str, ...] | None = None,
+    codex_config_overrides: dict[str, str] | None = None,
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
     **_: Any,
 ) -> tuple[HarnessExtensions, RuntimeConfig]:
     return (
         HarnessExtensions(
             codex=_build_codex_runtime_config(
                 ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
+                sandbox=codex_sandbox,
+                profile=codex_profile,
+                add_dirs=codex_add_dirs,
+                config_overrides=codex_config_overrides,
+                dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
                 selected_harness_config=selected_harness_config,
             )
         ),
@@ -288,6 +298,11 @@ def resolve_runtime_config(
     json_output: bool | None = None,
     title: str | None = None,
     codex_ephemeral: bool | None = None,
+    codex_sandbox: str | None = None,
+    codex_profile: str | None = None,
+    codex_add_dirs: tuple[str, ...] | None = None,
+    codex_config_overrides: dict[str, str] | None = None,
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
     copilot_permission_preset: str | None = None,
     copilot_add_dirs: tuple[str, ...] | None = None,
     copilot_allow_all_paths: bool | None = None,
@@ -342,6 +357,11 @@ def resolve_runtime_config(
         json_output=json_output,
         title=title,
         codex_ephemeral=codex_ephemeral,
+        codex_sandbox=codex_sandbox,
+        codex_profile=codex_profile,
+        codex_add_dirs=codex_add_dirs,
+        codex_config_overrides=codex_config_overrides,
+        codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
         copilot_permission_preset=copilot_permission_preset,
         copilot_add_dirs=copilot_add_dirs,
         copilot_allow_all_paths=copilot_allow_all_paths,
@@ -400,6 +420,11 @@ def resolve_runtime_context(
     json_output: bool | None = None,
     title: str | None = None,
     codex_ephemeral: bool | None = None,
+    codex_sandbox: str | None = None,
+    codex_profile: str | None = None,
+    codex_add_dirs: tuple[str, ...] | None = None,
+    codex_config_overrides: dict[str, str] | None = None,
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
     copilot_permission_preset: str | None = None,
     copilot_add_dirs: tuple[str, ...] | None = None,
     copilot_allow_all_paths: bool | None = None,
@@ -518,7 +543,14 @@ def resolve_runtime_context(
     runtime_config = replace(runtime_config, session_mode=session_mode_resolution.value)
     resolved_value_sources["session_mode"] = session_mode_resolution.source
 
-    explicit_codex_values = (codex_ephemeral,)
+    explicit_codex_values = (
+        codex_ephemeral,
+        codex_sandbox,
+        codex_profile,
+        codex_add_dirs,
+        codex_config_overrides,
+        codex_dangerously_bypass_approvals_and_sandbox,
+    )
     _require_provider_harness(
         provider="codex",
         selected_harness=selected_harness,
@@ -582,6 +614,11 @@ def resolve_runtime_context(
             runtime_config=runtime_config,
             resolved_value_sources=resolved_value_sources,
             title=title,
+            codex_sandbox=codex_sandbox,
+            codex_profile=codex_profile,
+            codex_add_dirs=codex_add_dirs,
+            codex_config_overrides=codex_config_overrides,
+            codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
             permission_preset=copilot_permission_preset,
             add_dirs=copilot_add_dirs,
             allow_all_paths=copilot_allow_all_paths,

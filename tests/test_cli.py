@@ -131,6 +131,7 @@ class FakeCLIAdapter(BaseHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: object | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del (
             model,
@@ -140,6 +141,7 @@ class FakeCLIAdapter(BaseHarness):
             final_message_path,
             session_title,
             extensions,
+            cwd,
         )
         if self._reject_agent_name and agent_name:
             raise LaunchError(f"Harness {self.name!r} does not support --agent.")
@@ -290,6 +292,11 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "disable_extensions": None,
         "title": None,
         "codex_ephemeral": None,
+        "codex_sandbox": None,
+        "codex_profile": None,
+        "codex_add_dirs": None,
+        "codex_config_overrides": None,
+        "codex_dangerously_bypass_approvals_and_sandbox": None,
         "copilot_permission_preset": None,
         "copilot_add_dirs": None,
         "copilot_allow_all_paths": None,

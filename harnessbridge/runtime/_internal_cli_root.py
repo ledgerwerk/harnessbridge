@@ -46,6 +46,11 @@ from harnessbridge.cli.cli_param_defs import (
     ArtifactDirOpt,
     CaptureStrategyOpt,
     CodexEphemeralOpt,
+    CodexSandboxOpt,
+    CodexProfileOpt,
+    CodexAddDirsOpt,
+    CodexConfigOverridesOpt,
+    CodexDangerouslyBypassOpt,
     CollectEventsOpt,
     CollectUsageOpt,
     CwdOpt,
@@ -165,6 +170,25 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("copilot", copilot_app),
     ("pi", pi_app),
 )
+
+
+def _parse_key_value_items(
+    items: list[str] | None,
+    param_name: str,
+) -> dict[str, str] | None:
+    """Parse a list of KEY=VALUE strings into a dict, raising UsageError on bad input."""
+    if not items:
+        return None
+    result: dict[str, str] = {}
+    for item in items:
+        if "=" not in item:
+            raise typer.BadParameter(
+                f"Expected KEY=VALUE format, got '{item}'",
+                param_hint=f"--{param_name}",
+            )
+        key, _, value = item.partition("=")
+        result[key] = value
+    return result
 
 
 def _register_typer_surfaces(
@@ -711,6 +735,11 @@ def codex_run_command(
     verbosity: VerbosityOpt = "normal",
     dry_run: DryRunOpt = False,
     codex_ephemeral: CodexEphemeralOpt = None,
+    codex_sandbox: CodexSandboxOpt = None,
+    codex_profile: CodexProfileOpt = None,
+    codex_add_dirs: CodexAddDirsOpt = None,
+    codex_config_overrides: CodexConfigOverridesOpt = None,
+    codex_dangerously_bypass_approvals_and_sandbox: CodexDangerouslyBypassOpt = None,
 ) -> None:
     common = CommonRunCliValues(
         model=model,
@@ -757,7 +786,14 @@ def codex_run_command(
         verbosity=verbosity,
         dry_run=dry_run,
     )
-    provider = CodexRunCliValues(codex_ephemeral=codex_ephemeral)
+    provider = CodexRunCliValues(
+        codex_ephemeral=codex_ephemeral,
+        codex_sandbox=codex_sandbox,
+        codex_profile=codex_profile,
+        codex_add_dirs=codex_add_dirs,
+        codex_config_overrides=_parse_key_value_items(codex_config_overrides, "config-override"),
+        codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
+    )
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
@@ -853,6 +889,30 @@ def main(
                 "Deprecated compatibility override for Codex ephemeral mode. "
                 "Prefer --session-mode."
             ),
+            hidden=True,
+        ),
+    ] = None,
+    codex_sandbox: Annotated[
+        str | None,
+        typer.Option("--codex-sandbox", help="Codex sandbox policy.", hidden=True),
+    ] = None,
+    codex_profile: Annotated[
+        str | None,
+        typer.Option("--codex-profile", help="Codex configuration profile.", hidden=True),
+    ] = None,
+    codex_add_dirs: Annotated[
+        list[str] | None,
+        typer.Option("--codex-add-dir", help="Extra directory for Codex sandbox.", hidden=True),
+    ] = None,
+    codex_config_overrides: Annotated[
+        list[str] | None,
+        typer.Option("--codex-config-override", help="Codex config override KEY=VALUE.", hidden=True),
+    ] = None,
+    codex_dangerously_bypass_approvals_and_sandbox: Annotated[
+        bool | None,
+        typer.Option(
+            "--codex-dangerously-bypass/--no-codex-dangerously-bypass",
+            help="Bypass Codex approvals and sandbox (dangerous).",
             hidden=True,
         ),
     ] = None,
@@ -1398,6 +1458,11 @@ def main(
         disable_extensions=disable_extensions,
         title=title,
         codex_ephemeral=codex_ephemeral,
+        codex_sandbox=codex_sandbox,
+        codex_profile=codex_profile,
+        codex_add_dirs=tuple(codex_add_dirs) if codex_add_dirs else None,
+        codex_config_overrides=_parse_key_value_items(codex_config_overrides, "codex-config-override"),
+        codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
         copilot_permission_preset=copilot_permission_preset,
         copilot_add_dirs=copilot_add_dirs,
         copilot_allow_all_paths=copilot_allow_all_paths,

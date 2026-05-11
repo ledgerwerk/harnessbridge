@@ -46,6 +46,11 @@ class CaptureOptions:
 @dataclass(slots=True, frozen=True)
 class ProviderRunOptions:
     codex_ephemeral: bool | None
+    codex_sandbox: str | None
+    codex_profile: str | None
+    codex_add_dirs: tuple[str, ...] | None
+    codex_config_overrides: dict[str, str] | None
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None
     copilot_permission_preset: str | None
     copilot_add_dirs: tuple[str, ...] | None
     copilot_allow_all_paths: bool | None
@@ -120,6 +125,13 @@ def run_options_from_cli(
         ),
         provider=ProviderRunOptions(
             codex_ephemeral=options.codex_ephemeral,
+            codex_sandbox=options.codex_sandbox,
+            codex_profile=options.codex_profile,
+            codex_add_dirs=options.codex_add_dirs,
+            codex_config_overrides=options.codex_config_overrides,
+            codex_dangerously_bypass_approvals_and_sandbox=(
+                options.codex_dangerously_bypass_approvals_and_sandbox
+            ),
             copilot_permission_preset=options.copilot_permission_preset,
             copilot_add_dirs=options.copilot_add_dirs,
             copilot_allow_all_paths=options.copilot_allow_all_paths,
@@ -186,6 +198,13 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "disable_extensions": options.selection.disable_extensions,
         "title": options.selection.title,
         "codex_ephemeral": options.provider.codex_ephemeral,
+        "codex_sandbox": options.provider.codex_sandbox,
+        "codex_profile": options.provider.codex_profile,
+        "codex_add_dirs": options.provider.codex_add_dirs,
+        "codex_config_overrides": options.provider.codex_config_overrides,
+        "codex_dangerously_bypass_approvals_and_sandbox": (
+            options.provider.codex_dangerously_bypass_approvals_and_sandbox
+        ),
         "copilot_permission_preset": options.provider.copilot_permission_preset,
         "copilot_add_dirs": options.provider.copilot_add_dirs,
         "copilot_allow_all_paths": options.provider.copilot_allow_all_paths,

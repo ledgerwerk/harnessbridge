@@ -66,6 +66,11 @@ class CommonRunCliValues:
 @dataclass(slots=True, frozen=True)
 class CodexRunCliValues:
     codex_ephemeral: bool | None
+    codex_sandbox: str | None = None
+    codex_profile: str | None = None
+    codex_add_dirs: list[str] | None = None
+    codex_config_overrides: dict[str, str] | None = None
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -173,7 +178,15 @@ def merge_provider_cli_values(
         return options
     if isinstance(provider_values, CodexRunCliValues):
         return merge_cli_options(
-            options, codex_ephemeral=provider_values.codex_ephemeral
+            options,
+            codex_ephemeral=provider_values.codex_ephemeral,
+            codex_sandbox=provider_values.codex_sandbox,
+            codex_profile=provider_values.codex_profile,
+            codex_add_dirs=provider_values.codex_add_dirs,
+            codex_config_overrides=provider_values.codex_config_overrides,
+            codex_dangerously_bypass_approvals_and_sandbox=(
+                provider_values.codex_dangerously_bypass_approvals_and_sandbox
+            ),
         )
     if isinstance(provider_values, CopilotRunCliValues):
         return merge_cli_options(

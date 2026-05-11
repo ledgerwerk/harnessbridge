@@ -454,6 +454,61 @@ CodexEphemeralOpt = Annotated[
     ),
 ]
 
+CodexSandboxOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--sandbox",
+        "--codex-sandbox",
+        help="Codex sandbox policy: e.g. 'read-only' or 'network-disabled'.",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
+CodexProfileOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        "--codex-profile",
+        help="Codex configuration profile to activate.",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
+CodexAddDirsOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--add-dir",
+        "--codex-add-dir",
+        help="Extra directory to mount into the Codex sandbox. Repeatable.",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
+CodexConfigOverridesOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--config-override",
+        "--codex-config-override",
+        help="Codex config override in KEY=VALUE form. Repeatable.",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
+CodexDangerouslyBypassOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--dangerously-bypass-approvals-and-sandbox/--no-dangerously-bypass-approvals-and-sandbox",
+        "--codex-dangerously-bypass/--no-codex-dangerously-bypass",
+        help="Bypass Codex approval prompts and sandbox (dangerous).",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
 # --- Provider-specific: PI ---
 
 PiProviderOpt = Annotated[

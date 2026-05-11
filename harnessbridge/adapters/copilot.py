@@ -36,8 +36,9 @@ class CopilotHarness(BaseHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
-        del final_message_path, session_title
+        del final_message_path, session_title, cwd
         command = [
             self.executable,
             "-p",

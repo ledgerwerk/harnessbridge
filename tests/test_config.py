@@ -575,6 +575,77 @@ def test_resolve_runtime_context_uses_codex_ephemeral_precedence(tmp_path) -> No
     assert resolved_explicit.extensions.codex.ephemeral is False
 
 
+def test_resolve_runtime_context_codex_sandbox_explicit(tmp_path) -> None:
+    """Explicit codex_sandbox is forwarded to CodexRuntimeConfig."""
+    resolved = resolve_runtime_context(
+        harness="codex",
+        codex_sandbox="network-disabled",
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.sandbox == "network-disabled"
+
+
+def test_resolve_runtime_context_codex_sandbox_from_config(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        '\n'.join([
+            'default_harness = "codex"',
+            "[harness.codex]",
+            'sandbox = "read-only"',
+        ]),
+        encoding="utf-8",
+    )
+    resolved = resolve_runtime_context(
+        harness="codex",
+        config_file=str(config_file),
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.sandbox == "read-only"
+
+
+def test_resolve_runtime_context_codex_profile_explicit() -> None:
+    resolved = resolve_runtime_context(
+        harness="codex",
+        codex_profile="strict",
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.profile == "strict"
+
+
+def test_resolve_runtime_context_codex_add_dirs_explicit() -> None:
+    resolved = resolve_runtime_context(
+        harness="codex",
+        codex_add_dirs=("/dir1", "/dir2"),
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.add_dirs == ("/dir1", "/dir2")
+
+
+def test_resolve_runtime_context_codex_config_overrides_explicit() -> None:
+    resolved = resolve_runtime_context(
+        harness="codex",
+        codex_config_overrides={"key": "value"},
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.config_overrides == {"key": "value"}
+
+
+def test_resolve_runtime_context_codex_dangerous_bypass_explicit() -> None:
+    resolved = resolve_runtime_context(
+        harness="codex",
+        codex_dangerously_bypass_approvals_and_sandbox=True,
+    )
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.dangerously_bypass_approvals_and_sandbox is True
+
+
+def test_resolve_runtime_context_rejects_codex_options_for_wrong_harness() -> None:
+    import pytest
+    from harnessbridge.errors import LaunchError
+    with pytest.raises(LaunchError, match="Codex-specific options require --harness codex"):
+        resolve_runtime_context(harness="pi", codex_sandbox="network-disabled")
+
+
 def test_resolve_runtime_context_uses_disable_extensions_precedence(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(

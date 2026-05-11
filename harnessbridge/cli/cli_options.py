@@ -41,6 +41,11 @@ class CLIOptions:
     disable_extensions: bool | None
     title: str | None
     codex_ephemeral: bool | None
+    codex_sandbox: str | None
+    codex_profile: str | None
+    codex_add_dirs: tuple[str, ...] | None
+    codex_config_overrides: dict[str, str] | None
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None
     copilot_permission_preset: str | None
     copilot_add_dirs: tuple[str, ...] | None
     copilot_allow_all_paths: bool | None
@@ -116,6 +121,11 @@ class CLIOptions:
             disable_extensions=None,
             title=None,
             codex_ephemeral=None,
+            codex_sandbox=None,
+            codex_profile=None,
+            codex_add_dirs=None,
+            codex_config_overrides=None,
+            codex_dangerously_bypass_approvals_and_sandbox=None,
             copilot_permission_preset=None,
             copilot_add_dirs=None,
             copilot_allow_all_paths=None,
@@ -208,6 +218,11 @@ class CLIOptions:
         opencode_disable_prune: bool | None,
         opencode_disable_autocompact: bool | None,
         opencode_disable_claude_code_skills: bool | None,
+        codex_sandbox: str | None = None,
+        codex_profile: str | None = None,
+        codex_add_dirs: list[str] | None = None,
+        codex_config_overrides: dict[str, str] | None = None,
+        codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
         opencode_disable_default_plugins: bool | None,
         opencode_permission_json: str | None,
         pi_provider: str | None,
@@ -278,6 +293,11 @@ class CLIOptions:
             copilot_deny_tools=tuple(copilot_deny_tools)
             if copilot_deny_tools
             else None,
+            codex_sandbox=codex_sandbox,
+            codex_profile=codex_profile,
+            codex_add_dirs=tuple(codex_add_dirs) if codex_add_dirs else None,
+            codex_config_overrides=codex_config_overrides,
+            codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
             copilot_allow_urls=tuple(copilot_allow_urls)
             if copilot_allow_urls
             else None,
@@ -402,6 +422,11 @@ class CLIOptions:
             "copilot_allow_all_paths": self.copilot_allow_all_paths,
             "copilot_allow_tools": self.copilot_allow_tools,
             "copilot_deny_tools": self.copilot_deny_tools,
+            "codex_sandbox": self.codex_sandbox,
+            "codex_profile": self.codex_profile,
+            "codex_add_dirs": self.codex_add_dirs,
+            "codex_config_overrides": self.codex_config_overrides,
+            "codex_dangerously_bypass_approvals_and_sandbox": self.codex_dangerously_bypass_approvals_and_sandbox,
             "copilot_allow_urls": self.copilot_allow_urls,
             "copilot_deny_urls": self.copilot_deny_urls,
             "copilot_allow_all_urls": self.copilot_allow_all_urls,
@@ -451,6 +476,11 @@ class _CommonKwargs(TypedDict):
     disable_extensions: bool | None
     title: str | None
     codex_ephemeral: bool | None
+    codex_sandbox: str | None
+    codex_profile: str | None
+    codex_add_dirs: tuple[str, ...] | None
+    codex_config_overrides: dict[str, str] | None
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None
     copilot_permission_preset: str | None
     copilot_add_dirs: tuple[str, ...] | None
     copilot_allow_all_paths: bool | None

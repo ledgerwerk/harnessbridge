@@ -49,6 +49,7 @@ class FakeHarness(BaseHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: object | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del (
             model,
@@ -59,6 +60,7 @@ class FakeHarness(BaseHarness):
             final_message_path,
             session_title,
             extensions,
+            cwd,
         )
         return ["fake-agent", prompt]
 
@@ -191,8 +193,9 @@ class StructuredFakeHarness(FakeHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: object | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
-        del live_output, session_title, extensions
+        del live_output, session_title, extensions, cwd
         command = ["fake-agent"]
         if model:
             command.extend(["--model", model])
@@ -221,6 +224,7 @@ class StdinFakeHarness(FakeHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: object | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del (
             prompt,
@@ -232,6 +236,7 @@ class StdinFakeHarness(FakeHarness):
             final_message_path,
             session_title,
             extensions,
+            cwd,
         )
         return ["fake-agent", "-"]
 
@@ -254,6 +259,7 @@ class OpenCodeArgHarness(FakeHarness):
         final_message_path: str | None = None,
         session_title: str | None = None,
         extensions: object | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         del (
             model,
@@ -263,6 +269,7 @@ class OpenCodeArgHarness(FakeHarness):
             final_message_path,
             session_title,
             extensions,
+            cwd,
         )
         command = ["opencode", "run"]
         if structured_output:

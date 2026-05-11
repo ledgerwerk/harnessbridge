@@ -42,6 +42,11 @@ class Runner:
     env: dict[str, str] | None = None
     title: str | None = None
     codex_ephemeral: bool | None = None
+    codex_sandbox: str | None = None
+    codex_profile: str | None = None
+    codex_add_dirs: tuple[str, ...] | None = None
+    codex_config_overrides: dict[str, str] | None = None
+    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None
     copilot_permission_preset: str | None = None
     copilot_add_dirs: tuple[str, ...] | None = None
     copilot_allow_all_paths: bool | None = None
@@ -114,6 +119,13 @@ class Runner:
             "env": self.env,
             "title": self.title,
             "codex_ephemeral": self.codex_ephemeral,
+            "codex_sandbox": self.codex_sandbox,
+            "codex_profile": self.codex_profile,
+            "codex_add_dirs": self.codex_add_dirs,
+            "codex_config_overrides": self.codex_config_overrides,
+            "codex_dangerously_bypass_approvals_and_sandbox": (
+                self.codex_dangerously_bypass_approvals_and_sandbox
+            ),
             "copilot_permission_preset": self.copilot_permission_preset,
             "copilot_add_dirs": self.copilot_add_dirs,
             "copilot_allow_all_paths": self.copilot_allow_all_paths,
