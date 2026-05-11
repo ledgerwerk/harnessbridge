@@ -26,6 +26,7 @@ from harnessbridge.cli.cli_artifacts import (
 from harnessbridge.cli.cli_options import (
     CLIOptions,
     OutputMode,
+    VerbosityMode,
     effective_live_view,
     effective_show_events,
     effective_verbosity,
@@ -313,7 +314,12 @@ def dry_run_with_options(
     if resolved_output_mode == "json":
         typer.echo(render_payload_json(payload))
     else:
-        typer.echo(render_dry_run_human(payload).rstrip())
+        typer.echo(
+            render_dry_run_human(
+                payload,
+                verbosity=effective_verbosity(options),
+            ).rstrip()
+        )
     raise typer.Exit(code=0)
 
 
@@ -551,11 +557,16 @@ def build_live_renderer(
     )
 
 
-def render_dry_run_human(payload: Mapping[str, object]) -> str:
+def render_dry_run_human(
+    payload: Mapping[str, object],
+    *,
+    verbosity: VerbosityMode = "normal",
+) -> str:
     summary = cast(dict[str, object], payload.get("summary", {}))
     prepared = cast(dict[str, object], payload.get("prepared", {}))
     command = cast(dict[str, object], payload.get("command", {}))
     environment = cast(dict[str, object], payload.get("environment", {}))
+    prompt = cast(dict[str, object], payload.get("prompt", {}))
     overlay = cast(dict[str, object], environment.get("overlay", {}))
     effective = cast(dict[str, object], environment.get("effective", {}))
     lines = [
@@ -570,6 +581,9 @@ def render_dry_run_human(payload: Mapping[str, object]) -> str:
         "argv:",
         _render_argv(command.get("argv")),
         "",
+        "prompt:",
+        _render_dry_run_prompt(prompt, verbosity=verbosity),
+        "",
         "environment overlay:",
     ]
     if overlay:
@@ -577,11 +591,38 @@ def render_dry_run_human(payload: Mapping[str, object]) -> str:
     else:
         lines.append("(none)")
     lines.extend(["", "effective environment:"])
-    if effective:
-        lines.extend(f"{key}={value}" for key, value in effective.items())
+    if verbosity == "verbose":
+        if effective:
+            lines.extend(f"{key}={value}" for key, value in effective.items())
+        else:
+            lines.append("(none)")
     else:
-        lines.append("(none)")
+        lines.append(_render_effective_env_summary(effective, overlay))
     return "\n".join(lines) + "\n"
+
+
+def _render_dry_run_prompt(
+    prompt: Mapping[str, object],
+    *,
+    verbosity: VerbosityMode,
+) -> str:
+    value = prompt.get("final_text")
+    if not isinstance(value, str):
+        value = prompt.get("preview")
+    if not isinstance(value, str):
+        return "(none)"
+    if verbosity == "verbose" or len(value) <= 500:
+        return value
+    return f"{value[:497]}... ({len(value)} chars)"
+
+
+def _render_effective_env_summary(
+    effective: Mapping[str, object],
+    overlay: Mapping[str, object],
+) -> str:
+    variable_count = len(effective)
+    overlay_count = len(overlay)
+    return f"{variable_count} variables, {overlay_count} overridden"
 
 
 def _render_argv(value: object) -> str:

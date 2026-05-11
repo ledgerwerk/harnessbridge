@@ -3296,6 +3296,7 @@ def test_provider_run_dry_run_does_not_launch_subprocess() -> None:
     result = runner.invoke(app, ["pi", "run", "--dry-run", "Fix tests"])
     assert result.exit_code == 0
     assert "DRY RUN  pi" in result.stdout
+    assert "prompt:\nFix tests" in result.stdout
 
 
 def test_provider_run_dry_run_json_payload() -> None:
@@ -3331,6 +3332,63 @@ def test_provider_run_dry_run_json_payload() -> None:
     assert payload["environment"]["overlay"]["FROM_CLI"] == "cli"
     assert payload["environment"]["effective"]["FROM_CLI"] == "cli"
     assert payload["environment"]["effective"]["BASE_ENV"] == "base"
+    assert payload["prompt"]["original_text"] == "Fix tests"
+    assert payload["prompt"]["final_text"] == "Fix tests"
+
+
+def test_provider_run_dry_run_human_summarizes_effective_environment() -> None:
+    previous = os.environ.get("BASE_ENV")
+    os.environ["BASE_ENV"] = "base"
+    try:
+        result = runner.invoke(
+            app,
+            [
+                "opencode",
+                "run",
+                "--dry-run",
+                "--env",
+                "FROM_CLI=cli",
+                "Fix tests",
+            ],
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("BASE_ENV", None)
+        else:
+            os.environ["BASE_ENV"] = previous
+
+    assert result.exit_code == 0
+    assert "environment overlay:\nFROM_CLI=cli" in result.stdout
+    assert "effective environment:\n" in result.stdout
+    assert "variables, " in result.stdout
+    assert "BASE_ENV=base" not in result.stdout
+
+
+def test_provider_run_dry_run_verbose_includes_effective_environment() -> None:
+    previous = os.environ.get("BASE_ENV")
+    os.environ["BASE_ENV"] = "base"
+    try:
+        result = runner.invoke(
+            app,
+            [
+                "opencode",
+                "run",
+                "--verbosity",
+                "verbose",
+                "--dry-run",
+                "Fix tests",
+            ],
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("BASE_ENV", None)
+        else:
+            os.environ["BASE_ENV"] = previous
+
+    assert result.exit_code == 0
+    assert "prompt:\nFix tests" in result.stdout
+    assert "effective environment:" in result.stdout
+    assert "BASE_ENV=base" in result.stdout
 
 
 def test_pi_run_dry_run_includes_provider_flags() -> None:

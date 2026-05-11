@@ -1944,6 +1944,8 @@ def build_dry_run_payload(
             "effective": effective,
         },
         "prompt": {
+            "original_text": original_prompt,
+            "final_text": prepared.final_prompt,
             "hash": _prompt_hash(prepared.final_prompt),
             "preview": _prompt_preview(prepared.final_prompt),
             "original_chars": len(original_prompt),
