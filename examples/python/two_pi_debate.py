@@ -1,0 +1,585 @@
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+from textwrap import dedent
+
+from harnessbridge import HarnessClient, HarnessError, PreviewResult, RunResult
+
+
+@dataclass(slots=True)
+class DebateRole:
+    label: str
+    stance: str
+    client: HarnessClient
+    provider: str | None = None
+    thinking: str | None = None
+
+    @property
+    def model(self) -> str | None:
+        return self.client.model
+
+
+@dataclass(slots=True)
+class DebateTurn:
+    round_index: int
+    role: DebateRole
+    prompt: str
+    result: RunResult | None = None
+    error: str | None = None
+
+    @property
+    def status_text(self) -> str:
+        if self.result is not None:
+            return self.result.status.value
+        return "launch_error"
+
+    @property
+    def duration_text(self) -> str:
+        if self.result is None:
+            return "n/a"
+        return f"{self.result.duration_seconds:.1f}s"
+
+    @property
+    def usage_text(self) -> str:
+        if self.result is None or self.result.usage is None:
+            return "n/a"
+        usage = self.result.usage
+        if usage.total_tokens is not None:
+            return str(usage.total_tokens)
+        parts: list[str] = []
+        if usage.input_tokens is not None:
+            parts.append(f"in={usage.input_tokens}")
+        if usage.output_tokens is not None:
+            parts.append(f"out={usage.output_tokens}")
+        return ", ".join(parts) if parts else "n/a"
+
+    @property
+    def body_text(self) -> str:
+        if self.result is not None and self.result.best_text:
+            return self.result.best_text.strip()
+        if self.error:
+            return self.error.strip()
+        if self.result is not None:
+            return self.result.summary_line
+        return "No output captured."
+
+
+@dataclass(slots=True)
+class PreviewTurn:
+    label: str
+    role: DebateRole
+    prompt: str
+    preview: PreviewResult | None = None
+    error: str | None = None
+
+    @property
+    def status_text(self) -> str:
+        return "preview" if self.preview is not None else "launch_error"
+
+    @property
+    def command_text(self) -> str:
+        if self.preview is not None:
+            return self.preview.command_display
+        return self.error or "Preview failed."
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run an experimental two-role Pi debate on top of harnessbridge and "
+            "write a markdown transcript."
+        )
+    )
+    parser.add_argument(
+        "--topic", required=True, help="Question or proposal to debate."
+    )
+    parser.add_argument(
+        "--model-positive",
+        required=True,
+        help="Model for the positive role, for example openai/gpt-5.1.",
+    )
+    parser.add_argument(
+        "--model-negative",
+        required=True,
+        help="Model for the negative role, for example anthropic/claude-3-7-sonnet.",
+    )
+    parser.add_argument(
+        "--provider-positive",
+        help="Optional Pi provider override for the positive role.",
+    )
+    parser.add_argument(
+        "--provider-negative",
+        help="Optional Pi provider override for the negative role.",
+    )
+    parser.add_argument(
+        "--thinking-positive",
+        help="Optional Pi thinking level for the positive role.",
+    )
+    parser.add_argument(
+        "--thinking-negative",
+        help="Optional Pi thinking level for the negative role.",
+    )
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        default=2,
+        help="Number of alternating rounds to run. Default: 2.",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=300.0,
+        help="Per-turn timeout in seconds. Default: 300.",
+    )
+    parser.add_argument(
+        "--session-mode",
+        choices=("transient", "persistent"),
+        default="transient",
+        help="Harness session mode. Default: transient.",
+    )
+    parser.add_argument(
+        "--allow-tools",
+        action="store_true",
+        help="Allow Pi tool use instead of the safe no-tools default.",
+    )
+    parser.add_argument(
+        "--collect-usage",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Collect token usage when the harness provides it. Default: enabled.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Preview the positive turn, negative turn, and synthesis command "
+            "without launching Pi."
+        ),
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Markdown output path.",
+    )
+    return parser
+
+
+def build_role_prompt(role: DebateRole, topic: str, transcript: str) -> str:
+    role_instruction = (
+        "Argue for the idea. Focus on concrete benefits, useful product framing, "
+        "and the smallest safe implementation boundary."
+        if role.stance == "positive"
+        else "Argue against the idea. Focus on concrete risks, out-of-scope concerns, "
+        "and likely failure modes."
+    )
+    return dedent(
+        f"""\
+        You are {role.label}. Your stance is {role.stance}.
+        {role_instruction}
+        Be concise and specific.
+        Do not write the final conclusion yet.
+
+        Original topic:
+        {topic}
+
+        Conversation so far:
+        {transcript}
+        """
+    ).strip()
+
+
+def build_synthesis_prompt(topic: str, transcript: str) -> str:
+    return dedent(
+        f"""\
+        You are the synthesis writer.
+        Use the transcript below to write a markdown conclusion for a coding agent.
+        Separate:
+        - decision
+        - reasons for
+        - reasons against
+        - recommended implementation boundary
+        - concrete next steps
+
+        Original topic:
+        {topic}
+
+        Transcript:
+        {transcript}
+        """
+    ).strip()
+
+
+def build_transcript_context(turns: list[DebateTurn]) -> str:
+    if not turns:
+        return "_No prior turns yet._"
+    sections: list[str] = []
+    for turn in turns:
+        sections.append(
+            "\n".join(
+                [
+                    (
+                        f"### Round {turn.round_index} — "
+                        f"{turn.role.label} {turn.role.stance}"
+                    ),
+                    f"Status: {turn.status_text}",
+                    turn.body_text,
+                ]
+            )
+        )
+    return "\n\n".join(sections)
+
+
+def preview_placeholder_transcript() -> str:
+    return dedent(
+        """\
+        ### Round 1 — PI1 positive
+        Status: preview
+        This is a dry-run placeholder. The real negative turn prompt would include
+        the positive role's prior output here.
+        """
+    ).strip()
+
+
+def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, object]:
+    return {
+        "timeout": args.timeout,
+        "disable_extensions": True,
+        "collect_usage": args.collect_usage,
+        "pi_provider": role.provider,
+        "pi_thinking": role.thinking,
+        "pi_no_tools": not args.allow_tools,
+        "pi_no_session": args.session_mode == "transient",
+    }
+
+
+def make_role(
+    *,
+    label: str,
+    stance: str,
+    model: str,
+    provider: str | None,
+    thinking: str | None,
+    session_mode: str,
+) -> DebateRole:
+    client = HarnessClient(
+        harness="pi",
+        cwd=".",
+        model=model,
+        session_mode=session_mode,
+    )
+    return DebateRole(
+        label=label,
+        stance=stance,
+        client=client,
+        provider=provider,
+        thinking=thinking,
+    )
+
+
+def run_turn(
+    *,
+    round_index: int,
+    role: DebateRole,
+    topic: str,
+    turns: list[DebateTurn],
+    args: argparse.Namespace,
+) -> DebateTurn:
+    prompt = build_role_prompt(role, topic, build_transcript_context(turns))
+    try:
+        result = role.client.run(prompt, **build_overrides(args, role))
+        return DebateTurn(
+            round_index=round_index, role=role, prompt=prompt, result=result
+        )
+    except HarnessError as exc:
+        return DebateTurn(
+            round_index=round_index, role=role, prompt=prompt, error=str(exc)
+        )
+
+
+def preview_steps(
+    *,
+    topic: str,
+    positive: DebateRole,
+    negative: DebateRole,
+    args: argparse.Namespace,
+) -> list[PreviewTurn]:
+    positive_prompt = build_role_prompt(positive, topic, "_No prior turns yet._")
+    negative_prompt = build_role_prompt(
+        negative, topic, preview_placeholder_transcript()
+    )
+    synthesis_prompt = build_synthesis_prompt(topic, preview_placeholder_transcript())
+    preview_specs = [
+        ("Opening turn", positive, positive_prompt),
+        ("Reply turn", negative, negative_prompt),
+        ("Final synthesis", positive, synthesis_prompt),
+    ]
+
+    previews: list[PreviewTurn] = []
+    for label, role, prompt in preview_specs:
+        try:
+            preview = role.client.preview(prompt, **build_overrides(args, role))
+            previews.append(
+                PreviewTurn(label=label, role=role, prompt=prompt, preview=preview)
+            )
+        except HarnessError as exc:
+            previews.append(
+                PreviewTurn(label=label, role=role, prompt=prompt, error=str(exc))
+            )
+    return previews
+
+
+def format_settings_table(
+    *,
+    positive: DebateRole,
+    negative: DebateRole,
+    args: argparse.Namespace,
+) -> list[str]:
+    tools_mode = "enabled" if args.allow_tools else "disabled"
+    no_session = "true" if args.session_mode == "transient" else "false"
+    return [
+        (
+            "| Role | Harness | Model | Stance | Provider | Thinking | "
+            "Tools | Session mode | pi_no_session |"
+        ),
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        (
+            f"| {positive.label} | pi | {positive.model or '-'} | {positive.stance} | "
+            f"{positive.provider or '-'} | {positive.thinking or '-'} | {tools_mode} | "
+            f"{args.session_mode} | {no_session} |"
+        ),
+        (
+            f"| {negative.label} | pi | {negative.model or '-'} | {negative.stance} | "
+            f"{negative.provider or '-'} | {negative.thinking or '-'} | {tools_mode} | "
+            f"{args.session_mode} | {no_session} |"
+        ),
+    ]
+
+
+def render_preview_markdown(
+    *,
+    topic: str,
+    positive: DebateRole,
+    negative: DebateRole,
+    previews: list[PreviewTurn],
+    args: argparse.Namespace,
+) -> str:
+    lines = [
+        f"# Multi-model debate dry-run: {topic}",
+        "",
+        (
+            "> **Experimental example.** This workflow is built on top of "
+            "harnessbridge and is not part of the stable runtime API contract."
+        ),
+        "",
+        (
+            "> Safe defaults: `disable_extensions=true`, `pi_no_tools=true` "
+            "unless `--allow-tools`, and `pi_no_session=true` when "
+            "`--session-mode transient`."
+        ),
+        "",
+        "## Settings",
+        "",
+        *format_settings_table(positive=positive, negative=negative, args=args),
+        "",
+        "## Preview steps",
+        "",
+    ]
+    for item in previews:
+        lines.extend(
+            [
+                f"### {item.label} — {item.role.label} {item.role.stance}",
+                "",
+                f"Status: `{item.status_text}`",
+                "",
+                "```text",
+                item.command_text,
+                "```",
+                "",
+            ]
+        )
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_run_markdown(
+    *,
+    topic: str,
+    positive: DebateRole,
+    negative: DebateRole,
+    turns: list[DebateTurn],
+    synthesis: RunResult | None,
+    synthesis_error: str | None,
+    args: argparse.Namespace,
+) -> str:
+    lines = [
+        f"# Multi-model debate: {topic}",
+        "",
+        (
+            "> **Experimental example.** This workflow is built on top of "
+            "harnessbridge and is not part of the stable runtime API contract."
+        ),
+        "",
+        (
+            "> Safe defaults: `disable_extensions=true`, `pi_no_tools=true` "
+            "unless `--allow-tools`, and `pi_no_session=true` when "
+            "`--session-mode transient`."
+        ),
+        "",
+        "## Settings",
+        "",
+        *format_settings_table(positive=positive, negative=negative, args=args),
+        "",
+        "## Transcript",
+        "",
+    ]
+    for turn in turns:
+        lines.extend(
+            [
+                f"### Round {turn.round_index} — {turn.role.label} {turn.role.stance}",
+                "",
+                f"Status: `{turn.status_text}`",
+                "",
+                turn.body_text,
+                "",
+            ]
+        )
+    lines.extend(["## Final conclusion", ""])
+    if synthesis is not None and synthesis.best_text:
+        lines.extend([synthesis.best_text.strip(), ""])
+    elif synthesis_error:
+        lines.extend([f"_Synthesis failed:_ {synthesis_error}", ""])
+    else:
+        lines.extend(["_No synthesis output captured._", ""])
+    lines.extend(
+        [
+            "## Run metadata",
+            "",
+            "| Item | Status | Duration | Usage |",
+            "| --- | --- | ---: | --- |",
+        ]
+    )
+    for turn in turns:
+        lines.append(
+            f"| Round {turn.round_index} {turn.role.label} | {turn.status_text} | "
+            f"{turn.duration_text} | {turn.usage_text} |"
+        )
+    synthesis_status = (
+        synthesis.status.value if synthesis is not None else "launch_error"
+    )
+    synthesis_duration = (
+        f"{synthesis.duration_seconds:.1f}s" if synthesis is not None else "n/a"
+    )
+    synthesis_usage = "n/a"
+    if synthesis is not None:
+        usage = DebateTurn(
+            round_index=0,
+            role=positive,
+            prompt="",
+            result=synthesis,
+        ).usage_text
+        synthesis_usage = usage
+    lines.append(
+        
+            f"| Final synthesis | {synthesis_status} | {synthesis_duration} | "
+            f"{synthesis_usage} |"
+        
+    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_output(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.rounds < 1:
+        parser.error("--rounds must be at least 1.")
+    if args.timeout <= 0:
+        parser.error("--timeout must be greater than 0.")
+
+    positive = make_role(
+        label="PI1",
+        stance="positive",
+        model=args.model_positive,
+        provider=args.provider_positive,
+        thinking=args.thinking_positive,
+        session_mode=args.session_mode,
+    )
+    negative = make_role(
+        label="PI2",
+        stance="negative",
+        model=args.model_negative,
+        provider=args.provider_negative,
+        thinking=args.thinking_negative,
+        session_mode=args.session_mode,
+    )
+
+    if args.dry_run:
+        previews = preview_steps(
+            topic=args.topic,
+            positive=positive,
+            negative=negative,
+            args=args,
+        )
+        write_output(
+            args.out,
+            render_preview_markdown(
+                topic=args.topic,
+                positive=positive,
+                negative=negative,
+                previews=previews,
+                args=args,
+            ),
+        )
+        print(f"wrote dry-run markdown to {args.out}")
+        return 0
+
+    turns: list[DebateTurn] = []
+    roles = [positive, negative]
+    for round_index in range(1, args.rounds + 1):
+        for role in roles:
+            turns.append(
+                run_turn(
+                    round_index=round_index,
+                    role=role,
+                    topic=args.topic,
+                    turns=turns,
+                    args=args,
+                )
+            )
+
+    synthesis_prompt = build_synthesis_prompt(
+        args.topic, build_transcript_context(turns)
+    )
+    synthesis: RunResult | None = None
+    synthesis_error: str | None = None
+    try:
+        synthesis = positive.client.run(
+            synthesis_prompt, **build_overrides(args, positive)
+        )
+    except HarnessError as exc:
+        synthesis_error = str(exc)
+
+    write_output(
+        args.out,
+        render_run_markdown(
+            topic=args.topic,
+            positive=positive,
+            negative=negative,
+            turns=turns,
+            synthesis=synthesis,
+            synthesis_error=synthesis_error,
+            args=args,
+        ),
+    )
+    print(f"wrote markdown to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

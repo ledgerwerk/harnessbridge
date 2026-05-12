@@ -338,6 +338,31 @@ See ``examples/python/benchmark_matrix.py``.
    report = matrix.run(timeout_per_case=600)
    report.write_json(".hbridge/benchmark-report.json")
 
+
+Experimental multi-model debate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``examples/python/two_pi_debate.py`` demonstrates a thin orchestration workflow
+built on top of ``HarnessClient``. It is intentionally **not** part of the
+stable runtime API contract.
+
+.. code-block:: bash
+
+   python examples/python/two_pi_debate.py \
+     --topic "Should harnessbridge add a multi-model debate workflow?" \
+     --model-positive openai/gpt-5.1 \
+     --model-negative anthropic/claude-3-7-sonnet \
+     --rounds 2 \
+     --timeout 300 \
+     --out .hbridge/debate.md
+
+Operational notes:
+
+- safe defaults keep extensions disabled and Pi tools off unless ``--allow-tools``
+- transient mode also sets ``pi_no_session=true`` by default
+- ``--dry-run`` uses ``HarnessClient.preview()`` instead of launching Pi
+- usage and cost grow with each extra turn
+
 CodingWindow — bounded multi-step work
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

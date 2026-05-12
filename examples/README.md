@@ -80,6 +80,7 @@ examples/
     stream_events.py      ← Runner.stream(): drive a custom log/dashboard
     preview_command.py    ← client.preview(): dry-run from Python
     benchmark_matrix.py   ← BenchmarkMatrix: compare harnesses with one contract
+    two_pi_debate.py      ← experimental two-role Pi debate with markdown output
     coding_window.py      ← CodingWindow: bounded multi-step work
   config/
     harnessbridge.toml    ← scoped defaults for all four harnesses
@@ -102,6 +103,31 @@ print(result.best_text)
 ```
 
 See `python/basic_run.py` for the full example with error handling and usage reporting.
+
+---
+
+## Experimental multi-model debate
+
+`python/two_pi_debate.py` shows a thin orchestration example built on top of the
+existing public API. It is deliberately **not** part of the stable runtime API
+contract.
+
+```bash
+python examples/python/two_pi_debate.py \
+  --topic "Should harnessbridge add a multi-model debate workflow?" \
+  --model-positive openai/gpt-5.1 \
+  --model-negative anthropic/claude-3-7-sonnet \
+  --rounds 2 \
+  --timeout 300 \
+  --out .hbridge/debate.md
+```
+
+Operational notes:
+
+- safe defaults keep extensions disabled and Pi tools off unless `--allow-tools`
+- transient mode also sets `pi_no_session=true` by default
+- `--dry-run` uses `HarnessClient.preview()` instead of launching Pi
+- usage and cost grow with each extra turn
 
 ---
 
