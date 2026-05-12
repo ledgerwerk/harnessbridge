@@ -77,6 +77,7 @@ class ProviderRunOptions:
     pi_continue: bool | None
     pi_resume: str | None
     pi_offline: bool | None
+    custom_profile: str | None
 
 
 @dataclass(slots=True, frozen=True)
@@ -158,6 +159,7 @@ def run_options_from_cli(
             pi_continue=options.pi_continue,
             pi_resume=options.pi_resume,
             pi_offline=options.pi_offline,
+            custom_profile=options.custom_profile,
         ),
         json_output=options.json_output,
     )
@@ -231,6 +233,7 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "pi_continue": options.provider.pi_continue,
         "pi_resume": options.provider.pi_resume,
         "pi_offline": options.provider.pi_offline,
+        "custom_profile": options.provider.custom_profile,
         "config_file": options.process.config_file,
         "cwd": options.process.cwd,
         "read_roots": options.process.read_roots,

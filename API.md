@@ -8,6 +8,8 @@ Audience: downstream Python packages, benchmark harnesses, CI automation, and co
 
 It is not a project/task/loop/workspace orchestration framework. Downstream systems should own task IDs, retries, persistence, benchmark matrices, prompt libraries, and result analysis.
 
+Out of scope: task decomposition, multi-agent scheduling, project workspaces, git worktree lifecycle, merge queues, PR automation, long-lived orchestration state, and audit or lineage systems beyond per-run result metadata. These belong in downstream orchestrators. `harnessbridge` guarantees the lower-level runtime contract: command resolution, process supervision, stream capture, event normalization where supported, previews/dry-runs, and typed result serialization.
+
 ## 1. Public Import Surface
 
 Downstream packages should import stable runtime objects from the top-level package:

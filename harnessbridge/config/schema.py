@@ -10,6 +10,9 @@ from harnessbridge.config.providers import (
     validate_copilot_config_section as _validate_copilot_config_section,
 )
 from harnessbridge.config.providers import (
+    validate_custom_config_section as _validate_custom_config_section,
+)
+from harnessbridge.config.providers import (
     validate_opencode_config_section as _validate_opencode_config_section,
 )
 from harnessbridge.config.providers import (
@@ -22,6 +25,9 @@ from harnessbridge.config.validation import (
     require_optional_capture_strategy as _require_optional_capture_strategy,
 )
 from harnessbridge.config.validation import (
+    require_optional_env_policy as _require_optional_env_policy,
+)
+from harnessbridge.config.validation import (
     require_optional_int as _require_optional_int,
 )
 from harnessbridge.config.validation import (
@@ -32,6 +38,9 @@ from harnessbridge.config.validation import (
 )
 from harnessbridge.config.validation import (
     require_optional_string as _require_optional_string,
+)
+from harnessbridge.config.validation import (
+    require_optional_string_list as _require_optional_string_list,
 )
 from harnessbridge.config.validation import (
     require_optional_string_table as _require_optional_string_table,
@@ -85,7 +94,13 @@ _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
     "json",
     "env",
 )
-_FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS = ("opencode", "copilot", "pi", "codex")
+_FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS = (
+    "opencode",
+    "copilot",
+    "pi",
+    "codex",
+    "custom",
+)
 
 
 def _validate_runtime_keys(
@@ -110,6 +125,9 @@ def _validate_runtime_keys(
         source=source,
     )
     _require_optional_string_table(config, "env", source=source)
+    _require_optional_env_policy(config, "env_policy", source=source)
+    _require_optional_string_list(config, "pass_env", source=source)
+    _require_optional_string_list(config, "unset_env", source=source)
 
 
 def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
@@ -186,6 +204,12 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
             )
         if harness_name == "codex":
             _validate_codex_config_section(
+                harness_config,
+                source=source,
+                required=True,
+            )
+        if harness_name == "custom":
+            _validate_custom_config_section(
                 harness_config,
                 source=source,
                 required=True,

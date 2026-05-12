@@ -56,6 +56,8 @@ def optional_string_list(data: dict[str, Any], key: str) -> tuple[str, ...] | No
     return tuple(normalized)
 
 
+
+
 def optional_capture_strategy(
     data: dict[str, Any],
     key: str,
@@ -140,6 +142,16 @@ def require_optional_string_list(
                 f"Config key {key!r} must be a list of strings in {source}"
             )
 
+
+def require_optional_env_policy(data: dict[str, Any], key: str, *, source: str) -> None:
+    value = data.get(key)
+    if value is None:
+        return
+    if value in {"inherit", "clean", "allowlist"}:
+        return
+    raise LaunchError(
+        f"Config key {key!r} must be one of inherit, clean, allowlist in {source}"
+    )
 
 def require_optional_capture_strategy(
     data: dict[str, Any],

@@ -50,6 +50,9 @@ Each supported harness has its own subcommand for running prompts:
 ``hbridge pi run [OPTIONS] PROMPT``
     Run a prompt through Pi.
 
+``hbridge custom run PROFILE [OPTIONS] PROMPT``
+    Run a prompt through a declarative custom harness profile configured in ``[harness.custom.profiles.<profile>]``.
+
 
 Provider-specific examples
 --------------------------
@@ -98,6 +101,11 @@ Provider-specific examples
      --allow-url github.com \
      "Update README examples and run formatting."
 
+**Custom** — argv-based local CLI wrapper:
+
+.. code-block:: bash
+
+   hbridge custom run local-agent --dry-run "Fix failing tests."
 
 Common run options
 ~~~~~~~~~~~~~~~~~~

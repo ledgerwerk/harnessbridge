@@ -13,6 +13,9 @@ collect_usage = true
 capture_strategy = "tail"
 max_combined_output_bytes = 65536
 
+env_policy = "inherit"
+pass_env = ["PATH", "HOME", "SHELL"]
+unset_env = ["OPENAI_API_KEY"]
 [harness.codex]
 model = "gpt-5.1-codex"
 sandbox = "workspace-write"
@@ -38,3 +41,14 @@ add_dirs = ["../shared"]
 allow_urls = ["github.com"]
 deny_tools = ["browser"]
 session_mode = "persistent"
+
+[harness.custom]
+profile = "local-agent"
+
+[harness.custom.profiles.local-agent]
+command = "my-agent"
+args = ["run"]
+prompt_arg = "--prompt"
+model_arg = "--model"
+model = "fast-model"
+structured_output = "none"

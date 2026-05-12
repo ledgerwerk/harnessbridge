@@ -289,6 +289,7 @@ def _execute_run(  # noqa: C901
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     capture_output: bool = True,
     capture_strategy: CaptureStrategy | None = None,
     max_stdout_bytes: int | None = None,
@@ -502,6 +503,7 @@ def _execute_run(  # noqa: C901
             pi_continue=pi_continue,
             pi_resume=pi_resume,
             pi_offline=pi_offline,
+            custom_profile=custom_profile,
             live_output=live_output,
         )
         runtime_config = prepared.runtime_config
@@ -1146,6 +1148,7 @@ def run_once(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     capture_output: bool = True,
     capture_strategy: CaptureStrategy | None = None,
     max_stdout_bytes: int | None = None,
@@ -1215,6 +1218,7 @@ def run_once(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         capture_output=capture_output,
         capture_strategy=capture_strategy,
         max_stdout_bytes=max_stdout_bytes,
@@ -1292,6 +1296,7 @@ def run_stream(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     capture_output: bool = True,
     capture_strategy: CaptureStrategy | None = None,
     max_stdout_bytes: int | None = None,
@@ -1357,6 +1362,7 @@ def run_stream(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         capture_output=capture_output,
         capture_strategy=capture_strategy,
         max_stdout_bytes=max_stdout_bytes,
@@ -1431,6 +1437,7 @@ def prepare_run(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     live_output: bool = False,
 ) -> PreparedRun:
     if not prompt or not prompt.strip():
@@ -1491,6 +1498,7 @@ def prepare_run(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         config_file=config_file,
     )
     initial_runtime_config = runtime_context.runtime_config
@@ -1597,6 +1605,7 @@ def prepare_run(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         config_file=config_file,
     )
     extensions = getattr(runtime_context, "extensions", HarnessExtensions())
@@ -1731,6 +1740,7 @@ def _overlay_command_runtime_context(
     pi_provider: str | None,
     pi_thinking: str | None,
     pi_tools: tuple[str, ...] | None,
+    custom_profile: str | None,
     pi_no_tools: bool | None,
     pi_no_session: bool | None,
     pi_session_dir: str | None,
@@ -1818,6 +1828,7 @@ def _overlay_command_runtime_context(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         config_file=config_file,
     )
     overlay_runtime_config = overlay_context.runtime_config
@@ -1865,11 +1876,21 @@ def build_child_env(
     *,
     inherited_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    child_env = dict(os.environ if inherited_env is None else inherited_env)
+    source_env = dict(os.environ if inherited_env is None else inherited_env)
+    policy = getattr(prepared.runtime_config, "env_policy", None) or "inherit"
+    pass_env = set(getattr(prepared.runtime_config, "pass_env", ()) or ())
+    if policy == "inherit":
+        child_env = dict(source_env)
+    elif policy in {"clean", "allowlist"}:
+        child_env = {key: source_env[key] for key in pass_env if key in source_env}
+    else:
+        raise LaunchError(f"Unknown env_policy {policy!r}.")
     child_env.update(prepared.synthesized_harness_env)
     child_env.update(prepared.synthesized_provider_env)
     if prepared.runtime_config.env:
         child_env.update(prepared.runtime_config.env)
+    for key in getattr(prepared.runtime_config, "unset_env", ()) or ():
+        child_env.pop(key, None)
     return child_env
 
 
@@ -1879,7 +1900,22 @@ def build_env_overlay(prepared: PreparedRun) -> dict[str, str]:
     overlay.update(prepared.synthesized_provider_env)
     if prepared.runtime_config.env:
         overlay.update(prepared.runtime_config.env)
+    for key in getattr(prepared.runtime_config, "unset_env", ()) or ():
+        overlay.pop(key, None)
     return overlay
+
+
+def _redact_env(env: Mapping[str, str]) -> tuple[dict[str, str], list[str]]:
+    redacted: dict[str, str] = {}
+    redacted_keys: list[str] = []
+    secret_markers = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+    for key, value in env.items():
+        if any(marker in key.upper() for marker in secret_markers):
+            redacted[key] = "***"
+            redacted_keys.append(key)
+        else:
+            redacted[key] = value
+    return redacted, redacted_keys
 
 
 def build_dry_run_payload(
@@ -1896,10 +1932,12 @@ def build_dry_run_payload(
         "provider_env": dict(sorted(prepared.synthesized_provider_env.items())),
         "runtime_env": dict(sorted((prepared.runtime_config.env or {}).items())),
     }
-    overlay = dict(sorted(build_env_overlay(prepared).items()))
-    effective = dict(
+    overlay_raw = dict(sorted(build_env_overlay(prepared).items()))
+    effective_raw = dict(
         sorted(build_child_env(prepared, inherited_env=inherited_env).items())
     )
+    overlay, overlay_redacted_keys = _redact_env(overlay_raw)
+    effective, effective_redacted_keys = _redact_env(effective_raw)
     return {
         "kind": "dry_run",
         "version": 1,
@@ -1942,6 +1980,12 @@ def build_dry_run_payload(
             "sources": env_sources,
             "overlay": overlay,
             "effective": effective,
+            "policy": getattr(prepared.runtime_config, "env_policy", "inherit"),
+            "pass_env": list(getattr(prepared.runtime_config, "pass_env", ())),
+            "unset": list(getattr(prepared.runtime_config, "unset_env", ())),
+            "redacted_keys": sorted(
+                set(overlay_redacted_keys + effective_redacted_keys)
+            ),
         },
         "prompt": {
             "original_text": original_prompt,
@@ -2022,6 +2066,7 @@ def build_preview(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     live_output: bool = False,
 ) -> PreviewResult:
     if not prompt or not prompt.strip():
@@ -2086,6 +2131,7 @@ def build_preview(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         live_output=live_output,
     )
     return _preview_from_prepared(

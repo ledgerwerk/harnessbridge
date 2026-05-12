@@ -21,6 +21,7 @@ from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus, RunStreamItem, SessionCleanup
 from harnessbridge.runtime import registry as runtime_registry
 from harnessbridge.runtime._internal_supervisor import (
+    build_child_env,
     build_preview,
     prepare_run,
     run_once,
@@ -178,6 +179,8 @@ class StructuredFakeHarness(FakeHarness):
         event_type = event.get("type")
         if event_type == "turn.completed":
             return RunStatus.SUCCEEDED
+
+
         if event_type in {"turn.failed", "error"}:
             return RunStatus.FAILED
         return None
@@ -376,6 +379,30 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
         },
     )()
 
+def test_build_child_env_applies_policy(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        """
+[harness.pi]
+env_policy = "allowlist"
+pass_env = ["PATH", "DROP_ME"]
+unset_env = ["DROP_ME", "OPENAI_API_KEY"]
+env = { OPENAI_API_KEY = "configured", NORMAL = "visible" }
+""".strip(),
+        encoding="utf-8",
+    )
+    prepared = prepare_run("hi", harness="pi", config_file=str(config_file))
+
+    child_env = build_child_env(
+        prepared,
+        inherited_env={"PATH": "/bin", "DROP_ME": "drop", "OTHER": "ignored"},
+    )
+
+    assert child_env["PATH"] == "/bin"
+    assert child_env["NORMAL"] == "visible"
+    assert "OTHER" not in child_env
+    assert "DROP_ME" not in child_env
+    assert "OPENAI_API_KEY" not in child_env
 
 @pytest.fixture
 def fake_harness(monkeypatch: pytest.MonkeyPatch) -> None:

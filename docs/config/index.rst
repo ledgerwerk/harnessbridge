@@ -44,6 +44,13 @@ Example configuration
    tools = ["shell", "web"]
    session_mode = "transient"
 
+   [harness.custom]
+   profile = "local-agent"
+
+   [harness.custom.profiles.local-agent]
+   command = "my-agent"
+   args = ["run"]
+   prompt_arg = "--prompt"
 
 Top-level options
 -----------------
@@ -110,6 +117,12 @@ Common keys supported under ``[harness.<name>]``:
      - ``transient`` or ``persistent``.
    * - ``env``
      - Additional environment variables for child processes.
+   * - ``env_policy``
+     - Child environment policy: ``inherit`` (default), ``clean``, or ``allowlist``.
+   * - ``pass_env``
+     - Environment keys retained when using ``clean`` or ``allowlist``.
+   * - ``unset_env``
+     - Environment keys removed after synthesized and explicit env values are applied.
 
 Provider-specific keys:
 

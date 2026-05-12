@@ -18,6 +18,9 @@ from harnessbridge.config.providers import (
     build_copilot_runtime_config as _build_copilot_runtime_config,
 )
 from harnessbridge.config.providers import (
+    build_custom_runtime_config as _build_custom_runtime_config,
+)
+from harnessbridge.config.providers import (
     build_opencode_runtime_config as _build_opencode_runtime_config,
 )
 from harnessbridge.config.providers import (
@@ -28,6 +31,9 @@ from harnessbridge.config.providers import (
 )
 from harnessbridge.config.providers import (
     copilot_config_payload as _copilot_config_payload,
+)
+from harnessbridge.config.providers import (
+    custom_config_payload as _custom_config_payload,
 )
 from harnessbridge.config.providers import (
     opencode_config_payload as _opencode_config_payload,
@@ -47,6 +53,9 @@ from harnessbridge.config.validation import (
 from harnessbridge.config.validation import optional_int as _optional_int
 from harnessbridge.config.validation import optional_number as _optional_number
 from harnessbridge.config.validation import optional_string as _optional_string
+from harnessbridge.config.validation import (
+    optional_string_list as _optional_string_list,
+)
 from harnessbridge.config.validation import (
     optional_string_table as _optional_string_table,
 )
@@ -73,6 +82,17 @@ class RuntimeField:
     runtime_key: str
     config_key: str
     getter: Callable[[dict[str, Any], Any], Any]
+
+
+def _optional_env_policy(data: dict[str, Any], key: str) -> str | None:
+    value = _optional_string(data, key)
+    if value is None:
+        return None
+    if value in {"inherit", "clean", "allowlist"}:
+        return value
+    from harnessbridge.errors import LaunchError
+
+    raise LaunchError(f"Config key {key!r} must be one of: inherit, clean, allowlist.")
 
 
 _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
@@ -103,7 +123,12 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
     RuntimeField("collect_usage", "collect_usage", _optional_bool),
     RuntimeField("disable_extensions", "disable_extensions", _optional_bool),
     RuntimeField("json_output", "json", _optional_bool),
+    RuntimeField("env_policy", "env_policy", _optional_env_policy),
+    RuntimeField("pass_env", "pass_env", _optional_string_list),
+    RuntimeField("unset_env", "unset_env", _optional_string_list),
 )
+
+
 
 
 def _with_common_extensions(
@@ -273,10 +298,27 @@ def _resolve_pi_extensions(
     return extensions, runtime_config
 
 
+def _resolve_custom_extensions(
+    *,
+    selected_harness_config: dict[str, Any],
+    runtime_config: RuntimeConfig,
+    custom_profile: str | None = None,
+    **_: Any,
+) -> tuple[HarnessExtensions, RuntimeConfig]:
+    custom = _build_custom_runtime_config(
+        profile=custom_profile,
+        selected_harness_config=selected_harness_config,
+    )
+    if runtime_config.model is None and custom.model is not None:
+        runtime_config = replace(runtime_config, model=custom.model)
+    return HarnessExtensions(custom=custom), runtime_config
+
+
 _PROVIDER_RESOLVERS: dict[
     str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]
 ] = {
     "codex": _resolve_codex_extensions,
+    "custom": _resolve_custom_extensions,
     "copilot": _resolve_copilot_extensions,
     "opencode": _resolve_opencode_extensions,
     "pi": _resolve_pi_extensions,
@@ -342,6 +384,7 @@ def resolve_runtime_config(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     config_file: str | None = None,
 ) -> RuntimeConfig:
     del read_roots, write_roots
@@ -401,6 +444,7 @@ def resolve_runtime_config(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        custom_profile=custom_profile,
         config_file=config_file,
     ).runtime_config
 
@@ -464,6 +508,7 @@ def resolve_runtime_context(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
+    custom_profile: str | None = None,
     config_file: str | None = None,
 ) -> ResolvedRuntimeContext:
     del read_roots, write_roots
@@ -523,6 +568,9 @@ def resolve_runtime_context(
         "collect_usage": collect_usage,
         "disable_extensions": disable_extensions,
         "json_output": json_output,
+        "env_policy": None,
+        "pass_env": None,
+        "unset_env": None,
     }
     resolved_runtime_values: dict[str, Any] = {}
     for field in _RUNTIME_FIELDS:
@@ -532,6 +580,12 @@ def resolve_runtime_context(
             explicit_runtime_values[field.runtime_key],
             field.getter,
         )
+    if resolved_runtime_values.get("env_policy") is None:
+        resolved_runtime_values["env_policy"] = "inherit"
+    if resolved_runtime_values.get("pass_env") is None:
+        resolved_runtime_values["pass_env"] = ()
+    if resolved_runtime_values.get("unset_env") is None:
+        resolved_runtime_values["unset_env"] = ()
 
     runtime_config = RuntimeConfig(
         harness=selected_harness,
@@ -657,6 +711,7 @@ def resolve_runtime_context(
             session_dir=pi_session_dir,
             pi_resume=pi_resume,
             offline=pi_offline,
+            custom_profile=custom_profile,
         )
         extensions = _with_common_extensions(
             extensions,
@@ -695,6 +750,8 @@ def provider_settings_payload(
         return _copilot_config_payload(extensions.copilot)
     if harness_name == "pi":
         return _pi_config_payload(extensions.pi)
+    if harness_name == "custom":
+        return _custom_config_payload(extensions.custom)
     return None
 
 

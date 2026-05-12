@@ -112,6 +112,7 @@ class CLIOptions:
     verbosity: VerbosityMode
     run_output_command: bool
     yes: bool
+    custom_profile: str | None = None
 
     @classmethod
     def empty(cls) -> CLIOptions:
@@ -155,6 +156,7 @@ class CLIOptions:
             pi_continue=None,
             pi_resume=None,
             pi_offline=None,
+            custom_profile=None,
             config_file=None,
             cwd=None,
             read_roots=None,
@@ -239,6 +241,7 @@ class CLIOptions:
         pi_continue: bool | None,
         pi_resume: str | None,
         pi_offline: bool | None,
+        custom_profile: str | None = None,
         config_file: Path | None,
         cwd: Path | None,
         read_roots: list[str] | None,
@@ -328,6 +331,7 @@ class CLIOptions:
             pi_continue=pi_continue,
             pi_resume=pi_resume,
             pi_offline=pi_offline,
+            custom_profile=custom_profile,
             config_file=config_file,
             cwd=cwd,
             read_roots=tuple(read_roots) if read_roots else None,
@@ -518,6 +522,7 @@ class _CommonKwargs(TypedDict):
     pi_continue: bool | None
     pi_resume: str | None
     pi_offline: bool | None
+    custom_profile: str | None
     config_file: str | None
     cwd: str | None
     read_roots: tuple[str, ...] | None

@@ -93,6 +93,25 @@ def test_resolve_runtime_config_prefers_cli_values_over_config(tmp_path) -> None
     assert resolved.json_output is False
 
 
+def test_resolve_runtime_config_reads_env_policy_keys(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        """
+[harness.pi]
+env_policy = "allowlist"
+pass_env = ["PATH"]
+unset_env = ["OPENAI_API_KEY"]
+""".strip(),
+        encoding="utf-8",
+    )
+
+    resolved = resolve_runtime_config(harness="pi", config_file=str(config_file))
+
+    assert resolved.env_policy == "allowlist"
+    assert resolved.pass_env == ("PATH",)
+    assert resolved.unset_env == ("OPENAI_API_KEY",)
+
+
 def test_runtime_config_rejects_ingest_section(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(

@@ -6,12 +6,13 @@ from typing import Any
 
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
+from harnessbridge.adapters.custom_support import CustomRuntimeConfig
 from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
 from harnessbridge.adapters.pi_support import PiRuntimeConfig
 from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.models import CaptureStrategy, SessionMode
 
-
+EnvPolicy = str
 @dataclass(slots=True, frozen=True)
 class RuntimeConfig:
     harness: str | None
@@ -35,7 +36,10 @@ class RuntimeConfig:
     collect_usage: bool | None
     disable_extensions: bool | None
     env: dict[str, str] | None
-    json_output: bool | None
+    env_policy: EnvPolicy = "inherit"
+    pass_env: tuple[str, ...] = ()
+    unset_env: tuple[str, ...] = ()
+    json_output: bool | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -57,6 +61,7 @@ class MergedConfig:
 @dataclass(slots=True, frozen=True)
 class HarnessExtensions:
     disable_extensions: bool | None = None
+    custom: CustomRuntimeConfig | None = None
     codex: CodexRuntimeConfig | None = None
     opencode: OpenCodeRuntimeConfig | None = None
     copilot: CopilotRuntimeConfig | None = None

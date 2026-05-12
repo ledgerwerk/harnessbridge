@@ -9,6 +9,12 @@ such as OpenCode, GitHub Copilot CLI, Codex, and Pi. It handles command
 construction, process supervision, timeouts, structured event parsing, output
 capture, usage collection, sessions, previews, and normalized result objects.
 
+## harnessbridge vs orchestrators
+
+`harnessbridge` is a runtime bridge, not an orchestrator. It runs one prompt through one installed CLI harness and returns a normalized result. It does not decompose tasks, manage git worktrees, verify merges, open PRs, or coordinate agent crews.
+
+Tools such as Bernstein can use harnessbridge underneath as a process/runtime layer. harnessbridge can also wrap an orchestrator CLI as an opaque child process, but it will not manage that orchestrator's internal agents or state.
+
 ## Supported harnesses
 
 | Harness | Command | Structured output | Sessions | Usage | Notes |
@@ -17,6 +23,7 @@ capture, usage collection, sessions, previews, and normalized result objects.
 | Copilot | `hbridge copilot run` | yes | yes | no | supports permission presets and URL/tool allow/deny |
 | Codex | `hbridge codex run` | yes | no generic session API | no | supports sandbox/profile/add-dir/config overrides |
 | Pi | `hbridge pi run` | yes | yes | yes | supports provider/thinking/tools |
+| Custom | `hbridge custom run <profile>` | configurable | no | no | declarative argv-based wrapper for local CLI agents |
 
 ## Install
 

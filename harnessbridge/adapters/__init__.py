@@ -10,12 +10,14 @@ from harnessbridge.errors import UnsupportedHarnessError
 
 def _builtin_harnesses() -> dict[str, Harness]:
     from harnessbridge.adapters.codex import CodexHarness
+    from harnessbridge.adapters.custom import CustomHarness
     from harnessbridge.adapters.copilot import CopilotHarness
     from harnessbridge.adapters.opencode import OpenCodeHarness
     from harnessbridge.adapters.pi import PiHarness
 
     return {
         "codex": CodexHarness(),
+        "custom": CustomHarness(),
         "copilot": CopilotHarness(),
         "opencode": OpenCodeHarness(),
         "pi": PiHarness(),

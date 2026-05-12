@@ -113,9 +113,16 @@ class PiRunCliValues:
     resume: str | None
     offline: bool | None
 
+@dataclass(slots=True, frozen=True)
+class CustomRunCliValues:
+    profile: str | None
 
 ProviderRunCliValues = (
-    CodexRunCliValues | CopilotRunCliValues | OpenCodeRunCliValues | PiRunCliValues
+    CodexRunCliValues
+    | CopilotRunCliValues
+    | CustomRunCliValues
+    | OpenCodeRunCliValues
+    | PiRunCliValues
 )
 
 
@@ -217,6 +224,11 @@ def merge_provider_cli_values(
             opencode_disable_claude_code_skills=provider_values.disable_claude_code_skills,
             opencode_disable_default_plugins=provider_values.disable_default_plugins,
             opencode_permission_json=provider_values.permission_json,
+        )
+    if isinstance(provider_values, CustomRunCliValues):
+        return merge_cli_options(
+            options,
+            custom_profile=provider_values.profile,
         )
     return merge_cli_options(
         options,
