@@ -13,6 +13,7 @@ class DebateRole:
     label: str
     stance: str
     client: HarnessClient
+    config_profile: str | None = None
     provider: str | None = None
     thinking: str | None = None
 
@@ -97,13 +98,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model-positive",
-        required=True,
         help="Model for the positive role, for example openai/gpt-5.1.",
     )
     parser.add_argument(
         "--model-negative",
-        required=True,
         help="Model for the negative role, for example anthropic/claude-3-7-sonnet.",
+    )
+    parser.add_argument(
+        "--profile-positive",
+        help="Optional harnessbridge config profile for the positive role.",
+    )
+    parser.add_argument(
+        "--profile-negative",
+        help="Optional harnessbridge config profile for the negative role.",
     )
     parser.add_argument(
         "--provider-positive",
@@ -259,7 +266,8 @@ def make_role(
     *,
     label: str,
     stance: str,
-    model: str,
+    model: str | None,
+    config_profile: str | None,
     provider: str | None,
     thinking: str | None,
     session_mode: str,
@@ -268,12 +276,14 @@ def make_role(
         harness="pi",
         cwd=".",
         model=model,
+        config_profile=config_profile,
         session_mode=session_mode,
     )
     return DebateRole(
         label=label,
         stance=stance,
         client=client,
+        config_profile=config_profile,
         provider=provider,
         thinking=thinking,
     )
@@ -501,11 +511,16 @@ def main() -> int:
         parser.error("--rounds must be at least 1.")
     if args.timeout <= 0:
         parser.error("--timeout must be greater than 0.")
+    if args.model_positive is None and args.profile_positive is None:
+        parser.error("Provide either --model-positive or --profile-positive.")
+    if args.model_negative is None and args.profile_negative is None:
+        parser.error("Provide either --model-negative or --profile-negative.")
 
     positive = make_role(
         label="PI1",
         stance="positive",
         model=args.model_positive,
+        config_profile=args.profile_positive,
         provider=args.provider_positive,
         thinking=args.thinking_positive,
         session_mode=args.session_mode,
@@ -514,6 +529,7 @@ def main() -> int:
         label="PI2",
         stance="negative",
         model=args.model_negative,
+        config_profile=args.profile_negative,
         provider=args.provider_negative,
         thinking=args.thinking_negative,
         session_mode=args.session_mode,

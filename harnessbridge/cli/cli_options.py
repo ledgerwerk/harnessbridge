@@ -73,6 +73,7 @@ class CLIOptions:
     pi_continue: bool | None
     pi_resume: str | None
     pi_offline: bool | None
+    config_profile: str | None
     config_file: Path | None
     cwd: Path | None
     read_roots: tuple[str, ...] | None
@@ -157,6 +158,7 @@ class CLIOptions:
             pi_resume=None,
             pi_offline=None,
             custom_profile=None,
+            config_profile=None,
             config_file=None,
             cwd=None,
             read_roots=None,
@@ -241,6 +243,7 @@ class CLIOptions:
         pi_continue: bool | None,
         pi_resume: str | None,
         pi_offline: bool | None,
+        config_profile: str | None = None,
         custom_profile: str | None = None,
         config_file: Path | None,
         cwd: Path | None,
@@ -331,6 +334,7 @@ class CLIOptions:
             pi_continue=pi_continue,
             pi_resume=pi_resume,
             pi_offline=pi_offline,
+            config_profile=config_profile,
             custom_profile=custom_profile,
             config_file=config_file,
             cwd=cwd,
@@ -465,6 +469,7 @@ class CLIOptions:
             "pi_continue": self.pi_continue,
             "pi_resume": self.pi_resume,
             "pi_offline": self.pi_offline,
+            "config_profile": self.config_profile,
             "config_file": _path_text(self.config_file),
             "cwd": _path_text(self.cwd),
             "read_roots": self.read_roots,
@@ -523,6 +528,7 @@ class _CommonKwargs(TypedDict):
     pi_resume: str | None
     pi_offline: bool | None
     custom_profile: str | None
+    config_profile: str | None
     config_file: str | None
     cwd: str | None
     read_roots: tuple[str, ...] | None

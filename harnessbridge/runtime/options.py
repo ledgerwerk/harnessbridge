@@ -24,6 +24,7 @@ class RunSelectionOptions:
 @dataclass(slots=True, frozen=True)
 class ProcessOptions:
     config_file: str | None
+    config_profile: str | None
     cwd: str | None
     read_roots: tuple[str, ...] | None
     write_roots: tuple[str, ...] | None
@@ -108,6 +109,7 @@ def run_options_from_cli(
         ),
         process=ProcessOptions(
             config_file=_as_text(options.config_file),
+            config_profile=options.config_profile,
             cwd=_as_text(options.cwd),
             read_roots=options.read_roots,
             write_roots=options.write_roots,
@@ -235,6 +237,7 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "pi_offline": options.provider.pi_offline,
         "custom_profile": options.provider.custom_profile,
         "config_file": options.process.config_file,
+        "config_profile": options.process.config_profile,
         "cwd": options.process.cwd,
         "read_roots": options.process.read_roots,
         "write_roots": options.process.write_roots,

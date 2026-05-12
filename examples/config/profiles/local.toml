@@ -1,0 +1,10 @@
+[harness.custom]
+profile = "local-agent"
+
+[harness.custom.profiles.local-agent]
+command = "my-agent"
+args = ["run"]
+prompt_arg = "--prompt"
+model_arg = "--model"
+model = "fast-model"
+structured_output = "none"

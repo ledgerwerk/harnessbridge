@@ -50,8 +50,9 @@ Each supported harness has its own subcommand for running prompts:
 ``hbridge pi run [OPTIONS] PROMPT``
     Run a prompt through Pi.
 
-``hbridge custom run PROFILE [OPTIONS] PROMPT``
-    Run a prompt through a declarative custom harness profile configured in ``[harness.custom.profiles.<profile>]``.
+``hbridge custom run [OPTIONS] PROMPT``
+    Run a prompt through a declarative custom harness profile selected with
+    ``--custom-profile`` inside the active harnessbridge config profile.
 
 
 Provider-specific examples
@@ -73,8 +74,9 @@ Provider-specific examples
 .. code-block:: bash
 
    hbridge codex run \
+     --profile review \
      --sandbox workspace-write \
-     --profile default \
+     --codex-profile default \
      --add-dir ../shared \
      --config-override sandbox_policy.network_access=enabled \
      "Fix failing tests without editing unrelated files."
@@ -105,7 +107,7 @@ Provider-specific examples
 
 .. code-block:: bash
 
-   hbridge custom run local-agent --dry-run "Fix failing tests."
+   hbridge custom run --profile local --custom-profile local-agent --dry-run "Fix failing tests."
 
 Common run options
 ~~~~~~~~~~~~~~~~~~
@@ -115,6 +117,9 @@ Common run options
 
 ``--timeout SECONDS``
     Maximum run duration in seconds.
+
+``--profile NAME``
+    Select the harnessbridge config profile loaded from ``profiles/<name>.toml``.
 
 ``--session-mode MODE``
     One of ``transient`` (default) or ``persistent``.

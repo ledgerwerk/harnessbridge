@@ -338,7 +338,9 @@ class FakeCapture:
 
 def _resolved_runtime_context(**runtime_overrides: Any) -> object:
     primary_config_root = runtime_overrides.pop("primary_config_root", None)
+    discovered_config_files = runtime_overrides.pop("discovered_config_files", ())
     extensions = runtime_overrides.pop("extensions", HarnessExtensions())
+    selected_profile = runtime_overrides.pop("selected_profile", None)
     runtime_config = type(
         "ResolvedRuntimeConfig",
         (),
@@ -372,7 +374,12 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
         (),
         {
             "primary_config_root": primary_config_root,
-            "discovered_config_files": (),
+            "discovered_config_files": discovered_config_files,
+            "merged_config": type(
+                "MergedConfig",
+                (),
+                {"selected_profile": selected_profile, "layers": ()},
+            )(),
             "runtime_config": runtime_config,
             "extensions": extensions,
             "source_for": lambda self, key: None,
@@ -381,7 +388,18 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
 
 def test_build_child_env_applies_policy(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
+    profiles_dir = tmp_path / "profiles"
+    profiles_dir.mkdir()
     config_file.write_text(
+        """
+default_harness = "pi"
+
+[default_profile]
+pi = "readonly"
+""".strip(),
+        encoding="utf-8",
+    )
+    (profiles_dir / "readonly.toml").write_text(
         """
 [harness.pi]
 env_policy = "allowlist"
@@ -831,14 +849,20 @@ def test_prepare_run_re_resolves_harness_specific_model_from_command_harness(
 ) -> None:
     config_file = tmp_path / "config.toml"
     commands_dir = tmp_path / "commands"
+    profiles_dir = tmp_path / "profiles"
     commands_dir.mkdir()
+    profiles_dir.mkdir()
     config_file.write_text(
         "\n".join(
             [
-                "[harness.codex]",
-                'model = "gpt-5"',
+                "[default_profile]",
+                'codex = "review"',
             ]
         ),
+        encoding="utf-8",
+    )
+    (profiles_dir / "review.toml").write_text(
+        '[harness.codex]\nmodel = "gpt-5"\n',
         encoding="utf-8",
     )
     (commands_dir / "test.md").write_text(
@@ -972,21 +996,29 @@ def test_prepare_run_resolves_config_relative_paths_from_declaring_file(
 
     monkeypatch.setattr(
         f"{_SUP_MOD}.resolve_runtime_context",
-        lambda **kwargs: type(
-            "RuntimeContext",
-            (),
-            {
-                "runtime_config": _resolved_runtime_context(
-                    harness="codex",
-                    cwd="workspace",
-                    prompt_template_file="templates/review.md",
-                    done_file="artifacts/done.json",
-                ).runtime_config,
-                "primary_config_root": config_root,
-                "discovered_config_files": (config_file,),
-                "source_for": lambda self, key: config_file,
-            },
-        )(),
+        lambda **kwargs: (
+            lambda ctx: type(
+                "RuntimeContext",
+                (),
+                {
+                    "runtime_config": ctx.runtime_config,
+                    "primary_config_root": ctx.primary_config_root,
+                    "discovered_config_files": ctx.discovered_config_files,
+                    "merged_config": ctx.merged_config,
+                    "extensions": ctx.extensions,
+                    "source_for": lambda self, key: config_file,
+                },
+            )()
+        )(
+            _resolved_runtime_context(
+                harness="codex",
+                cwd="workspace",
+                prompt_template_file="templates/review.md",
+                done_file="artifacts/done.json",
+                primary_config_root=config_root,
+                discovered_config_files=(config_file,),
+            )
+        ),
     )
 
     prepared = prepare_run(prompt="fix it")
@@ -1142,10 +1174,16 @@ def test_run_once_merges_synthesized_harness_env_before_runtime_env(
         "\n".join(
             [
                 'default_harness = "codex"',
-                "[harness.codex]",
-                'env = { FROM_CONFIG = "config", SHARED = "config" }',
+                "",
+                "[default_profile]",
+                'codex = "review"',
             ]
         ),
+        encoding="utf-8",
+    )
+    (config_root / "profiles").mkdir()
+    (config_root / "profiles" / "review.toml").write_text(
+        '[harness.codex]\nenv = { FROM_CONFIG = "config", SHARED = "config" }\n',
         encoding="utf-8",
     )
     process = FakeProcess(poll_results=[0])

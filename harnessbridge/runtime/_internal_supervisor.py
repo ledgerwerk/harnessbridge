@@ -217,6 +217,7 @@ class PreparedRun:
     command_display: str
     resolved_config_files: tuple[str, ...]
     resolved_primary_config_root: str | None
+    resolved_config_profile: str | None
     resolved_value_sources: dict[str, ResolvedValueSource]
     synthesized_harness_env: dict[str, str]
     synthesized_provider_env: dict[str, str]
@@ -245,6 +246,7 @@ def _execute_run(  # noqa: C901
     session_mode: SessionMode | None = None,
     disable_extensions: bool | None = None,
     config_file: str | None = None,
+    config_profile: str | None = None,
     cwd: str | None = None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
@@ -458,6 +460,7 @@ def _execute_run(  # noqa: C901
             session_mode=session_mode,
             disable_extensions=disable_extensions,
             config_file=config_file,
+            config_profile=config_profile,
             cwd=cwd,
             read_roots=read_roots,
             write_roots=write_roots,
@@ -1104,6 +1107,7 @@ def run_once(
     session_mode: SessionMode | None = None,
     disable_extensions: bool | None = None,
     config_file: str | None = None,
+    config_profile: str | None = None,
     cwd: str | None = None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
@@ -1174,6 +1178,7 @@ def run_once(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         config_file=config_file,
+        config_profile=config_profile,
         cwd=cwd,
         read_roots=read_roots,
         write_roots=write_roots,
@@ -1252,6 +1257,7 @@ def run_stream(
     session_mode: SessionMode | None = None,
     disable_extensions: bool | None = None,
     config_file: str | None = None,
+    config_profile: str | None = None,
     cwd: str | None = None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
@@ -1318,6 +1324,7 @@ def run_stream(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         config_file=config_file,
+        config_profile=config_profile,
         cwd=cwd,
         read_roots=read_roots,
         write_roots=write_roots,
@@ -1387,6 +1394,7 @@ def prepare_run(
     session_mode: SessionMode | None = None,
     disable_extensions: bool | None = None,
     config_file: str | None = None,
+    config_profile: str | None = None,
     cwd: str | None = None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
@@ -1499,6 +1507,7 @@ def prepare_run(
         pi_resume=pi_resume,
         pi_offline=pi_offline,
         custom_profile=custom_profile,
+        config_profile=config_profile,
         config_file=config_file,
     )
     initial_runtime_config = runtime_context.runtime_config
@@ -1606,6 +1615,7 @@ def prepare_run(
         pi_resume=pi_resume,
         pi_offline=pi_offline,
         custom_profile=custom_profile,
+        config_profile=config_profile,
         config_file=config_file,
     )
     extensions = getattr(runtime_context, "extensions", HarnessExtensions())
@@ -1675,6 +1685,7 @@ def prepare_run(
             if runtime_context.primary_config_root is not None
             else None
         ),
+        resolved_config_profile=runtime_context.merged_config.selected_profile,
         resolved_value_sources=dict(
             getattr(runtime_context, "resolved_value_sources", {})
         ),
@@ -1748,6 +1759,7 @@ def _overlay_command_runtime_context(
     pi_resume: str | None,
     pi_offline: bool | None,
     config_file: str | None,
+    config_profile: str | None,
 ) -> ResolvedRuntimeContext:
     del cwd, timeout, done_file, prompt_template_file
     del poll_interval_seconds, terminate_grace_seconds, kill_grace_seconds
@@ -1829,6 +1841,7 @@ def _overlay_command_runtime_context(
         pi_resume=pi_resume,
         pi_offline=pi_offline,
         custom_profile=custom_profile,
+        config_profile=config_profile,
         config_file=config_file,
     )
     overlay_runtime_config = overlay_context.runtime_config
@@ -1960,6 +1973,7 @@ def build_dry_run_payload(
             "write_roots": list(prepared.resolved_write_roots) or None,
         },
         "config": {
+            "selected_profile": prepared.resolved_config_profile,
             "discovered_config_files": list(prepared.resolved_config_files),
             "primary_config_root": prepared.resolved_primary_config_root,
             "value_sources": _prepared_value_sources(prepared),
@@ -2016,6 +2030,7 @@ def build_preview(
     session_mode: SessionMode | None = None,
     disable_extensions: bool | None = None,
     config_file: str | None = None,
+    config_profile: str | None = None,
     cwd: str | None = None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
@@ -2081,6 +2096,7 @@ def build_preview(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         config_file=config_file,
+        config_profile=config_profile,
         cwd=cwd,
         read_roots=read_roots,
         write_roots=write_roots,

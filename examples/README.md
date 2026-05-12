@@ -73,9 +73,9 @@ Why this demo works:
 ## Directory layout
 
 ```text
-examples/
-  README.md               ← you are here
-  python/
+  examples/
+    README.md               ← you are here
+    python/
     basic_run.py          ← HarnessClient: typed result, status, usage, best_text
     stream_events.py      ← Runner.stream(): drive a custom log/dashboard
     preview_command.py    ← client.preview(): dry-run from Python
@@ -83,7 +83,11 @@ examples/
     two_pi_debate.py      ← experimental two-role Pi debate with markdown output
     coding_window.py      ← CodingWindow: bounded multi-step work
   config/
-    harnessbridge.toml    ← scoped defaults for all four harnesses
+    config.toml           ← default harness + default profile mapping
+    profiles/
+      readonly.toml       ← shared Pi/OpenCode/Copilot defaults
+      review.toml         ← Codex-focused review defaults
+      local.toml          ← custom harness profile example
   commands/
     review.md             ← slash command: review selected files
     fix-tests.md          ← slash command: run tests and fix the first failure
@@ -122,6 +126,9 @@ python examples/python/two_pi_debate.py \
   --out .hbridge/debate.md
 ```
 
+You can also load per-role harnessbridge config with
+`--profile-positive` and `--profile-negative`.
+
 Operational notes:
 
 - safe defaults keep extensions disabled and Pi tools off unless `--allow-tools`
@@ -148,8 +155,9 @@ hbridge pi run \
 
 ```bash
 hbridge codex run \
+  --profile review \
   --sandbox workspace-write \
-  --profile default \
+  --codex-profile default \
   --add-dir ../shared \
   --config-override sandbox_policy.network_access=enabled \
   "Fix failing tests without editing unrelated files."
@@ -181,13 +189,14 @@ hbridge copilot run \
 
 ## Configuration
 
-`config/harnessbridge.toml` shows all four harnesses configured with scoped defaults.
-Run-affecting defaults live under `[harness.<name>]`, not at top level.
+`config/config.toml` selects the default harness and per-harness default profiles.
+Run-affecting defaults live in `config/profiles/*.toml`.
 
 ```bash
 hbridge config show
 hbridge config trace
 hbridge config why model
+hbridge config profiles
 hbridge config doctor
 ```
 

@@ -71,6 +71,7 @@ _INT_KEYS = (
 )
 _BOOL_KEYS = ("collect_events", "collect_usage", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
+_DEFAULT_PROFILE_KEY = "default_profile"
 _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
     "model",
     "agent_name",
@@ -101,6 +102,10 @@ _FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS = (
     "codex",
     "custom",
 )
+_ROOT_HARNESS_SECTION_ERROR = (
+    "Config section [harness.<name>] is no longer supported in "
+    "{config_path}. Move run settings to profiles/<profile>.toml."
+)
 
 
 def _validate_runtime_keys(
@@ -130,13 +135,7 @@ def _validate_runtime_keys(
     _require_optional_string_list(config, "unset_env", source=source)
 
 
-def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
-    _require_optional_string(data, "default_harness", source=str(config_path))
-    if _PROVIDER_TABLE_KEY in data and not isinstance(data[_PROVIDER_TABLE_KEY], dict):
-        raise LaunchError(
-            f"Config key 'harness' is no longer supported at top level in "
-            f"{config_path}. Use 'default_harness' instead."
-        )
+def _validate_removed_sections(data: dict[str, Any], config_path: Path) -> None:
     if _REMOVED_PROVIDER_TABLE_KEY in data:
         raise LaunchError(
             f"Config section [harnesses] is no longer supported in {config_path}. "
@@ -167,6 +166,9 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
             "Config section [ingest] is no longer supported in harnessbridge. "
             "Use taskingest configuration instead."
         )
+
+
+def _validate_harness_table(data: dict[str, Any], config_path: Path) -> None:
     harnesses = data.get(_PROVIDER_TABLE_KEY)
     if harnesses is None:
         return
@@ -214,3 +216,38 @@ def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
                 source=source,
                 required=True,
             )
+
+
+def validate_base_config_data(data: dict[str, Any], config_path: Path) -> None:
+    _require_optional_string(data, "default_harness", source=str(config_path))
+    _require_optional_string_table(data, _DEFAULT_PROFILE_KEY, source=str(config_path))
+    harnesses = data.get(_PROVIDER_TABLE_KEY)
+    if harnesses is not None:
+        if not isinstance(harnesses, dict):
+            raise LaunchError(
+                f"Config key 'harness' is no longer supported at top level in "
+                f"{config_path}. Use 'default_harness' instead."
+            )
+        raise LaunchError(
+            _ROOT_HARNESS_SECTION_ERROR.format(config_path=config_path)
+        )
+    _validate_removed_sections(data, config_path)
+
+
+def validate_profile_config_data(data: dict[str, Any], config_path: Path) -> None:
+    if "default_harness" in data:
+        raise LaunchError(
+            "Config key 'default_harness' is not supported in profile files: "
+            f"{config_path}"
+        )
+    if _DEFAULT_PROFILE_KEY in data:
+        raise LaunchError(
+            "Config section [default_profile] is not supported in profile files: "
+            f"{config_path}"
+        )
+    _validate_removed_sections(data, config_path)
+    _validate_harness_table(data, config_path)
+
+
+def validate_config_data(data: dict[str, Any], config_path: Path) -> None:
+    validate_base_config_data(data, config_path)

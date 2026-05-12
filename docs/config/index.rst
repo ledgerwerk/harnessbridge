@@ -7,7 +7,8 @@ harnessbridge uses a TOML config file for stable defaults. Create one with:
 
    hbridge config init
 
-This creates ``harnessbridge.toml`` in the current directory.
+This creates a config root with ``config.toml`` and example
+``profiles/*.toml`` files.
 
 
 Config file location
@@ -16,9 +17,9 @@ Config file location
 harnessbridge looks for config in this order:
 
 1. ``--config-file`` CLI option
-2. ``HBRIDGE_CONFIG`` environment variable
-3. ``./harnessbridge.toml``
-4. ``~/.config/harnessbridge/harnessbridge.toml``
+2. ``HARNESSBRIDGE_CONFIG_DIR`` environment variable
+3. ``./.harnessbridge/config.toml``
+4. ``~/.config/harnessbridge/config.toml``
 
 
 Example configuration
@@ -26,8 +27,16 @@ Example configuration
 
 .. code-block:: toml
 
+   # config.toml
    default_harness = "opencode"
 
+   [default_profile]
+   opencode = "readonly"
+   copilot = "readonly"
+   pi = "readonly"
+   custom = "local"
+
+   # profiles/readonly.toml
    [harness.opencode]
    model = "github-copilot/gpt-5-mini"
    timeout = 300
@@ -35,15 +44,18 @@ Example configuration
    title_prefix = "rtd"
    disable_autocompact = true
 
+   # profiles/readonly.toml
    [harness.copilot]
    permission_preset = "allow-all-tools"
    add_dirs = ["../shared"]
 
+   # profiles/readonly.toml
    [harness.pi]
    provider = "openai"
    tools = ["shell", "web"]
    session_mode = "transient"
 
+   # profiles/local.toml
    [harness.custom]
    profile = "local-agent"
 
@@ -58,17 +70,19 @@ Top-level options
 ``default_harness``
     Default harness to use when no CLI/API harness override is provided.
 
-``[harness.<name>]``
-    Harness-scoped runtime and provider settings.
+``[default_profile]``
+    Mapping from harness name to the default profile name loaded from
+    ``profiles/<name>.toml`` for that harness.
 
-Top-level run settings are intentionally not supported. Configure run-affecting
-values under ``[harness.<name>]`` instead.
+Root ``config.toml`` intentionally does not accept run-affecting
+``[harness.<name>]`` sections. Put harness-scoped runtime and provider settings
+in profile files instead.
 
 
-Harness-scoped key reference
-----------------------------
+Profile file key reference
+--------------------------
 
-Common keys supported under ``[harness.<name>]``:
+Common keys supported under ``[harness.<name>]`` inside profile files:
 
 .. list-table::
    :header-rows: 1
@@ -126,7 +140,7 @@ Common keys supported under ``[harness.<name>]``:
 
 Provider-specific keys:
 
-``[harness.codex]``
+   ``[harness.codex]``
    ``ephemeral``, ``sandbox``, ``profile``, ``add_dirs``,
    ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
 
@@ -140,7 +154,7 @@ Provider-specific keys:
    ``disable_autocompact``, ``disable_claude_code_skills``,
    ``disable_default_plugins``, ``permission_json``.
 
-``[harness.pi]``
+   ``[harness.pi]``
    ``provider``, ``thinking``, ``tools``, ``no_tools``, ``no_session``,
    ``session_dir``, ``continue``, ``resume``, ``offline``.
 
@@ -150,8 +164,8 @@ Provider examples
 
 .. code-block:: bash
 
-   # Codex: workspace sandbox + profile + extra read roots
-   hbridge codex run --sandbox workspace-write --profile default --add-dir ../shared "Fix tests"
+   # Codex: config profile + provider profile + extra read roots
+   hbridge codex run --profile review --sandbox workspace-write --codex-profile default --add-dir ../shared "Fix tests"
 
    # Pi: provider and reasoning/tool controls
    hbridge pi run --provider openai --thinking high --tool shell "Refactor parser"
@@ -176,6 +190,9 @@ Inspecting resolved config
 
    # Explain a specific value
    hbridge config why model
+
+   # List discovered config profiles
+   hbridge config profiles
 
    # Print a full example config
    hbridge config example

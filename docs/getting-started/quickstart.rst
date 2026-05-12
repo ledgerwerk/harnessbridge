@@ -61,6 +61,18 @@ Why this demo works:
 - ``--disable-extensions`` — global safety switch
 - ``--present-live`` + artifact flags — live progress and replayable evidence
 
+Reusable config
+---------------
+
+If you want reusable defaults, scaffold a project config root:
+
+.. code-block:: bash
+
+   hbridge config init --project
+
+This creates ``.harnessbridge/config.toml`` plus example
+``.harnessbridge/profiles/*.toml`` files.
+
 
 Python API quick start
 ----------------------

@@ -30,6 +30,7 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         model="gpt-5",
         agent_name="build",
         variant="high",
+        config_profile="review",
         session_mode="persistent",
         disable_extensions=True,
         title="title",
@@ -109,6 +110,7 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
     assert options.event_filter == ("turn.completed", "turn.started")
     assert event_filter_set(options) == frozenset({"turn.completed", "turn.started"})
     assert effective_live_view(options) == "events"
+    assert options.config_profile == "review"
     assert options.session_mode == "persistent"
     assert options.disable_extensions is True
     assert options.run_output_command is True
@@ -129,6 +131,7 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
     options = replace(
         CLIOptions.empty(),
         harness="codex",
+        config_profile="review",
         env_file=env_file,
         env_items=("FROM_CLI=cli", "SHARED=cli"),
         show_events=True,
@@ -146,6 +149,7 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
         "FROM_CLI": "cli",
         "SHARED": "cli",
     }
+    assert runtime_kwargs["config_profile"] == "review"
     assert runtime_kwargs["collect_events"] is None
     assert runtime_kwargs["collect_usage"] is True
     assert runtime_kwargs["read_roots"] == ("/repo/read",)

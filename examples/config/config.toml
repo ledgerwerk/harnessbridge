@@ -1,0 +1,8 @@
+default_harness = "pi"
+
+[default_profile]
+pi = "readonly"
+opencode = "readonly"
+copilot = "readonly"
+codex = "review"
+custom = "local"

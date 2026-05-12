@@ -95,6 +95,15 @@ TitleOpt = Annotated[
     ),
 ]
 
+ConfigProfileOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        help="Harnessbridge config profile from profiles/<name>.toml.",
+        rich_help_panel=RUN_PANEL,
+    ),
+]
+
 # --- Process/runtime ---
 
 CwdOpt = Annotated[
@@ -489,11 +498,19 @@ CodexSandboxOpt = Annotated[
 CodexProfileOpt = Annotated[
     str | None,
     typer.Option(
-        "--profile",
         "--codex-profile",
         help="Codex configuration profile to activate.",
         rich_help_panel=RUN_PANEL,
         hidden=False,
+    ),
+]
+
+CustomProfileOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--custom-profile",
+        help="Custom harness profile name from [harness.custom.profiles].",
+        rich_help_panel=RUN_PANEL,
     ),
 ]
 

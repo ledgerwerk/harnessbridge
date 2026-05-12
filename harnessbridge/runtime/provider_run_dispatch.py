@@ -25,6 +25,7 @@ class CommonRunCliValues:
     session_mode: SessionMode | None
     disable_extensions: bool | None
     title: str | None
+    config_profile: str | None
     cwd: Path | None
     timeout: float | None
     done_file: Path | None
@@ -141,6 +142,7 @@ def merge_common_run_cli_values(
         session_mode=values.session_mode,
         disable_extensions=values.disable_extensions,
         title=values.title,
+        config_profile=values.config_profile,
         cwd=values.cwd,
         timeout=values.timeout,
         done_file=values.done_file,

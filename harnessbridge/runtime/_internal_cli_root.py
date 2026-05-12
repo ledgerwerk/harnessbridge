@@ -53,6 +53,8 @@ from harnessbridge.cli.cli_param_defs import (
     CodexSandboxOpt,
     CollectEventsOpt,
     CollectUsageOpt,
+    ConfigProfileOpt,
+    CustomProfileOpt,
     CwdOpt,
     DisableExtensionsOpt,
     DoneFileOpt,
@@ -244,6 +246,7 @@ __all__ = [
 def opencode_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
@@ -339,6 +342,7 @@ def opencode_run_command(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         title=title,
+        config_profile=profile,
         cwd=cwd,
         timeout=timeout,
         done_file=done_file,
@@ -403,6 +407,7 @@ def opencode_run_command(
 def copilot_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
     variant: VariantOpt = None,
@@ -507,6 +512,7 @@ def copilot_run_command(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         title=title,
+        config_profile=profile,
         cwd=cwd,
         timeout=timeout,
         done_file=done_file,
@@ -574,6 +580,7 @@ def copilot_run_command(
 def pi_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
@@ -646,6 +653,7 @@ def pi_run_command(
         session_mode=session_mode,
         disable_extensions=resolved_disable_extensions,
         title=title,
+        config_profile=profile,
         cwd=cwd,
         timeout=timeout,
         done_file=done_file,
@@ -712,6 +720,7 @@ def pi_run_command(
 def codex_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
@@ -770,6 +779,7 @@ def codex_run_command(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         title=title,
+        config_profile=profile,
         cwd=cwd,
         timeout=timeout,
         done_file=done_file,
@@ -834,13 +844,8 @@ def codex_run_command(
 @custom_app.command("run")
 def custom_run_command(
     ctx: typer.Context,
-    profile: Annotated[
-        str | None,
-        typer.Argument(
-            help="Custom harness profile name from [harness.custom.profiles]."
-        ),
-    ] = None,
     prompt: PromptArg = None,
+    profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
     session_mode: SessionModeOpt = None,
@@ -885,6 +890,7 @@ def custom_run_command(
     run_output_command: RunOutputCommandOpt = False,
     yes: YesOpt = False,
     dry_run: DryRunOpt = False,
+    custom_profile: CustomProfileOpt = None,
 ) -> None:
     common = CommonRunCliValues(
         model=model,
@@ -893,6 +899,7 @@ def custom_run_command(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         title=title,
+        config_profile=profile,
         cwd=cwd,
         timeout=timeout,
         done_file=done_file,
@@ -938,7 +945,7 @@ def custom_run_command(
         prompt=prompt,
         harness="custom",
         common=common,
-        provider=CustomRunCliValues(profile=profile),
+        provider=CustomRunCliValues(profile=custom_profile),
         run_prompt_with_options=_run_prompt_with_options,
         dry_run_with_options=_dry_run_with_options,
     )
@@ -1280,6 +1287,14 @@ def main(
         typer.Option(
             "--pi-offline/--no-pi-offline",
             help="Enable or disable PI offline startup mode.",
+            hidden=True,
+        ),
+    ] = None,
+    config_profile: Annotated[
+        str | None,
+        typer.Option(
+            "--profile",
+            help="Harnessbridge config profile from profiles/<name>.toml.",
             hidden=True,
         ),
     ] = None,
@@ -1637,6 +1652,7 @@ def main(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
+        config_profile=config_profile,
         config_file=config_file,
         cwd=cwd,
         read_roots=read_roots,

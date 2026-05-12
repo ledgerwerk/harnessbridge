@@ -10,8 +10,10 @@ from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
+import harnessbridge.config as config_module
 from harnessbridge import __version__
 from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.adapters.copilot_sessions import CopilotSession
@@ -57,6 +59,46 @@ def _make_runner() -> CliRunner:
 
 runner = _make_runner()
 _ORIGINAL_SUBPROCESS_POPEN = subprocess.Popen
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cli_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    global_root = tmp_path / "global-config"
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG_ROOT", global_root)
+    monkeypatch.setattr(
+        config_module,
+        "DEFAULT_CONFIG_FILE",
+        global_root / "config.toml",
+    )
+    monkeypatch.setattr(config_module, "LOCAL_CONFIG_DIR_NAME", ".absent-harnessbridge")
+    monkeypatch.delenv(config_module.CUSTOM_CONFIG_DIR_ENV, raising=False)
+
+
+def _write_cli_profiled_config(
+    root: Path,
+    *,
+    harness: str,
+    profile: str,
+    profile_body: str,
+) -> Path:
+    (root / "profiles").mkdir(parents=True, exist_ok=True)
+    config_file = root / "config.toml"
+    config_file.write_text(
+        "\n".join(
+            [
+                f'default_harness = "{harness}"',
+                "",
+                "[default_profile]",
+                f'{harness} = "{profile}"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (root / "profiles" / f"{profile}.toml").write_text(
+        f"{profile_body.strip()}\n",
+        encoding="utf-8",
+    )
+    return config_file
 
 
 class FakeCLIAdapter(BaseHarness):
@@ -323,6 +365,7 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "pi_continue": None,
         "pi_resume": None,
         "pi_offline": None,
+        "config_profile": None,
         "config_file": None,
         "cwd": None,
         "read_roots": None,
@@ -362,6 +405,7 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "verbosity": "normal",
         "run_output_command": False,
         "yes": False,
+        "custom_profile": None,
     }
     values.update(overrides)
     return CLIOptions(**values)
@@ -459,12 +503,21 @@ def test_file_command_reads_stdin(monkeypatch) -> None:
 
 def test_global_options_are_forwarded(monkeypatch, tmp_path) -> None:
     config_file = tmp_path / "config.toml"
+    profiles_dir = tmp_path / "profiles"
     prompt_template_file = tmp_path / "prompt_template.md"
     env_file = tmp_path / ".env"
     stdout_transcript = tmp_path / "stdout.log"
     stderr_transcript = tmp_path / "stderr.log"
     event_transcript = tmp_path / "events.jsonl"
     config_file.write_text("", encoding="utf-8")
+    profiles_dir.mkdir()
+    (profiles_dir / "review.toml").write_text(
+        """
+[harness.codex]
+model = "gpt-5"
+""".strip(),
+        encoding="utf-8",
+    )
     prompt_template_file.write_text("{{prompt}}", encoding="utf-8")
     env_file.write_text("FROM_FILE=file\nSHARED=file\n", encoding="utf-8")
     captured: dict[str, object] = {}
@@ -486,6 +539,8 @@ def test_global_options_are_forwarded(monkeypatch, tmp_path) -> None:
             "build",
             "--variant",
             "high",
+            "--profile",
+            "review",
             "--config-file",
             str(config_file),
             "--prompt-template-file",
@@ -521,6 +576,7 @@ def test_global_options_are_forwarded(monkeypatch, tmp_path) -> None:
     assert captured["model"] == "gpt-4"
     assert captured["agent_name"] == "build"
     assert captured["variant"] == "high"
+    assert captured["config_profile"] == "review"
     assert captured["config_file"] == str(config_file)
     assert captured["prompt_template_file"] == str(prompt_template_file)
     assert captured["stdout_transcript_path"] == str(stdout_transcript)
@@ -1026,8 +1082,15 @@ def test_config_show_lists_discovered_layers_and_harness_env(
     config_root = tmp_path / "config-root"
     harness_root = config_root / "harnesses" / "codex"
     harness_root.mkdir(parents=True)
-    config_file = config_root / "config.toml"
-    config_file.write_text('default_harness = "codex"', encoding="utf-8")
+    config_file = _write_cli_profiled_config(
+        config_root,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
     monkeypatch.setattr(
         "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
     )
@@ -1037,7 +1100,9 @@ def test_config_show_lists_discovered_layers_and_harness_env(
     assert result.exit_code == 0
     assert "config files:" in result.stdout
     assert str(config_file.resolve()) in result.stdout
+    assert str((config_root / "profiles" / "review.toml").resolve()) in result.stdout
     assert f"primary_config_root: {config_root.resolve()}" in result.stdout
+    assert "selected_profile: review" in result.stdout
     assert "CODEX_HOME" in result.stdout
 
 
@@ -1048,8 +1113,15 @@ def test_config_show_json_includes_layers_and_primary_root(
     config_root = tmp_path / "config-root"
     harness_root = config_root / "harnesses" / "codex"
     harness_root.mkdir(parents=True)
-    config_file = config_root / "config.toml"
-    config_file.write_text('default_harness = "codex"', encoding="utf-8")
+    config_file = _write_cli_profiled_config(
+        config_root,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
     monkeypatch.setattr(
         "harnessbridge.cli.cli_config.get_harness", lambda name: FakeCLIAdapter(name)
     )
@@ -1061,9 +1133,86 @@ def test_config_show_json_includes_layers_and_primary_root(
 
     assert result.exit_code == 0
     payload = json.loads(result.stdout)
-    assert payload["discovered_config_files"] == [str(config_file.resolve())]
+    assert payload["selected_profile"] == "review"
+    assert payload["config_profile"] == "review"
+    assert payload["discovered_config_files"] == [
+        str(config_file.resolve()),
+        str((config_root / "profiles" / "review.toml").resolve()),
+    ]
     assert payload["primary_config_root"] == str(config_root.resolve())
     assert payload["harness_config_env"] == {"CODEX_HOME": str(harness_root)}
+
+
+def test_config_profiles_lists_discovered_profiles(tmp_path) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+
+        [harness.pi]
+        model = "openai/gpt-5"
+        provider = "openai"
+        """,
+    )
+    (tmp_path / "profiles" / "readonly.toml").write_text(
+        """
+[harness.copilot]
+model = "gpt-5"
+""".strip(),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "--output", "json", "config", "profiles"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "config_profiles"
+    assert [item["name"] for item in payload["profiles"]] == ["readonly", "review"]
+    assert payload["profiles"][1]["harnesses"] == ["codex", "pi"]
+
+
+def test_config_profiles_can_filter_by_harness(tmp_path) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
+    (tmp_path / "profiles" / "readonly.toml").write_text(
+        """
+[harness.pi]
+model = "openai/gpt-5"
+provider = "openai"
+""".strip(),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "config",
+            "profiles",
+            "--harness",
+            "codex",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert [item["name"] for item in payload["profiles"]] == ["review"]
 
 
 def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
@@ -1078,6 +1227,9 @@ def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
     assert (config_root / "harnesses" / "copilot").is_dir()
     assert (config_root / "harnesses" / "opencode").is_dir()
     assert (config_root / "harnesses" / "pi").is_dir()
+    assert (config_root / "profiles").is_dir()
+    assert (config_root / "profiles" / "readonly.toml").exists()
+    assert (config_root / "profiles" / "review.toml").exists()
     assert (config_root / "templates").is_dir()
     assert (config_root / "commands").is_dir()
     dry_run = runner.invoke(
@@ -1095,18 +1247,15 @@ def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
 
 
 def test_config_doctor_reports_pi_session_conflict(tmp_path) -> None:
-    config_file = tmp_path / "harnessbridge.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "pi"',
-                "",
-                "[harness.pi]",
-                'session_mode = "transient"',
-                'session_dir = ".harnessbridge/pi-sessions"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="pi",
+        profile="readonly",
+        profile_body="""
+        [harness.pi]
+        session_mode = "transient"
+        session_dir = ".harnessbridge/pi-sessions"
+        """,
     )
 
     result = runner.invoke(
@@ -1188,10 +1337,14 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
 
 
 def test_preview_prompt_includes_disable_extensions_from_config(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        'default_harness = "codex"\n[harness.codex]\ndisable_extensions = true\n',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        disable_extensions = true
+        """,
     )
 
     result = runner.invoke(
@@ -1590,17 +1743,15 @@ def test_replay_result_file_can_emit_jsonl(tmp_path) -> None:
 
 
 def test_config_show_prints_resolved_values(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                'model = "gpt-4"',
-                'prompt_template_file = "template.md"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-4"
+        prompt_template_file = "template.md"
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -1614,10 +1765,14 @@ def test_config_show_prints_resolved_values(tmp_path) -> None:
 
 
 def test_config_show_prints_json(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        'default_harness = "codex"\n[harness.codex]\njson = true',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        json = true
+        """,
     )
 
     result = runner.invoke(
@@ -1630,21 +1785,19 @@ def test_config_show_prints_json(tmp_path) -> None:
 
 
 def test_config_show_includes_runtime_knobs(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                'capture_strategy = "tail"',
-                "max_stdout_bytes = 100",
-                "max_stderr_bytes = 200",
-                "max_combined_output_bytes = 300",
-                "collect_events = true",
-                "collect_usage = true",
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        capture_strategy = "tail"
+        max_stdout_bytes = 100
+        max_stderr_bytes = 200
+        max_combined_output_bytes = 300
+        collect_events = true
+        collect_usage = true
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -1657,19 +1810,16 @@ def test_config_show_includes_runtime_knobs(tmp_path) -> None:
 
 
 def test_config_show_surfaces_opencode_provider_config(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "opencode"',
-                "",
-                "[harness.opencode]",
-                'title_prefix = "rtd"',
-                "disable_autocompact = true",
-                'permission_json = \'{"allow":["read"]}\'',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="opencode",
+        profile="readonly",
+        profile_body="""
+        [harness.opencode]
+        title_prefix = "rtd"
+        disable_autocompact = true
+        permission_json = '{"allow":["read"]}'
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -1683,17 +1833,14 @@ def test_config_show_surfaces_opencode_provider_config(tmp_path) -> None:
 
 
 def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "",
-                "[harness.codex]",
-                "ephemeral = true",
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        ephemeral = true
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -1704,16 +1851,14 @@ def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
 
 
 def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                'session_mode = "persistent"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        session_mode = "persistent"
+        """,
     )
 
     show_result = runner.invoke(
@@ -1733,20 +1878,17 @@ def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
 
 
 def test_config_show_surfaces_copilot_provider_config(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "copilot"',
-                "",
-                'title_prefix = "rtd"',
-                'permission_preset = "allow-all"',
-                'allow_tools = ["shell(ls)"]',
-                "[harness.copilot]",
-                'add_dirs = ["../shared"]',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="copilot",
+        profile="review",
+        profile_body="""
+        [harness.copilot]
+        title_prefix = "rtd"
+        permission_preset = "allow-all"
+        allow_tools = ["shell(ls)"]
+        add_dirs = ["../shared"]
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -1758,17 +1900,15 @@ def test_config_show_surfaces_copilot_provider_config(tmp_path) -> None:
 
 
 def test_config_trace_and_why_report_value_sources(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                'model = "gpt-4"',
-                'variant = "high"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-4"
+        variant = "high"
+        """,
     )
 
     trace_result = runner.invoke(
@@ -1793,16 +1933,14 @@ def test_config_trace_and_why_report_value_sources(tmp_path) -> None:
 
 
 def test_config_doctor_reports_missing_prompt_template(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                'prompt_template_file = "missing-template.md"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        prompt_template_file = "missing-template.md"
+        """,
     )
 
     result = runner.invoke(
@@ -1978,20 +2116,18 @@ def test_prompt_command_forwards_workspace_roots(monkeypatch) -> None:
 
 
 def test_config_show_surfaces_pi_provider_config(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "pi"',
-                "[harness.pi]",
-                'provider = "openai"',
-                "offline = true",
-                'thinking = "high"',
-                'tools = ["read", "grep"]',
-                "no_session = true",
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="pi",
+        profile="readonly",
+        profile_body="""
+        [harness.pi]
+        provider = "openai"
+        offline = true
+        thinking = "high"
+        tools = ["read", "grep"]
+        no_session = true
+        """,
     )
 
     result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
@@ -2008,18 +2144,15 @@ def test_config_show_json_masks_opencode_permission_payload(
     monkeypatch,
     tmp_path,
 ) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "opencode"',
-                "",
-                "[harness.opencode]",
-                "disable_autocompact = true",
-                'permission_json = \'{"allow":["read"]}\'',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="opencode",
+        profile="readonly",
+        profile_body="""
+        [harness.opencode]
+        disable_autocompact = true
+        permission_json = '{"allow":["read"]}'
+        """,
     )
     monkeypatch.setattr(
         "harnessbridge.cli.cli_config.get_harness", lambda name: OpenCodeHarness()
@@ -2040,7 +2173,7 @@ def test_config_example_prints_template_key() -> None:
     result = runner.invoke(app, ["config", "example"])
 
     assert result.exit_code == 0
-    assert "prompt_template_file" in result.stdout
+    assert "[default_profile]" in result.stdout
 
 
 def test_harnesses_print_harness_capabilities(monkeypatch) -> None:
@@ -2083,18 +2216,16 @@ def test_doctor_succeeds_with_valid_setup(monkeypatch, tmp_path) -> None:
     template_file.write_text("{{prompt}}", encoding="utf-8")
     harness_root = tmp_path / "harnesses" / "codex"
     harness_root.mkdir(parents=True)
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                f'cwd = "{tmp_path}"',
-                'done_file = ".done"',
-                'prompt_template_file = "prompt_template.md"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body=f"""
+        [harness.codex]
+        cwd = "{tmp_path}"
+        done_file = ".done"
+        prompt_template_file = "{template_file}"
+        """,
     )
     harnesses = {"codex": FakeCLIAdapter("codex")}
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
@@ -2115,17 +2246,15 @@ def test_doctor_succeeds_with_valid_setup(monkeypatch, tmp_path) -> None:
 def test_doctor_fails_for_invalid_template(monkeypatch, tmp_path) -> None:
     template_file = tmp_path / "prompt_template.md"
     template_file.write_text("missing placeholder", encoding="utf-8")
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "codex"',
-                "[harness.codex]",
-                f'cwd = "{tmp_path}"',
-                'prompt_template_file = "prompt_template.md"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body=f"""
+        [harness.codex]
+        cwd = "{tmp_path}"
+        prompt_template_file = "{template_file}"
+        """,
     )
     harnesses = {"codex": FakeCLIAdapter("codex")}
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
@@ -2138,8 +2267,18 @@ def test_doctor_fails_for_invalid_template(monkeypatch, tmp_path) -> None:
 
 
 def test_doctor_flags_unsupported_harness_sections(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text('[harness.unknown]\nmodel = "gpt-4"', encoding="utf-8")
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+
+        [harness.unknown]
+        model = "gpt-4"
+        """,
+    )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
     monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
 
@@ -2150,12 +2289,14 @@ def test_doctor_flags_unsupported_harness_sections(monkeypatch, tmp_path) -> Non
 
 
 def test_doctor_flags_harness_capability_mismatch(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            ['default_harness = "codex"', "[harness.codex]", 'agent_name = "review"']
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        agent_name = "review"
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
     monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
@@ -2169,16 +2310,14 @@ def test_doctor_flags_harness_capability_mismatch(monkeypatch, tmp_path) -> None
 def test_doctor_reports_copilot_session_checks(monkeypatch, tmp_path) -> None:
     harness_root = tmp_path / "harnesses" / "copilot"
     (harness_root / "session-state").mkdir(parents=True)
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "copilot"',
-                "[harness.copilot]",
-                'permission_preset = "allow-all-tools"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="copilot",
+        profile="review",
+        profile_body="""
+        [harness.copilot]
+        permission_preset = "allow-all-tools"
+        """,
     )
     harnesses = {"copilot": FakeCLIAdapter("copilot")}
     monkeypatch.setattr(
@@ -2360,10 +2499,14 @@ def test_jsonl_errors_print_structured_payload() -> None:
 
 
 def test_config_can_enable_json_output(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        'default_harness = "codex"\n[harness.codex]\njson = true',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        json = true
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
 
@@ -2377,10 +2520,14 @@ def test_config_can_enable_json_output(monkeypatch, tmp_path) -> None:
 
 
 def test_no_json_overrides_config(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        'default_harness = "codex"\n[harness.codex]\njson = true',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        json = true
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
 
@@ -2394,10 +2541,14 @@ def test_no_json_overrides_config(monkeypatch, tmp_path) -> None:
 
 
 def test_output_human_overrides_config_json(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        'default_harness = "codex"\n[harness.codex]\njson = true',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        json = true
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: _sample_result())
 
@@ -3149,10 +3300,14 @@ def test_artifact_dir_writes_one_shot_bundle(monkeypatch, tmp_path) -> None:
 
 
 def test_doctor_checks_transcript_destinations(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        f'default_harness = "codex"\n[harness.codex]\ncwd = "{tmp_path}"',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body=f"""
+        [harness.codex]
+        cwd = "{tmp_path}"
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
     monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
@@ -3173,10 +3328,14 @@ def test_doctor_checks_transcript_destinations(monkeypatch, tmp_path) -> None:
 
 
 def test_doctor_checks_result_file_destination(monkeypatch, tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    config_file.write_text(
-        f'default_harness = "codex"\n[harness.codex]\ncwd = "{tmp_path}"',
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body=f"""
+        [harness.codex]
+        cwd = "{tmp_path}"
+        """,
     )
     monkeypatch.setattr(f"{_CLI_MOD}.supported_harnesses", lambda: ("codex",))
     monkeypatch.setattr(f"{_CLI_MOD}.get_harness", lambda name: FakeCLIAdapter(name))
@@ -3365,6 +3524,92 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     assert captured["pi_thinking"] == "high"
 
 
+def test_codex_run_forwards_config_profile_and_codex_profile(
+    monkeypatch, tmp_path
+) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "codex",
+            "run",
+            "--profile",
+            "review",
+            "--codex-profile",
+            "strict",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "codex"
+    assert captured["config_profile"] == "review"
+    assert captured["codex_profile"] == "strict"
+
+
+def test_custom_run_forwards_config_profile_and_custom_profile(
+    monkeypatch, tmp_path
+) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="custom",
+        profile="review",
+        profile_body="""
+        [harness.custom]
+
+        [harness.custom.profiles.local]
+        command = "my-agent"
+        args = ["run"]
+        prompt_arg = "--prompt"
+        """,
+    )
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "custom",
+            "run",
+            "--profile",
+            "review",
+            "--custom-profile",
+            "local",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "custom"
+    assert captured["config_profile"] == "review"
+    assert captured["custom_profile"] == "local"
+
+
 def test_provider_run_reads_prompt_from_stdin(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
@@ -3423,7 +3668,15 @@ def test_codex_run_has_codex_ephemeral_short_option() -> None:
     output = result.output
 
     assert "--ephemeral" in output
+    assert "--codex-profile" in output
     assert "--codex-ephemeral" not in output
+
+
+def test_custom_run_uses_custom_profile_option_name() -> None:
+    result = runner.invoke(app, ["custom", "run", "--help"])
+    output = result.output
+
+    assert "--custom-profile" in output
 
 
 def test_provider_run_help_includes_dry_run() -> None:
@@ -3475,6 +3728,40 @@ def test_provider_run_dry_run_json_payload() -> None:
     assert payload["environment"]["effective"]["BASE_ENV"] == "base"
     assert payload["prompt"]["original_text"] == "Fix tests"
     assert payload["prompt"]["final_text"] == "Fix tests"
+
+
+def test_provider_run_dry_run_json_includes_selected_profile(tmp_path) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "codex",
+            "run",
+            "--dry-run",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["config"]["selected_profile"] == "review"
+    assert payload["config"]["discovered_config_files"] == [
+        str(config_file.resolve()),
+        str((tmp_path / "profiles" / "review.toml").resolve()),
+    ]
 
 
 def test_provider_run_dry_run_human_summarizes_effective_environment() -> None:
@@ -3565,17 +3852,14 @@ def test_pi_run_dry_run_includes_provider_flags() -> None:
 def test_pi_run_dry_run_with_configured_session_dir_does_not_require_session_flag(
     tmp_path,
 ) -> None:
-    config_file = tmp_path / "harnessbridge.toml"
-    config_file.write_text(
-        "\n".join(
-            [
-                'default_harness = "pi"',
-                "",
-                "[harness.pi]",
-                'session_dir = "/tmp/pi-sessions"',
-            ]
-        ),
-        encoding="utf-8",
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="pi",
+        profile="readonly",
+        profile_body="""
+        [harness.pi]
+        session_dir = "/tmp/pi-sessions"
+        """,
     )
 
     result = runner.invoke(
@@ -3671,7 +3955,7 @@ def test_config_example_includes_provider_sections() -> None:
     result = runner.invoke(app, ["config", "example"])
     output = result.output
 
-    assert "[harness.opencode]" in output
-    assert "[harness.copilot]" in output
-    assert "[harness.pi]" in output
-    assert "[harness.codex]" in output
+    assert 'default_harness = "pi"' in output
+    assert "[default_profile]" in output
+    assert 'codex = "review"' in output
+    assert "[harness.opencode]" not in output

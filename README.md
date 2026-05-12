@@ -157,20 +157,32 @@ sessions, and config tracing.
 
 ## Configuration
 
-`harnessbridge` uses `harnessbridge.toml`.
+`harnessbridge` loads a config root with `config.toml` plus optional
+`profiles/<name>.toml` files.
 
 Discovery order:
 
-1. `--config-file`
-2. `HBRIDGE_CONFIG`
-3. `./harnessbridge.toml`
-4. `~/.config/harnessbridge/harnessbridge.toml`
+1. `--config-file` (explicit `config.toml` path)
+2. `HARNESSBRIDGE_CONFIG_DIR`
+3. `./.harnessbridge/config.toml`
+4. `~/.config/harnessbridge/config.toml`
+
+`config.toml` selects the default harness and the default profile per harness.
+Run-affecting settings live in `profiles/*.toml`.
 
 Example:
 
 ```toml
+# config.toml
 default_harness = "pi"
 
+[default_profile]
+pi = "readonly"
+opencode = "readonly"
+copilot = "readonly"
+codex = "review"
+
+# profiles/readonly.toml
 [harness.pi]
 model = "openai/gpt-5.1"
 provider = "openai"
@@ -179,11 +191,13 @@ session_mode = "transient"
 disable_extensions = true
 timeout = 300
 
+# profiles/review.toml
 [harness.codex]
 model = "gpt-5.1-codex"
 sandbox = "workspace-write"
 add_dirs = ["../shared"]
 
+# profiles/readonly.toml
 [harness.opencode]
 model = "github-copilot/gpt-5-mini"
 auto_title = true

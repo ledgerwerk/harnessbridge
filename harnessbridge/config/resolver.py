@@ -71,10 +71,19 @@ from harnessbridge.sessions.modes import (
 )
 
 
-def _load_merged_config(config_file: str | None) -> MergedConfig:
+def _load_merged_config(
+    config_file: str | None,
+    *,
+    config_profile: str | None = None,
+    harness: str | None = None,
+) -> MergedConfig:
     from harnessbridge import config as config_module
 
-    return config_module.load_merged_config(config_file)
+    return config_module.load_merged_config(
+        config_file,
+        config_profile=config_profile,
+        harness=harness,
+    )
 
 
 @dataclass(slots=True, frozen=True)
@@ -385,6 +394,7 @@ def resolve_runtime_config(
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
     custom_profile: str | None = None,
+    config_profile: str | None = None,
     config_file: str | None = None,
 ) -> RuntimeConfig:
     del read_roots, write_roots
@@ -445,6 +455,7 @@ def resolve_runtime_config(
         pi_resume=pi_resume,
         pi_offline=pi_offline,
         custom_profile=custom_profile,
+        config_profile=config_profile,
         config_file=config_file,
     ).runtime_config
 
@@ -509,10 +520,15 @@ def resolve_runtime_context(
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
     custom_profile: str | None = None,
+    config_profile: str | None = None,
     config_file: str | None = None,
 ) -> ResolvedRuntimeContext:
     del read_roots, write_roots
-    merged_config = _load_merged_config(config_file)
+    merged_config = _load_merged_config(
+        config_file,
+        config_profile=config_profile,
+        harness=harness,
+    )
     config = merged_config.data
     selected_harness = harness or _optional_string(config, "default_harness")
     selected_harness_config = (
@@ -528,7 +544,13 @@ def resolve_runtime_context(
             explicit_harness=harness,
             selected_harness=selected_harness,
             source_map=merged_config.source_map,
-        )
+        ),
+        "config_profile": _resolved_profile_source(
+            explicit_profile=config_profile,
+            selected_profile=merged_config.selected_profile,
+            selected_harness=selected_harness,
+            source_map=merged_config.source_map,
+        ),
     }
 
     def resolve_value(
@@ -769,6 +791,23 @@ def _resolved_harness_source(
         return ResolvedValueSource(origin="cli")
     if selected_harness is not None:
         return _config_source(source_map.get(("default_harness",)), section="top-level")
+    return ResolvedValueSource(origin="default")
+
+
+def _resolved_profile_source(
+    *,
+    explicit_profile: str | None,
+    selected_profile: str | None,
+    selected_harness: str | None,
+    source_map: dict[tuple[str, ...], Path],
+) -> ResolvedValueSource:
+    if explicit_profile is not None:
+        return ResolvedValueSource(origin="cli")
+    if selected_profile is not None and selected_harness is not None:
+        return _config_source(
+            source_map.get(("default_profile", selected_harness)),
+            section="default_profile",
+        )
     return ResolvedValueSource(origin="default")
 
 

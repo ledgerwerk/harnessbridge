@@ -7,14 +7,20 @@ from harnessbridge.config.discovery import (
     custom_config_root_from_env as _custom_config_root_from_env,
 )
 from harnessbridge.config.discovery import (
+    discover_profiles as _discover_profiles,
+)
+from harnessbridge.config.discovery import (
     load_merged_config as _load_merged_config,
 )
 from harnessbridge.config.discovery import local_config_root as _local_config_root
 from harnessbridge.config.discovery import merge_config_layers
+from harnessbridge.config.discovery import PROFILE_DIR_NAME
+from harnessbridge.config.discovery import validate_profile_name
 from harnessbridge.config.models import (
     ConfigLayer,
     HarnessExtensions,
     MergedConfig,
+    ProfileInfo,
     ResolvedRuntimeContext,
     RuntimeConfig,
 )
@@ -46,9 +52,26 @@ def load_config(config_file: str | None = None) -> dict[str, Any]:
     return load_merged_config(config_file).data
 
 
-def load_merged_config(config_file: str | None = None) -> MergedConfig:
+def load_merged_config(
+    config_file: str | None = None,
+    *,
+    config_profile: str | None = None,
+    harness: str | None = None,
+) -> MergedConfig:
     return _load_merged_config(
         config_file,
+        default_config_file=DEFAULT_CONFIG_FILE,
+        default_config_root=DEFAULT_CONFIG_ROOT,
+        custom_config_dir_env=CUSTOM_CONFIG_DIR_ENV,
+        local_config_dir_name=LOCAL_CONFIG_DIR_NAME,
+        config_profile=config_profile,
+        harness=harness,
+    )
+
+
+def discover_profiles(*, config_file: str | None = None) -> tuple[ProfileInfo, ...]:
+    return _discover_profiles(
+        config_file=config_file,
         default_config_file=DEFAULT_CONFIG_FILE,
         default_config_root=DEFAULT_CONFIG_ROOT,
         custom_config_dir_env=CUSTOM_CONFIG_DIR_ENV,
@@ -64,10 +87,13 @@ __all__ = [
     "HarnessExtensions",
     "LOCAL_CONFIG_DIR_NAME",
     "MergedConfig",
+    "PROFILE_DIR_NAME",
+    "ProfileInfo",
     "ResolvedRuntimeContext",
     "RuntimeConfig",
     "custom_config_root_from_env",
     "default_global_config_root",
+    "discover_profiles",
     "load_config",
     "load_merged_config",
     "local_config_root",
@@ -75,5 +101,6 @@ __all__ = [
     "provider_settings_payload",
     "resolve_runtime_config",
     "resolve_runtime_context",
+    "validate_profile_name",
     "value_source_to_dict",
 ]

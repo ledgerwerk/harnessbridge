@@ -76,8 +76,9 @@ controls for each harness.
 .. code-block:: bash
 
    hbridge codex run \
+     --profile review \
      --sandbox workspace-write \
-     --profile default \
+     --codex-profile default \
      --add-dir ../shared \
      --config-override sandbox_policy.network_access=enabled \
      "Fix failing tests without editing unrelated files."
@@ -108,13 +109,23 @@ controls for each harness.
 Configuration-first workflow
 -----------------------------
 
-Place a ``harnessbridge.toml`` in your project root (or ``~/.config/harnessbridge/``)
-to set per-harness defaults.  Run-affecting values live under ``[harness.<name>]``.
+Place a config root in your project (or use ``~/.config/harnessbridge/``) with
+``config.toml`` plus ``profiles/*.toml``. ``config.toml`` selects the default
+harness and default profile per harness. Run-affecting values live in the
+profile files.
 
 .. code-block:: toml
 
+   # config.toml
    default_harness = "pi"
 
+   [default_profile]
+   pi = "readonly"
+   opencode = "readonly"
+   copilot = "readonly"
+   codex = "review"
+
+   # profiles/readonly.toml
    [harness.pi]
    model = "openai/gpt-5.1"
    provider = "openai"
@@ -128,6 +139,7 @@ to set per-harness defaults.  Run-affecting values live under ``[harness.<name>]
    capture_strategy = "tail"
    max_combined_output_bytes = 65536
 
+   # profiles/review.toml
    [harness.codex]
    model = "gpt-5.1-codex"
    sandbox = "workspace-write"
@@ -137,6 +149,7 @@ to set per-harness defaults.  Run-affecting values live under ``[harness.<name>]
    disable_extensions = true
    timeout = 600
 
+   # profiles/readonly.toml
    [harness.opencode]
    model = "github-copilot/gpt-5-mini"
    agent_name = "build"
@@ -146,6 +159,7 @@ to set per-harness defaults.  Run-affecting values live under ``[harness.<name>]
    disable_extensions = true
    disable_default_plugins = true
 
+   # profiles/readonly.toml
    [harness.copilot]
    model = "gpt-5.1"
    permission_preset = "allow-all-tools"
@@ -161,6 +175,7 @@ Introspection commands:
    hbridge config show
    hbridge config trace
    hbridge config why model
+   hbridge config profiles
    hbridge config doctor
 
 

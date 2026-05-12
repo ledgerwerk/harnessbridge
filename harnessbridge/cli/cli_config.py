@@ -16,6 +16,7 @@ from harnessbridge.config import (
     DEFAULT_CONFIG_ROOT,
     ResolvedRuntimeContext,
     RuntimeConfig,
+    discover_profiles,
     provider_settings_payload,
     resolve_runtime_context,
     value_source_to_dict,
@@ -26,7 +27,32 @@ from harnessbridge.rendering.json_payloads import render_payload_json
 
 config_app = typer.Typer(add_completion=False, help="Inspect configuration.")
 
-CONFIG_EXAMPLE = """default_harness = "opencode"
+CONFIG_EXAMPLE = """default_harness = "pi"
+
+[default_profile]
+pi = "readonly"
+opencode = "readonly"
+copilot = "readonly"
+codex = "review"
+"""
+
+PROFILE_EXAMPLES = {
+    "readonly.toml": """[harness.pi]
+model = "deepseek-v4-flash"
+provider = "opencode-go"
+variant = "high"
+timeout = 300
+session_mode = "transient"
+capture_strategy = "tail"
+max_combined_output_bytes = 65536
+collect_events = true
+collect_usage = false
+json = false
+tools = ["shell", "web"]
+no_tools = false
+
+[harness.pi.env]
+EXAMPLE = "1"
 
 [harness.opencode]
 model = "github-copilot/gpt-5-mini"
@@ -38,47 +64,36 @@ permission_json = '{"edit":"allow"}'
 
 [harness.copilot]
 model = "gpt-5"
-timeout = 180
-auto_title = true
-title_prefix = "rtd"
-permission_preset = "allow-all-tools"
-add_dirs = ["../shared"]
-allow_tools = ["shell(ls)"]
+permission_preset = "default"
+allow_tools = ["shell(ls)", "shell(grep)"]
 deny_tools = ["shell(rm)"]
-allow_urls = ["github.com"]
-deny_urls = []
 allow_all_paths = false
-allow_all_urls = false
-
-[harness.pi]
-model = "deepseek-v4-flash"
-provider = "openai"
-variant = "high"
-timeout = 300
-session_mode = "transient"
-capture_strategy = "tail"
-max_combined_output_bytes = 65536
-collect_events = true
-collect_usage = false
-json = false
-tools = ["shell", "web"]
-no_tools = false
-# session_dir = ".harnessbridge/pi-sessions"  # Requires session_mode = "persistent".
-offline = false
-
-[harness.pi.env]
-EXAMPLE = "1"
-
-[harness.codex]
+""",
+    "review.toml": """[harness.codex]
 model = "gpt-4"
 variant = "high"
 timeout = 180
 session_mode = "transient"
-prompt_template_file = "templates/codex-review.md"
+prompt_template_file = "../templates/codex-review.md"
 json = true
-"""
+
+[harness.pi]
+model = "deepseek-v4-flash"
+provider = "opencode-go"
+variant = "high"
+collect_events = true
+collect_usage = true
+""",
+    "local.toml": """[harness.opencode]
+model = "github-copilot/gpt-5-mini"
+auto_title = true
+title_prefix = "local"
+permission_json = '{"edit":"allow"}'
+""",
+}
 
 CONFIG_INIT_DIRS = (
+    "profiles",
     "harnesses/opencode",
     "harnesses/copilot",
     "harnesses/codex",
@@ -87,6 +102,7 @@ CONFIG_INIT_DIRS = (
     "commands",
 )
 TRACE_FIELDS = (
+    "config_profile",
     "harness",
     "model",
     "agent_name",
@@ -129,6 +145,7 @@ def config_show_command(ctx: typer.Context) -> None:
         else:
             typer.echo("- none")
         typer.echo(f"primary_config_root: {payload['primary_config_root']}")
+        typer.echo(f"selected_profile: {payload['selected_profile']}")
         typer.echo("harness_config_env:")
         harness_config_env = payload["harness_config_env"]
         assert isinstance(harness_config_env, dict)
@@ -156,6 +173,7 @@ def config_show_command(ctx: typer.Context) -> None:
             typer.echo("  none")
         typer.echo("resolved values:")
         for key in (
+            "config_profile",
             "harness",
             "model",
             "agent_name",
@@ -185,6 +203,62 @@ def config_show_command(ctx: typer.Context) -> None:
             typer.echo("provider_settings:")
             for key, value in provider_settings.items():
                 typer.echo(f"  {key}: {value}")
+
+
+@config_app.command("profiles")
+def config_profiles_command(
+    ctx: typer.Context,
+    harness: Annotated[
+        str | None,
+        typer.Option("--harness", help="Filter profiles by supported harness."),
+    ] = None,
+) -> None:
+    options = options_from_context(ctx)
+    try:
+        profiles = discover_profiles(
+            config_file=(
+                str(options.config_file)
+                if options.config_file is not None
+                else None
+            )
+        )
+    except HarnessError as exc:
+        _emit_error(str(exc), json_output=json_requested(options))
+        raise typer.Exit(code=1) from exc
+
+    if harness is not None:
+        profiles = tuple(
+            profile for profile in profiles if harness in set(profile.harnesses)
+        )
+
+    payload = {
+        "kind": "config_profiles",
+        "profiles": [
+            {
+                "name": profile.name,
+                "files": [str(path) for path in profile.files],
+                "harnesses": list(profile.harnesses),
+            }
+            for profile in profiles
+        ],
+    }
+    if json_requested(options):
+        typer.echo(render_payload_json(payload))
+        return
+
+    typer.echo("profiles:")
+    if not profiles:
+        typer.echo("- none")
+        return
+    for profile in profiles:
+        typer.echo(f"- {profile.name}")
+        typer.echo("  files:")
+        for path in profile.files:
+            typer.echo(f"    - {path}")
+        typer.echo(
+            "  harnesses: "
+            + (", ".join(profile.harnesses) if profile.harnesses else "none")
+        )
 
 
 @config_app.command("example")
@@ -267,6 +341,10 @@ def config_init_command(
             )
         config_file.write_text(CONFIG_EXAMPLE, encoding="utf-8")
         created_paths.append(str(config_file))
+        for filename, contents in PROFILE_EXAMPLES.items():
+            profile_path = root / "profiles" / filename
+            profile_path.write_text(contents, encoding="utf-8")
+            created_paths.append(str(profile_path))
     except (LaunchError, OSError) as exc:
         _emit_error(str(exc), json_output=json_requested(options))
         raise typer.Exit(code=1) from exc
@@ -369,12 +447,13 @@ def runtime_config_dict(runtime_config: RuntimeConfig) -> dict[str, Any]:
 
 
 def runtime_context_dict(runtime_context: ResolvedRuntimeContext) -> dict[str, Any]:
-    runtime_payload = runtime_config_dict(runtime_context.runtime_config)
+    runtime_payload = _resolved_runtime_values(runtime_context)
     harness_config_env = resolved_harness_config_env(runtime_context)
     provider_env = resolved_provider_env(runtime_context)
     return {
         **runtime_payload,
         "resolved_values": runtime_payload,
+        "selected_profile": runtime_context.merged_config.selected_profile,
         "discovered_config_files": [
             str(path) for path in runtime_context.discovered_config_files
         ],
@@ -414,7 +493,7 @@ def format_value_source(value: dict[str, Any]) -> str:
 
 
 def _config_trace_payload(runtime_context: ResolvedRuntimeContext) -> dict[str, Any]:
-    runtime_payload = runtime_config_dict(runtime_context.runtime_config)
+    runtime_payload = _resolved_runtime_values(runtime_context)
     fields = [
         _config_field_payload(runtime_context, field, runtime_payload.get(field))
         for field in TRACE_FIELDS
@@ -433,7 +512,7 @@ def _config_trace_payload(runtime_context: ResolvedRuntimeContext) -> dict[str, 
 def _config_why_payload(
     runtime_context: ResolvedRuntimeContext, field: str
 ) -> dict[str, Any]:
-    runtime_payload = runtime_config_dict(runtime_context.runtime_config)
+    runtime_payload = _resolved_runtime_values(runtime_context)
     if field not in runtime_payload:
         raise LaunchError(f"Unsupported config field: {field}")
     return {
@@ -519,6 +598,12 @@ def _resolve_runtime_path(
         return path
     base = runtime_context.primary_config_root or Path.cwd()
     return (base / path).resolve()
+
+
+def _resolved_runtime_values(runtime_context: ResolvedRuntimeContext) -> dict[str, Any]:
+    runtime_payload = runtime_config_dict(runtime_context.runtime_config)
+    runtime_payload["config_profile"] = runtime_context.merged_config.selected_profile
+    return runtime_payload
 
 
 def resolved_harness_config_env(

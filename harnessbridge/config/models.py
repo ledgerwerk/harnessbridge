@@ -51,11 +51,20 @@ class ConfigLayer:
 
 
 @dataclass(slots=True, frozen=True)
+class ProfileInfo:
+    name: str
+    files: tuple[Path, ...]
+    harnesses: tuple[str, ...]
+
+
+@dataclass(slots=True, frozen=True)
 class MergedConfig:
     data: dict[str, Any]
     layers: tuple[ConfigLayer, ...]
     primary_root: Path | None
     source_map: dict[tuple[str, ...], Path]
+    selected_profile: str | None = None
+    profile_layers: tuple[ConfigLayer, ...] = ()
 
 
 @dataclass(slots=True, frozen=True)

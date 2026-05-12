@@ -38,8 +38,18 @@ def test_custom_harness_builds_prompt_as_single_argv_element() -> None:
 
 
 def test_custom_preview_uses_config_profile(tmp_path) -> None:
-    config = tmp_path / "harnessbridge.toml"
+    config = tmp_path / "config.toml"
+    (tmp_path / "profiles").mkdir()
     config.write_text(
+        """
+default_harness = "custom"
+
+[default_profile]
+custom = "work"
+""".strip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "profiles" / "work.toml").write_text(
         """
 [harness.custom]
 profile = "local"
@@ -65,8 +75,18 @@ model = "fast"
 
 
 def test_custom_cli_dry_run_json_has_safe_argv(tmp_path) -> None:
-    config = tmp_path / "harnessbridge.toml"
+    config = tmp_path / "config.toml"
+    (tmp_path / "profiles").mkdir()
     config.write_text(
+        """
+default_harness = "custom"
+
+[default_profile]
+custom = "work"
+""".strip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "profiles" / "work.toml").write_text(
         """
 [harness.custom]
 
@@ -86,6 +106,7 @@ prompt_arg = "--prompt"
             str(config),
             "custom",
             "run",
+            "--custom-profile",
             "local",
             prompt,
             "--dry-run",

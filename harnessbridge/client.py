@@ -29,6 +29,7 @@ class HarnessClient:
     session_mode: SessionMode = "transient"
     env: dict[str, str] | None = None
     config: Any = None
+    config_profile: str | None = None
     model: str | None = None
     variant: str | None = None
     agent_name: str | None = None
@@ -94,6 +95,7 @@ class HarnessClient:
             "agent_name": self.agent_name,
             "timeout": self.timeout,
             "env": self.env,
+            "config_profile": self.config_profile,
         }
 
         if request is not None:

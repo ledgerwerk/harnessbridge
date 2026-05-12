@@ -219,5 +219,6 @@ harnessbridge/_version.py
 # Streamlit
 .streamlit/secrets.toml
 .taskledger/
+.planledger/
 context_harnessbridge*
 todo.md
