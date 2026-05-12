@@ -162,7 +162,7 @@ Inspecting resolved config
    hbridge config trace
 
    # Explain a specific value
-   hbridge config why
+   hbridge config why model
 
    # Print a full example config
    hbridge config example

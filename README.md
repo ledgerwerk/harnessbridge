@@ -15,7 +15,7 @@ capture, usage collection, sessions, previews, and normalized result objects.
 | --- | --- | --- | --- | --- | --- |
 | OpenCode | `hbridge opencode run` | yes | yes | no | supports title and plugin controls |
 | Copilot | `hbridge copilot run` | yes | yes | no | supports permission presets and URL/tool allow/deny |
-| Codex | `hbridge codex run` | yes | transient only | no | supports sandbox/profile/add-dir/config overrides |
+| Codex | `hbridge codex run` | yes | no generic session API | no | supports sandbox/profile/add-dir/config overrides |
 | Pi | `hbridge pi run` | yes | yes | yes | supports provider/thinking/tools |
 
 ## Install
@@ -193,8 +193,13 @@ Stable imports for application code:
 
 ```python
 from harnessbridge import (
+    __version__,
+    BenchmarkMatrix,
+    CodingWindow,
     HarnessClient,
     Runner,
+    Scenario,
+    SetupProfile,
     RunRequest,
     RunResult,
     PreviewResult,
@@ -217,6 +222,7 @@ from harnessbridge import (
     HarnessNotInstalledError,
     UnsupportedHarnessError,
     UnsupportedCapabilityError,
+    WindowResult,
     run_once,
     run_stream,
     build_preview,
@@ -251,7 +257,6 @@ restored = result_from_dict(payload)
 ## Security note
 
 `--dry-run`, `preview`, and result artifacts can include resolved environment
-variables and provider settings. Dry-run output can include resolved environment
 values and provider settings. Redact secrets before sharing logs.
 
 ## Release maturity

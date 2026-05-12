@@ -115,7 +115,9 @@ Common run options
     Disable or re-enable extension/plugin discovery where supported by the harness.
 
 ``--output FORMAT``
-    Output format: ``text`` (default) or ``json``.
+    Result output mode: ``human`` (default), ``json``, ``jsonl``,
+    ``markdown``, ``raw``, ``final-message``, ``shell-command``, or
+    ``quiet``.
 
 ``--dry-run``
     Resolve the provider command/config/env and print a debug payload without
@@ -162,7 +164,7 @@ Config commands
 ``hbridge config trace``
     Show where each config value comes from.
 
-``hbridge config why``
+``hbridge config why FIELD``
     Explain why a particular config value was resolved the way it was.
 
 ``hbridge config doctor``
@@ -177,10 +179,6 @@ Preview commands
 
 ``hbridge preview file [FILES] ...``
     Dry-run for a file-based prompt.
-
-``hbridge preview prompt PROMPT``
-    Dry-run for a text prompt.
-
 
 Provider dry-run
 ----------------
