@@ -112,6 +112,10 @@ hbridge opencode run --disable-extensions "Fix tests"
 hbridge codex run --sandbox workspace-write "Fix tests"
 hbridge copilot run --permission-preset allow-all-tools "Fix tests"
 
+hbridge pi interactive /login
+hbridge pi interactive "Read package.json" "What dependencies do we have?"
+hbridge pi list-models gpt
+
 hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
 hbridge config show
 hbridge config example

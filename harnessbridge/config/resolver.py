@@ -716,7 +716,9 @@ def resolve_runtime_context(
             allow_urls=copilot_allow_urls,
             deny_urls=copilot_deny_urls,
             allow_all_urls=copilot_allow_all_urls,
-            continue_last=copilot_continue,
+            continue_last=(
+                pi_continue if selected_harness == "pi" else copilot_continue
+            ),
             copilot_resume=copilot_resume,
             auto_title=opencode_auto_title,
             title_prefix=opencode_title_prefix,

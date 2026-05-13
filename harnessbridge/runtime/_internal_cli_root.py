@@ -27,6 +27,7 @@ from harnessbridge.adapters.opencode_sessions import (
 )
 from harnessbridge.cli.cli_commands import commands_app
 from harnessbridge.cli.cli_config import config_app
+from harnessbridge.cli.cli_env import resolve_cli_env
 from harnessbridge.cli.cli_options import (
     CLIOptions,
     LiveStyle,
@@ -108,7 +109,9 @@ from harnessbridge.cli.cli_param_defs import (
 )
 from harnessbridge.cli.cli_preview import preview_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
+from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
+from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime import cli_root_registry as _cli_root_registry
 from harnessbridge.runtime import cli_root_sessions as _session_commands
@@ -138,6 +141,13 @@ from harnessbridge.runtime.cli_root_output import (
     should_use_rich_output as _should_use_rich_output_impl,
 )
 from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copilot_home
+from harnessbridge.runtime.pi_utility import (
+    PreparedPiUtilityCommand,
+    build_pi_utility_dry_run_payload,
+    prepare_pi_interactive_command,
+    prepare_pi_list_models_command,
+    run_pi_utility_command,
+)
 from harnessbridge.runtime.provider_run_dispatch import (
     CodexRunCliValues,
     CommonRunCliValues,
@@ -177,6 +187,108 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("copilot", copilot_app),
     ("pi", pi_app),
 )
+
+PiMessagesArg = Annotated[
+    list[str] | None,
+    typer.Argument(help="Messages to pass as native PI interactive argv."),
+]
+
+PiModelSearchArg = Annotated[
+    str | None,
+    typer.Argument(help="Optional fuzzy model search term."),
+]
+
+_PI_UTILITY_DRY_RUN_UNSUPPORTED_OUTPUTS = frozenset(
+    {"jsonl", "raw", "final-message", "shell-command", "quiet"}
+)
+
+
+def _pi_utility_output_mode(options: CLIOptions) -> OutputMode:
+    if options.output_mode is not None:
+        return options.output_mode
+    if options.json_output:
+        return "json"
+    return "human"
+
+
+def _validate_pi_utility_output_mode(
+    options: CLIOptions,
+    *,
+    dry_run: bool,
+) -> OutputMode:
+    output_mode = _pi_utility_output_mode(options)
+    if options.run_output_command:
+        raise LaunchError("PI utility commands do not support --run-output-command.")
+    if dry_run:
+        if output_mode in _PI_UTILITY_DRY_RUN_UNSUPPORTED_OUTPUTS:
+            raise LaunchError(
+                f"PI utility --dry-run cannot be combined with --output {output_mode}"
+            )
+        return output_mode
+    if output_mode != "human":
+        raise LaunchError(
+            "PI utility commands do not support "
+            f"--output {output_mode} without --dry-run"
+        )
+    return output_mode
+
+
+def _render_pi_utility_dry_run_human(payload: dict[str, Any]) -> str:
+    summary = payload.get("summary")
+    utility_name = (
+        summary.get("utility")
+        if isinstance(summary, dict) and isinstance(summary.get("utility"), str)
+        else "utility"
+    )
+    command = payload.get("command")
+    command_display = (
+        command.get("display")
+        if isinstance(command, dict) and isinstance(command.get("display"), str)
+        else ""
+    )
+    lines = [f"PI {utility_name} dry-run", command_display]
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        lines.extend(["", f"cwd: {cwd}"])
+    config_payload = payload.get("config")
+    if isinstance(config_payload, dict):
+        discovered = config_payload.get("discovered_config_files")
+        if isinstance(discovered, list) and discovered:
+            lines.extend(["", "config files:"])
+            lines.extend(f"- {path}" for path in discovered if isinstance(path, str))
+    environment = payload.get("environment")
+    if isinstance(environment, dict):
+        overlay = environment.get("overlay")
+        if isinstance(overlay, dict) and overlay:
+            lines.extend(["", "environment overlay:"])
+            for key in sorted(overlay):
+                value = overlay[key]
+                if isinstance(value, str):
+                    lines.append(f"{key}={value}")
+    return "\n".join(lines).rstrip()
+
+
+def _emit_pi_utility_dry_run(
+    prepared: PreparedPiUtilityCommand,
+    *,
+    options: CLIOptions,
+) -> None:
+    output_mode = _validate_pi_utility_output_mode(options, dry_run=True)
+    payload = build_pi_utility_dry_run_payload(prepared)
+    if output_mode == "json":
+        typer.echo(render_payload_json(payload))
+        return
+    typer.echo(_render_pi_utility_dry_run_human(payload))
+
+
+def _handle_pi_utility_error(exc: HarnessError, *, options: CLIOptions) -> None:
+    output_mode = _pi_utility_output_mode(options)
+    _emit_error(
+        str(exc),
+        json_output=output_mode == "json",
+        jsonl_output=output_mode == "jsonl",
+    )
+    raise typer.Exit(code=1) from exc
 
 
 def _parse_key_value_items(
@@ -714,6 +826,124 @@ def pi_run_command(
         run_prompt_with_options=_run_prompt_with_options,
         dry_run_with_options=_dry_run_with_options,
     )
+
+
+@pi_app.command("interactive")
+def pi_interactive_command(
+    ctx: typer.Context,
+    messages: PiMessagesArg = None,
+    profile: ConfigProfileOpt = None,
+    model: ModelOpt = None,
+    variant: VariantOpt = None,
+    session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
+    cwd: CwdOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+    provider: PiProviderOpt = None,
+    thinking: PiThinkingOpt = None,
+    tools: PiToolsOpt = None,
+    no_tools: PiNoToolsOpt = None,
+    no_session: PiNoSessionOpt = None,
+    session_dir: PiSessionDirOpt = None,
+    pi_continue: PiContinueOpt = None,
+    pi_resume: PiResumeOpt = None,
+    offline: PiOfflineOpt = None,
+    no_extensions: Annotated[
+        bool | None,
+        typer.Option(
+            "--no-extensions",
+            "-ne",
+            help="Alias for --disable-extensions on PI.",
+        ),
+    ] = None,
+) -> None:
+    base = _options_from_context(ctx)
+    resolved_disable_extensions = (
+        disable_extensions if disable_extensions is not None else no_extensions
+    )
+    try:
+        _validate_pi_utility_output_mode(base, dry_run=dry_run)
+        cli_env = resolve_cli_env(
+            env_file=env_file,
+            env_items=tuple(env_items or ()),
+        )
+        prepared = prepare_pi_interactive_command(
+            messages=tuple(messages or ()),
+            config_file=str(base.config_file) if base.config_file is not None else None,
+            config_profile=profile,
+            cwd=str(cwd) if cwd is not None else None,
+            env=cli_env,
+            model=model,
+            variant=variant,
+            session_mode=session_mode,
+            disable_extensions=resolved_disable_extensions,
+            provider=provider,
+            thinking=thinking,
+            tools=tuple(tools) if tools is not None else None,
+            no_tools=no_tools,
+            no_session=no_session,
+            session_dir=str(session_dir) if session_dir is not None else None,
+            continue_last=pi_continue,
+            resume=pi_resume,
+            offline=offline,
+        )
+        if dry_run:
+            _emit_pi_utility_dry_run(prepared, options=base)
+            raise typer.Exit(code=0)
+        raise typer.Exit(run_pi_utility_command(prepared))
+    except HarnessError as exc:
+        _handle_pi_utility_error(exc, options=base)
+
+
+@pi_app.command("list-models")
+def pi_list_models_command(
+    ctx: typer.Context,
+    search: PiModelSearchArg = None,
+    profile: ConfigProfileOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
+    cwd: CwdOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+    provider: PiProviderOpt = None,
+    offline: PiOfflineOpt = None,
+    no_extensions: Annotated[
+        bool | None,
+        typer.Option(
+            "--no-extensions",
+            "-ne",
+            help="Alias for --disable-extensions on PI.",
+        ),
+    ] = None,
+) -> None:
+    base = _options_from_context(ctx)
+    resolved_disable_extensions = (
+        disable_extensions if disable_extensions is not None else no_extensions
+    )
+    try:
+        _validate_pi_utility_output_mode(base, dry_run=dry_run)
+        cli_env = resolve_cli_env(
+            env_file=env_file,
+            env_items=tuple(env_items or ()),
+        )
+        prepared = prepare_pi_list_models_command(
+            search=search,
+            config_file=str(base.config_file) if base.config_file is not None else None,
+            config_profile=profile,
+            cwd=str(cwd) if cwd is not None else None,
+            env=cli_env,
+            disable_extensions=resolved_disable_extensions,
+            provider=provider,
+            offline=offline,
+        )
+        if dry_run:
+            _emit_pi_utility_dry_run(prepared, options=base)
+            raise typer.Exit(code=0)
+        raise typer.Exit(run_pi_utility_command(prepared))
+    except HarnessError as exc:
+        _handle_pi_utility_error(exc, options=base)
 
 
 @codex_app.command("run")

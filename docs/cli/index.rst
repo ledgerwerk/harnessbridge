@@ -109,6 +109,30 @@ Provider-specific examples
 
    hbridge custom run --profile local --custom-profile local-agent --dry-run "Fix failing tests."
 
+PI utilities
+~~~~~~~~~~~~
+
+Use ``hbridge pi interactive`` when the native PI process must keep the terminal,
+for example during authentication or a multi-message interactive exchange:
+
+.. code-block:: bash
+
+   hbridge pi interactive /login
+   hbridge pi interactive "Read package.json" "What dependencies do we have?"
+
+This command is not a supervised harnessbridge run. It does not produce a
+``RunResult`` and does not support transcript or artifact capture. It still
+applies harnessbridge PI config, cwd, environment policy, model/provider/thinking
+flags, tools, session flags, and ``--no-extensions``.
+
+Use ``hbridge pi list-models`` to run PI's native model inspection command:
+
+.. code-block:: bash
+
+   hbridge pi list-models
+   hbridge pi list-models gpt
+   hbridge pi list-models --provider openai gpt
+
 Common run options
 ~~~~~~~~~~~~~~~~~~
 

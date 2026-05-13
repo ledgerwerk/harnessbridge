@@ -3885,6 +3885,144 @@ def test_pi_run_dry_run_with_configured_session_dir_does_not_require_session_fla
     assert "--no-session" not in argv
 
 
+def test_pi_interactive_help_has_pi_options() -> None:
+    result = runner.invoke(app, ["pi", "interactive", "--help"])
+
+    assert result.exit_code == 0
+    assert "--provider" in result.output
+    assert "--thinking" in result.output
+    assert "--tool" in result.output
+    assert "--session-dir" in result.output
+    assert "--dry-run" in result.output
+
+
+def test_pi_list_models_help_has_search_and_provider_options() -> None:
+    result = runner.invoke(app, ["pi", "list-models", "--help"])
+
+    assert result.exit_code == 0
+    assert "--provider" in result.output
+    assert "--dry-run" in result.output
+
+
+def test_pi_interactive_dry_run_builds_native_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "interactive",
+            "--dry-run",
+            "Read package.json",
+            "What dependencies do we have?",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "pi_utility_dry_run"
+    assert payload["command"]["argv"] == [
+        "pi",
+        "Read package.json",
+        "What dependencies do we have?",
+    ]
+    assert "-p" not in payload["command"]["argv"]
+    assert "--mode" not in payload["command"]["argv"]
+
+
+def test_pi_interactive_default_does_not_emit_no_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        ["--output", "json", "pi", "interactive", "--dry-run", "/login"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["command"]["argv"] == ["pi", "/login"]
+    assert "--no-session" not in payload["command"]["argv"]
+
+
+def test_pi_interactive_respects_explicit_no_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "interactive",
+            "--dry-run",
+            "--no-session",
+            "throwaway",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["command"]["argv"] == ["pi", "--no-session", "throwaway"]
+
+
+def test_pi_list_models_dry_run_builds_search_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        ["--output", "json", "pi", "list-models", "--dry-run", "gpt"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["command"]["argv"] == ["pi", "--list-models", "gpt"]
+
+
+def test_pi_interactive_runs_with_inherited_stdio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run(argv, *, cwd=None, env=None):
+        captured["argv"] = argv
+        captured["cwd"] = cwd
+        captured["env"] = env
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+    monkeypatch.setattr("harnessbridge.runtime.pi_utility.subprocess.run", fake_run)
+
+    result = runner.invoke(app, ["pi", "interactive", "/login"])
+
+    assert result.exit_code == 0
+    assert captured["argv"] == ["pi", "/login"]
+
+
 def test_build_dry_run_payload_environment_precedence(monkeypatch) -> None:
     class EnvHarness(FakeCLIAdapter):
         def __init__(self) -> None:

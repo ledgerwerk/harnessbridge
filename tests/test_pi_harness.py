@@ -187,6 +187,75 @@ def test_pi_build_command_emits_resume_flag() -> None:
     ]
 
 
+def test_pi_build_interactive_command_preserves_native_message_argv() -> None:
+    harness = PiHarness()
+
+    assert harness.build_interactive_command(
+        ["Read package.json", "What dependencies do we have?"],
+    ) == [
+        "pi",
+        "Read package.json",
+        "What dependencies do we have?",
+    ]
+
+
+def test_pi_build_interactive_command_supports_provider_flags() -> None:
+    harness = PiHarness()
+
+    command = harness.build_interactive_command(
+        ["/login"],
+        model="gpt-5",
+        extensions=HarnessExtensions(
+            pi=PiRuntimeConfig(
+                provider="openai",
+                thinking="high",
+                variant="high",
+                no_session=False,
+            )
+        ),
+    )
+
+    assert command == [
+        "pi",
+        "--model",
+        "gpt-5",
+        "--provider",
+        "openai",
+        "--thinking",
+        "high",
+        "/login",
+    ]
+
+
+def test_pi_build_list_models_command_supports_search() -> None:
+    harness = PiHarness()
+
+    assert harness.build_list_models_command("gpt") == [
+        "pi",
+        "--list-models",
+        "gpt",
+    ]
+
+
+def test_pi_build_list_models_command_supports_provider() -> None:
+    harness = PiHarness()
+
+    command = harness.build_list_models_command(
+        "gpt",
+        extensions=HarnessExtensions(
+            pi=PiRuntimeConfig(provider="openai", no_session=False)
+        ),
+    )
+
+    assert command == [
+        "pi",
+        "--provider",
+        "openai",
+        "--list-models",
+        "gpt",
+    ]
+
+
 def test_pi_capabilities() -> None:
     capabilities = PiHarness().capabilities()
 

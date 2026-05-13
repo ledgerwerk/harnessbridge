@@ -15,6 +15,7 @@ from harnessbridge.config import (
     resolve_runtime_context,
 )
 from harnessbridge.errors import LaunchError
+from harnessbridge.runtime.pi_utility import prepare_pi_interactive_command
 
 
 @pytest.fixture(autouse=True)
@@ -705,3 +706,64 @@ def test_resolve_runtime_context_rejects_conflicting_pi_provider_and_model() -> 
             model="openai/gpt-5",
             pi_provider="anthropic",
         )
+
+
+def test_resolve_runtime_context_uses_pi_continue_precedence_from_cli() -> None:
+    resolved = resolve_runtime_context(
+        harness="pi",
+        pi_continue=True,
+        pi_no_session=False,
+    )
+
+    assert resolved.extensions.pi is not None
+    assert resolved.extensions.pi.continue_last is True
+
+
+def test_prepare_pi_interactive_command_uses_configured_session_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_file, _ = _write_profiled_config(
+        tmp_path,
+        harness="pi",
+        profile="readonly",
+        profile_body="""
+        [harness.pi]
+        session_dir = "/tmp/pi-sessions"
+        provider = "openai"
+        """,
+    )
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    prepared = prepare_pi_interactive_command(
+        messages=("/login",),
+        config_file=str(config_file),
+        config_profile=None,
+        cwd=None,
+        env=None,
+        model=None,
+        variant=None,
+        session_mode=None,
+        disable_extensions=None,
+        provider=None,
+        thinking=None,
+        tools=None,
+        no_tools=None,
+        no_session=None,
+        session_dir=None,
+        continue_last=None,
+        resume=None,
+        offline=None,
+    )
+
+    assert prepared.argv == [
+        "pi",
+        "--provider",
+        "openai",
+        "--session-dir",
+        "/tmp/pi-sessions",
+        "/login",
+    ]
+    assert "--no-session" not in prepared.argv
