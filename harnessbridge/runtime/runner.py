@@ -35,6 +35,8 @@ class Runner:
     timeout: float | None = None
     done_file: str | None = None
     prompt_template_file: str | None = None
+    thread_file: str | None = None
+    thread_max_chars: int | None = None
     poll_interval_seconds: float | None = None
     terminate_grace_seconds: float | None = None
     kill_grace_seconds: float | None = None
@@ -85,17 +87,73 @@ class Runner:
     event_transcript_path: str | None = None
     live_output: bool = False
 
-    def run(self, prompt: str, **overrides: Any) -> RunResult:
-        return run_once(prompt=prompt, **self._kwargs(**overrides))
+    def run(
+        self,
+        prompt: str,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
+        **overrides: Any,
+    ) -> RunResult:
+        return run_once(
+            prompt=prompt,
+            **self._kwargs(
+                thread_file=thread_file,
+                thread_max_chars=thread_max_chars,
+                **overrides,
+            ),
+        )
 
-    def stream(self, prompt: str, **overrides: Any) -> Iterator[RunStreamItem]:
-        return run_stream(prompt=prompt, **self._kwargs(**overrides))
+    def stream(
+        self,
+        prompt: str,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
+        **overrides: Any,
+    ) -> Iterator[RunStreamItem]:
+        return run_stream(
+            prompt=prompt,
+            **self._kwargs(
+                thread_file=thread_file,
+                thread_max_chars=thread_max_chars,
+                **overrides,
+            ),
+        )
 
-    def prepare(self, prompt: str, **overrides: Any) -> PreparedRun:
-        return prepare_run(prompt=prompt, **self._kwargs(**overrides))
+    def prepare(
+        self,
+        prompt: str,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
+        **overrides: Any,
+    ) -> PreparedRun:
+        return prepare_run(
+            prompt=prompt,
+            **self._kwargs(
+                thread_file=thread_file,
+                thread_max_chars=thread_max_chars,
+                **overrides,
+            ),
+        )
 
-    def preview(self, prompt: str, **overrides: Any) -> PreviewResult:
-        return build_preview(prompt=prompt, **self._kwargs(**overrides))
+    def preview(
+        self,
+        prompt: str,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
+        **overrides: Any,
+    ) -> PreviewResult:
+        return build_preview(
+            prompt=prompt,
+            **self._kwargs(
+                thread_file=thread_file,
+                thread_max_chars=thread_max_chars,
+                **overrides,
+            ),
+        )
 
     def _kwargs(self, **overrides: Any) -> dict[str, Any]:
         values: dict[str, Any] = {
@@ -112,6 +170,8 @@ class Runner:
             "timeout": self.timeout,
             "done_file": self.done_file,
             "prompt_template_file": self.prompt_template_file,
+            "thread_file": self.thread_file,
+            "thread_max_chars": self.thread_max_chars,
             "poll_interval_seconds": self.poll_interval_seconds,
             "terminate_grace_seconds": self.terminate_grace_seconds,
             "kill_grace_seconds": self.kill_grace_seconds,

@@ -22,6 +22,7 @@ from harnessbridge.models import RunStatus, RunStreamItem, SessionCleanup
 from harnessbridge.runtime import registry as runtime_registry
 from harnessbridge.runtime._internal_supervisor import (
     build_child_env,
+    build_dry_run_payload,
     build_preview,
     prepare_run,
     run_once,
@@ -824,6 +825,40 @@ def test_prepare_run_expands_slash_commands_before_done_file_suffix(
     assert [invocation.name for invocation in prepared.expanded_commands] == ["test"]
 
 
+def test_prepare_run_wraps_thread_after_command_expansion_before_done_file_suffix(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    commands_dir = tmp_path / "commands"
+    thread_file = tmp_path / "thread.md"
+    done_file = tmp_path / "done.json"
+    commands_dir.mkdir()
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
+    (commands_dir / "test.md").write_text(
+        "---\ndescription: Run tests\n---\nExpanded body\n",
+        encoding="utf-8",
+    )
+    thread_file.write_text(
+        "## Turn 1\n\n### User\n\nold prompt\n\n### Assistant\n\nold answer\n",
+        encoding="utf-8",
+    )
+
+    prepared = prepare_run(
+        prompt="/test",
+        config_file=str(config_file),
+        thread_file=str(thread_file),
+        done_file=str(done_file),
+    )
+
+    assert prepared.prompt_after_command_expansion == "Expanded body\n"
+    assert prepared.thread_prompt == "Expanded body\n"
+    assert prepared.thread_file == str(thread_file.resolve())
+    assert "## Turn 1" in prepared.final_prompt
+    assert "# Current user request\n\nExpanded body\n" in prepared.final_prompt
+    assert prepared.final_prompt.endswith(f"\n{done_file.resolve()}")
+
+
 def test_prepare_run_can_take_harness_from_command_frontmatter(
     fake_harness: None,
     tmp_path: Path,
@@ -897,6 +932,30 @@ def test_run_once_applies_prompt_template_file(
     assert result.prompt == "# Task\n\nfix it\n"
 
 
+def test_build_dry_run_payload_includes_thread_metadata(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    thread_file = tmp_path / "thread.md"
+    thread_file.write_text("abcdef", encoding="utf-8")
+
+    prepared = prepare_run(
+        harness="codex",
+        prompt="fix it",
+        thread_file=str(thread_file),
+        thread_max_chars=4,
+    )
+    payload = build_dry_run_payload(prepared, original_prompt="fix it")
+
+    assert payload["thread"] == {
+        "file": str(thread_file.resolve()),
+        "exists": True,
+        "original_chars": 6,
+        "included_chars": 4,
+        "truncated": True,
+    }
+
+
 def test_run_once_rejects_template_without_placeholder(
     monkeypatch: pytest.MonkeyPatch, fake_harness: None, tmp_path: Path
 ) -> None:
@@ -956,6 +1015,118 @@ def test_run_once_applies_template_before_done_file_suffix(
     )
 
     assert result.prompt == f"Header\n\nfix it\n\n{done_file.resolve()}"
+
+
+def test_run_once_with_thread_appends_after_success(
+    monkeypatch: pytest.MonkeyPatch, fake_harness: None, tmp_path: Path
+) -> None:
+    process = FakeProcess(poll_results=[0], stdout="assistant reply")
+    thread_file = tmp_path / ".hbridge" / "threads" / "demo.md"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(
+        harness="codex",
+        prompt="fix it",
+        thread_file=str(thread_file),
+    )
+
+    assert result.status == RunStatus.SUCCEEDED
+    content = thread_file.read_text(encoding="utf-8")
+    assert "## Turn 1" in content
+    assert "### User\n\nfix it" in content
+    assert "### Assistant\n\nassistant reply" in content
+
+
+def test_second_run_with_thread_loads_previous_content_into_prompt(
+    monkeypatch: pytest.MonkeyPatch, fake_harness: None, tmp_path: Path
+) -> None:
+    processes = iter(
+        [
+            FakeProcess(poll_results=[0], stdout="first reply"),
+            FakeProcess(poll_results=[0], stdout="second reply"),
+        ]
+    )
+    thread_file = tmp_path / "thread.md"
+
+    monkeypatch.setattr(
+        f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: next(processes)
+    )
+
+    first = run_once(
+        harness="codex",
+        prompt="first prompt",
+        thread_file=str(thread_file),
+    )
+    second = run_once(
+        harness="codex",
+        prompt="second prompt",
+        thread_file=str(thread_file),
+    )
+
+    assert first.status == RunStatus.SUCCEEDED
+    assert "first reply" in second.command[1]
+    assert "# Previous thread" in second.command[1]
+    assert "# Current user request\n\nsecond prompt" in second.command[1]
+    assert "## Turn 2" in thread_file.read_text(encoding="utf-8")
+
+
+def test_existing_thread_content_does_not_expand_slash_commands(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    commands_dir = tmp_path / "commands"
+    thread_file = tmp_path / "thread.md"
+    commands_dir.mkdir()
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
+    (commands_dir / "test.md").write_text(
+        "---\ndescription: Run tests\n---\nExpanded body\n",
+        encoding="utf-8",
+    )
+    thread_file.write_text(
+        "## Turn 1\n\n### User\n\n/test literal\n\n### Assistant\n\nok\n",
+        encoding="utf-8",
+    )
+
+    prepared = prepare_run(
+        prompt="/test",
+        config_file=str(config_file),
+        thread_file=str(thread_file),
+    )
+
+    assert "/test literal" in prepared.final_prompt
+    assert "# Current user request\n\nExpanded body\n" in prepared.final_prompt
+
+
+def test_append_thread_failure_becomes_runtime_warning(
+    monkeypatch: pytest.MonkeyPatch, fake_harness: None, tmp_path: Path
+) -> None:
+    process = FakeProcess(poll_results=[0], stdout="assistant reply")
+
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(
+        f"{_SUP_MOD}.append_thread_turn",
+        lambda *args, **kwargs: (_ for _ in ()).throw(LaunchError("append failed")),
+    )
+
+    result = run_once(
+        harness="codex",
+        prompt="fix it",
+        thread_file=str(tmp_path / "thread.md"),
+    )
+
+    assert result.status == RunStatus.SUCCEEDED
+    assert result.runtime_warnings == ["append failed"]
+
+
+def test_launch_error_does_not_append_thread_file(tmp_path: Path) -> None:
+    thread_file = tmp_path / "thread.md"
+
+    result = run_once(harness="bad", prompt="fix it", thread_file=str(thread_file))
+
+    assert result.status == RunStatus.LAUNCH_ERROR
+    assert not thread_file.exists()
 
 
 def test_run_once_returns_launch_error_for_command_runtime_conflict(

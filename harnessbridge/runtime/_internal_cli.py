@@ -639,6 +639,7 @@ def render_dry_run_human(
 ) -> str:
     summary = cast(dict[str, object], payload.get("summary", {}))
     prepared = cast(dict[str, object], payload.get("prepared", {}))
+    thread = cast(dict[str, object] | None, payload.get("thread"))
     command = cast(dict[str, object], payload.get("command", {}))
     environment = cast(dict[str, object], payload.get("environment", {}))
     prompt = cast(dict[str, object], payload.get("prompt", {}))
@@ -649,18 +650,29 @@ def render_dry_run_human(
         "",
         "cwd:",
         str(prepared.get("run_cwd") or "default"),
-        "",
-        "command:",
-        str(command.get("display", "")),
-        "",
-        "argv:",
-        _render_argv(command.get("argv")),
-        "",
-        "prompt:",
-        _render_dry_run_prompt(prompt, verbosity=verbosity),
-        "",
-        "environment overlay:",
     ]
+    if isinstance(thread, dict) and thread.get("file"):
+        lines.extend(
+            [
+                "",
+                f"Thread: {_render_dry_run_thread(thread)}",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "command:",
+            str(command.get("display", "")),
+            "",
+            "argv:",
+            _render_argv(command.get("argv")),
+            "",
+            "prompt:",
+            _render_dry_run_prompt(prompt, verbosity=verbosity),
+            "",
+            "environment overlay:",
+        ]
+    )
     if overlay:
         lines.extend(f"{key}={value}" for key, value in overlay.items())
     else:
@@ -674,6 +686,20 @@ def render_dry_run_human(
     else:
         lines.append(_render_effective_env_summary(effective, overlay))
     return "\n".join(lines) + "\n"
+
+
+def _render_dry_run_thread(thread: Mapping[str, object]) -> str:
+    path = thread.get("file")
+    if not isinstance(path, str):
+        return "(none)"
+    included_chars = thread.get("included_chars")
+    truncated = bool(thread.get("truncated"))
+    if not isinstance(included_chars, int):
+        return path
+    summary = f"{path} (loaded {included_chars} chars)"
+    if truncated:
+        return f"{summary}, truncated"
+    return summary
 
 
 def _render_dry_run_prompt(

@@ -164,6 +164,16 @@ Common run options
 ``--session-mode MODE``
     One of ``transient`` (default) or ``persistent``.
 
+``--thread PATH``
+    Load prior Markdown turns from ``PATH`` before the run and append the new
+    user/assistant turn after completion. This is harnessbridge-managed prompt
+    context, not a provider-native session.
+
+``--thread-max-chars N``
+    Limit how many characters of an existing thread are injected into the next
+    prompt. When the file is longer, harnessbridge injects only the tail with a
+    truncation notice and leaves the file unchanged.
+
 ``--disable-extensions`` / ``--enable-extensions``
     Disable or re-enable extension/plugin discovery where supported by the harness.
 
@@ -190,6 +200,30 @@ Common run options
 
 ``--output json``
     Emit machine-readable structured JSON output for scripts and automation.
+
+
+Thread files
+------------
+
+Use ``--thread`` when you want multiple supervised one-shot runs to share
+Markdown context without switching to a native provider session:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --thread .hbridge/threads/fix-tests.md \
+     "Inspect the failing tests."
+
+   hbridge pi run \
+     --thread .hbridge/threads/fix-tests.md \
+     "Now patch the smallest issue."
+
+``--thread`` is separate from native session controls such as Pi
+``--session-dir``, ``--continue``, and ``--resume``.
+
+Thread files can contain prompts, model outputs, command summaries, and other
+repository-sensitive details. Do not commit them unless they are intentionally
+shareable.
 
 
 Session management
@@ -247,8 +281,8 @@ resolved command and environment:
    hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
 
 The output includes command argv/display, cwd, config/value sources, harness and
-provider env maps, runtime env overrides, environment overlay, and effective
-child environment.
+provider env maps, runtime env overrides, environment overlay, effective child
+environment, and thread metadata when ``--thread`` is provided.
 
 Dry-run output can include resolved environment values and provider settings.
 Redact secrets before sharing logs.

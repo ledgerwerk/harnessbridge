@@ -34,6 +34,8 @@ class HarnessClient:
     variant: str | None = None
     agent_name: str | None = None
     timeout: float | None = None
+    thread_file: str | None = None
+    thread_max_chars: int | None = None
 
     _session_manager: SessionManager | None = field(
         default=None, init=False, repr=False
@@ -42,24 +44,45 @@ class HarnessClient:
     def run(
         self,
         prompt: str | RunRequest,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
         **overrides: Any,
     ) -> RunResult:
+        if thread_file is not None:
+            overrides["thread_file"] = thread_file
+        if thread_max_chars is not None:
+            overrides["thread_max_chars"] = thread_max_chars
         kwargs = self._build_kwargs(prompt, overrides)
         return run_once(**kwargs)
 
     def stream(
         self,
         prompt: str | RunRequest,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
         **overrides: Any,
     ) -> Iterator[RunStreamItem]:
+        if thread_file is not None:
+            overrides["thread_file"] = thread_file
+        if thread_max_chars is not None:
+            overrides["thread_max_chars"] = thread_max_chars
         kwargs = self._build_kwargs(prompt, overrides)
         return run_stream(**kwargs)
 
     def preview(
         self,
         prompt: str | RunRequest,
+        *,
+        thread_file: str | None = None,
+        thread_max_chars: int | None = None,
         **overrides: Any,
     ) -> PreviewResult:
+        if thread_file is not None:
+            overrides["thread_file"] = thread_file
+        if thread_max_chars is not None:
+            overrides["thread_max_chars"] = thread_max_chars
         kwargs = self._build_kwargs(prompt, overrides)
         return build_preview(**kwargs)
 
@@ -94,6 +117,8 @@ class HarnessClient:
             "variant": self.variant,
             "agent_name": self.agent_name,
             "timeout": self.timeout,
+            "thread_file": self.thread_file,
+            "thread_max_chars": self.thread_max_chars,
             "env": self.env,
             "config_profile": self.config_profile,
         }

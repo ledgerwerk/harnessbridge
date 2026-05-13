@@ -143,6 +143,25 @@ PromptTemplateFileOpt = Annotated[
     ),
 ]
 
+ThreadFileOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--thread",
+        help="Markdown thread file to load before the run and append after completion.",
+        rich_help_panel=PROCESS_PANEL,
+    ),
+]
+
+ThreadMaxCharsOpt = Annotated[
+    int | None,
+    typer.Option(
+        "--thread-max-chars",
+        min=1,
+        help="Maximum characters of existing thread context to inject into the prompt.",
+        rich_help_panel=PROCESS_PANEL,
+    ),
+]
+
 ReadRootsOpt = Annotated[
     list[str] | None,
     typer.Option(

@@ -132,6 +132,18 @@ hbridge pi run --dry-run --provider openai --thinking high --tool shell --output
 
 > **Security note:** Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
 
+Continue supervised one-shot work with a thread file:
+
+```bash
+hbridge pi run "Inspect the failing tests" --thread .hbridge/threads/fix-tests.md
+hbridge pi run "Now patch the smallest issue" --thread .hbridge/threads/fix-tests.md
+```
+
+`--thread` is harnessbridge-managed prompt context. It is separate from
+provider-native sessions such as Pi `--session-dir`, `--continue`, or `--resume`.
+
+> **Security note:** Thread files contain prompts, model outputs, command output summaries, and potentially sensitive repository details. Do not commit them unless they are intentionally shareable.
+
 Install a Pi package or extension through the native Pi package manager:
 
 ```bash

@@ -373,6 +373,8 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "timeout": None,
         "done_file": None,
         "prompt_template_file": None,
+        "thread_file": None,
+        "thread_max_chars": None,
         "artifact_dir": None,
         "transcript_dir": None,
         "stdout_transcript_path": None,
@@ -3431,6 +3433,8 @@ def test_pi_run_help_has_old_run_options() -> None:
         "--timeout",
         "--done-file",
         "--prompt-template-file",
+        "--thread",
+        "--thread-max-chars",
         "--read-root",
         "--write-root",
         "--env",
@@ -3506,6 +3510,10 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
             "openai",
             "--thinking",
             "high",
+            "--thread",
+            str(tmp_path / "pi-thread.md"),
+            "--thread-max-chars",
+            "123",
             "--artifact-dir",
             str(tmp_path / "artifacts"),
             "--collect-usage",
@@ -3522,6 +3530,35 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     assert captured["disable_extensions"] is True
     assert captured["pi_provider"] == "openai"
     assert captured["pi_thinking"] == "high"
+    assert captured["thread_file"] == str(tmp_path / "pi-thread.md")
+    assert captured["thread_max_chars"] == 123
+
+
+def test_opencode_run_forwards_thread_options(monkeypatch, tmp_path) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+    result = runner.invoke(
+        app,
+        [
+            "opencode",
+            "run",
+            "--thread",
+            str(tmp_path / "opencode-thread.md"),
+            "--thread-max-chars",
+            "321",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "opencode"
+    assert captured["thread_file"] == str(tmp_path / "opencode-thread.md")
+    assert captured["thread_max_chars"] == 321
 
 
 def test_codex_run_forwards_config_profile_and_codex_profile(
@@ -4236,6 +4273,70 @@ def test_dry_run_rejects_jsonl_output() -> None:
     assert result.exit_code != 0
     combined = f"{result.stdout}\n{result.stderr}"
     assert "--dry-run cannot be combined" in combined
+
+
+def test_pi_dry_run_json_includes_thread_metadata_without_creating_file(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_supervisor.get_harness",
+        lambda name: FakeCLIAdapter("pi"),
+    )
+    thread_file = tmp_path / "work.md"
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "run",
+            "--dry-run",
+            "--thread",
+            str(thread_file),
+            "hi",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["thread"] == {
+        "file": str(thread_file.resolve()),
+        "exists": False,
+        "original_chars": 0,
+        "included_chars": 0,
+        "truncated": False,
+    }
+    assert not thread_file.exists()
+
+
+def test_dry_run_human_shows_thread_summary(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_supervisor.get_harness",
+        lambda name: FakeCLIAdapter("pi"),
+    )
+    thread_file = tmp_path / "work.md"
+    thread_file.write_text("abcdef", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        [
+            "pi",
+            "run",
+            "--dry-run",
+            "--thread",
+            str(thread_file),
+            "--thread-max-chars",
+            "4",
+            "hi",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"Thread: {thread_file.resolve()} (loaded 4 chars), truncated"
+        in result.output
+    )
 
 
 def test_dry_run_rejects_shell_command_output() -> None:

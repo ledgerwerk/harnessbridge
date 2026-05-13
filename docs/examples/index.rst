@@ -99,11 +99,37 @@ controls for each harness.
 .. code-block:: bash
 
    hbridge copilot run \
-     --permission-preset allow-all-tools \
-     --allow-tool shell \
-     --deny-tool browser \
-     --allow-url github.com \
-     "Update README examples and run formatting."
+      --permission-preset allow-all-tools \
+      --allow-tool shell \
+      --deny-tool browser \
+      --allow-url github.com \
+      "Update README examples and run formatting."
+
+Continue supervised one-shot work with a thread file
+----------------------------------------------------
+
+Use ``--thread`` when you want repeated one-shot runs to reuse Markdown context
+without starting a native interactive/session mode:
+
+.. code-block:: bash
+
+   hbridge pi run \
+     --thread .hbridge/threads/fix-tests.md \
+     "Inspect the failing tests."
+
+   hbridge pi run \
+     --thread .hbridge/threads/fix-tests.md \
+     "Now patch the smallest issue."
+
+``--thread`` is harnessbridge-managed prompt context. It is separate from
+provider-native state such as Pi ``--session-dir``, ``--continue``, or
+``--resume``.
+
+.. warning::
+
+   Thread files can contain prompts, model outputs, command summaries, and
+   sensitive repository details. Do not commit them unless they are
+   intentionally shareable.
 
 
 Configuration-first workflow

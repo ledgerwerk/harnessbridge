@@ -30,6 +30,8 @@ class CommonRunCliValues:
     timeout: float | None
     done_file: Path | None
     prompt_template_file: Path | None
+    thread_file: Path | None
+    thread_max_chars: int | None
     read_roots: list[str] | None
     write_roots: list[str] | None
     env_items: list[str] | None
@@ -147,6 +149,8 @@ def merge_common_run_cli_values(
         timeout=values.timeout,
         done_file=values.done_file,
         prompt_template_file=values.prompt_template_file,
+        thread_file=values.thread_file,
+        thread_max_chars=values.thread_max_chars,
         read_roots=values.read_roots,
         write_roots=values.write_roots,
         env_items=values.env_items,

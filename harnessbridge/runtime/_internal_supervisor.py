@@ -184,6 +184,13 @@ from harnessbridge.runtime.supervisor_signals import (
 from harnessbridge.runtime.supervisor_signals import (
     signal_reason as _signal_reason_impl,
 )
+from harnessbridge.threads import (
+    DEFAULT_THREAD_MAX_CHARS,
+    append_thread_turn,
+    build_thread_prompt,
+    load_thread_context,
+    resolve_thread_path,
+)
 from harnessbridge.utils import apply_prompt_template, read_prompt_template_file
 
 logger = logging.getLogger(__name__)
@@ -224,6 +231,12 @@ class PreparedRun:
     prompt_after_template: str
     prompt_after_command_expansion: str
     expanded_commands: tuple[CommandInvocation, ...]
+    thread_file: str | None = None
+    thread_exists: bool = False
+    thread_original_chars: int | None = None
+    thread_context_chars: int | None = None
+    thread_context_truncated: bool = False
+    thread_prompt: str | None = None
     resolved_read_roots: tuple[str, ...] = ()
     resolved_write_roots: tuple[str, ...] = ()
 
@@ -253,6 +266,8 @@ def _execute_run(  # noqa: C901
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -467,6 +482,8 @@ def _execute_run(  # noqa: C901
             timeout=timeout,
             done_file=done_file,
             prompt_template_file=prompt_template_file,
+            thread_file=thread_file,
+            thread_max_chars=thread_max_chars,
             poll_interval_seconds=poll_interval_seconds,
             terminate_grace_seconds=terminate_grace_seconds,
             kill_grace_seconds=kill_grace_seconds,
@@ -1028,10 +1045,25 @@ def _execute_run(  # noqa: C901
         read_roots=list(prepared.resolved_read_roots) or None,
         write_roots=list(prepared.resolved_write_roots) or None,
     )
+    result = _with_result_text_metadata(result)
+    if prepared.thread_file is not None and result.status is not RunStatus.LAUNCH_ERROR:
+        try:
+            append_thread_turn(
+                prepared.thread_file,
+                result=result,
+                user_prompt=prepared.thread_prompt
+                or prepared.prompt_after_command_expansion,
+                assistant_text=result.best_text,
+            )
+        except LaunchError as exc:
+            result = replace(
+                result,
+                runtime_warnings=[*(result.runtime_warnings or []), str(exc)],
+            )
     yield RunStreamItem(
         timestamp=datetime.now(timezone.utc),
         kind="result",
-        result=_with_result_text_metadata(result),
+        result=result,
     )
 
 
@@ -1114,6 +1146,8 @@ def run_once(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -1185,6 +1219,8 @@ def run_once(
         timeout=timeout,
         done_file=done_file,
         prompt_template_file=prompt_template_file,
+        thread_file=thread_file,
+        thread_max_chars=thread_max_chars,
         poll_interval_seconds=poll_interval_seconds,
         terminate_grace_seconds=terminate_grace_seconds,
         kill_grace_seconds=kill_grace_seconds,
@@ -1264,6 +1300,8 @@ def run_stream(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -1331,6 +1369,8 @@ def run_stream(
         timeout=timeout,
         done_file=done_file,
         prompt_template_file=prompt_template_file,
+        thread_file=thread_file,
+        thread_max_chars=thread_max_chars,
         poll_interval_seconds=poll_interval_seconds,
         terminate_grace_seconds=terminate_grace_seconds,
         kill_grace_seconds=kill_grace_seconds,
@@ -1401,6 +1441,8 @@ def prepare_run(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -1525,6 +1567,11 @@ def prepare_run(
         value = getattr(initial_runtime_config, key, None)
         if value is not None and value <= 0:
             raise LaunchError(f"{key} must be greater than zero.")
+    resolved_thread_max_chars = (
+        DEFAULT_THREAD_MAX_CHARS if thread_max_chars is None else thread_max_chars
+    )
+    if resolved_thread_max_chars <= 0:
+        raise LaunchError("thread_max_chars must be greater than zero.")
 
     run_cwd = _resolve_cwd(
         initial_runtime_config.cwd,
@@ -1541,6 +1588,11 @@ def prepare_run(
         run_cwd,
         initial_runtime_config.prompt_template_file,
         declared_from=runtime_context.source_for("prompt_template_file"),
+    )
+    resolved_thread_file = (
+        resolve_thread_path(thread_file, cwd=run_cwd)
+        if thread_file is not None
+        else None
     )
     _validate_done_file_path(resolved_done_file)
     templated_prompt = prompt
@@ -1633,6 +1685,14 @@ def prepare_run(
     )
     synthesized_provider_env = harness_impl.runtime_env(extensions=extensions)
     expanded_prompt = command_expansion.text
+    thread_context = None
+    thread_prompt = expanded_prompt
+    if resolved_thread_file is not None:
+        thread_context = load_thread_context(
+            resolved_thread_file,
+            max_chars=resolved_thread_max_chars,
+        )
+        expanded_prompt = build_thread_prompt(expanded_prompt, thread_context)
     final_prompt = harness_impl.inject_prompt_suffix(
         expanded_prompt,
         resolved_done_file,
@@ -1692,7 +1752,19 @@ def prepare_run(
         synthesized_harness_env=synthesized_harness_env,
         synthesized_provider_env=synthesized_provider_env,
         prompt_after_template=templated_prompt,
-        prompt_after_command_expansion=expanded_prompt,
+        prompt_after_command_expansion=thread_prompt,
+        thread_file=resolved_thread_file,
+        thread_exists=thread_context.exists if thread_context is not None else False,
+        thread_original_chars=(
+            thread_context.original_chars if thread_context is not None else None
+        ),
+        thread_context_chars=(
+            thread_context.included_chars if thread_context is not None else None
+        ),
+        thread_context_truncated=(
+            thread_context.was_truncated if thread_context is not None else False
+        ),
+        thread_prompt=thread_prompt,
         expanded_commands=command_expansion.invocations,
         resolved_read_roots=resolved_read_roots,
         resolved_write_roots=resolved_write_roots,
@@ -1972,6 +2044,17 @@ def build_dry_run_payload(
             "read_roots": list(prepared.resolved_read_roots) or None,
             "write_roots": list(prepared.resolved_write_roots) or None,
         },
+        "thread": (
+            {
+                "file": prepared.thread_file,
+                "exists": prepared.thread_exists,
+                "original_chars": prepared.thread_original_chars,
+                "included_chars": prepared.thread_context_chars,
+                "truncated": prepared.thread_context_truncated,
+            }
+            if prepared.thread_file is not None
+            else None
+        ),
         "config": {
             "selected_profile": prepared.resolved_config_profile,
             "discovered_config_files": list(prepared.resolved_config_files),
@@ -2037,6 +2120,8 @@ def build_preview(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,

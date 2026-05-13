@@ -347,6 +347,8 @@ def resolve_runtime_config(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -473,6 +475,8 @@ def resolve_runtime_context(
     timeout: float | None = None,
     done_file: str | None = None,
     prompt_template_file: str | None = None,
+    thread_file: str | None = None,
+    thread_max_chars: int | None = None,
     poll_interval_seconds: float | None = None,
     terminate_grace_seconds: float | None = None,
     kill_grace_seconds: float | None = None,
@@ -523,7 +527,7 @@ def resolve_runtime_context(
     config_profile: str | None = None,
     config_file: str | None = None,
 ) -> ResolvedRuntimeContext:
-    del read_roots, write_roots
+    del read_roots, write_roots, thread_file, thread_max_chars
     merged_config = _load_merged_config(
         config_file,
         config_profile=config_profile,

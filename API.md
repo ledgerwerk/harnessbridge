@@ -184,6 +184,8 @@ Stable constructor fields:
 | `variant` | `str | None` | Default variant/thinking preset. |
 | `agent_name` | `str | None` | Default agent/profile name where supported. |
 | `timeout` | `float | None` | Default timeout in seconds. |
+| `thread_file` | `str | None` | Default harnessbridge-managed Markdown thread file. |
+| `thread_max_chars` | `int | None` | Default maximum thread characters to inject into a run. |
 
 ### RunRequest
 
@@ -212,7 +214,7 @@ Stable keyword groups:
 | --- | --- |
 | Harness selection/config | `harness`, `model`, `agent_name`, `variant`, `session_mode`, `disable_extensions`, `config_file`, `title` |
 | Workspace/environment | `cwd`, `read_roots`, `write_roots`, `env` |
-| Execution control | `timeout`, `done_file`, `prompt_template_file`, `poll_interval_seconds`, `terminate_grace_seconds`, `kill_grace_seconds`, `thread_join_timeout_seconds` |
+| Execution control | `timeout`, `done_file`, `prompt_template_file`, `thread_file`, `thread_max_chars`, `poll_interval_seconds`, `terminate_grace_seconds`, `kill_grace_seconds`, `thread_join_timeout_seconds` |
 | Capture/events/usage | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events`, `collect_usage` |
 | Transcripts | `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path` |
 | Live/callback mode | `live_output`, `on_stdout_line`, `on_stderr_line`, `on_event` |
@@ -233,6 +235,7 @@ Behavior contract:
 - `collect_usage=True` is only valid for harnesses that expose usage support. Currently Pi supports usage collection.
 - `live_output=True` may force structured output on capable harnesses.
 - `disable_extensions=True` maps to provider-specific extension/plugin controls where supported. It is intentionally a no-op for providers without such a switch.
+- `thread_file` is harnessbridge-managed Markdown prompt context. It is separate from provider-native session options such as `pi_session_dir`, `pi_continue`, `pi_resume`, `copilot_continue`, or `copilot_resume`.
 
 ### run_stream
 
@@ -550,11 +553,19 @@ hbridge codex run --output final-message "Generate a concise migration checklist
 
 # Exact provider command/env without launching
 hbridge pi run --dry-run --output json --provider openai --thinking high "Fix tests"
+
+# Continue one-shot work with a Markdown thread
+hbridge pi run --thread .hbridge/threads/fix-tests.md "Inspect the failing tests"
+hbridge pi run --thread .hbridge/threads/fix-tests.md "Now patch the smallest issue"
 ```
 
 Stable output modes: `human`, `json`, `jsonl`, `markdown`, `raw`, `final-message`, `shell-command`, and `quiet`.
 
 Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
+
+Thread files can contain prompts, model outputs, command summaries, and other
+repository-sensitive details. Do not commit them unless they are intentionally
+shareable.
 
 ## 9. Compatibility Rules
 

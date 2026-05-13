@@ -31,6 +31,8 @@ class ProcessOptions:
     timeout: float | None
     done_file: str | None
     prompt_template_file: str | None
+    thread_file: str | None
+    thread_max_chars: int | None
     env: dict[str, str] | None
 
 
@@ -116,6 +118,8 @@ def run_options_from_cli(
             timeout=options.timeout,
             done_file=_as_text(options.done_file),
             prompt_template_file=_as_text(options.prompt_template_file),
+            thread_file=_as_text(options.thread_file),
+            thread_max_chars=options.thread_max_chars,
             env=options.cli_env(),
         ),
         capture=CaptureOptions(
@@ -244,6 +248,8 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "timeout": options.process.timeout,
         "done_file": options.process.done_file,
         "prompt_template_file": options.process.prompt_template_file,
+        "thread_file": options.process.thread_file,
+        "thread_max_chars": options.process.thread_max_chars,
         "capture_strategy": options.capture.capture_strategy,
         "max_stdout_bytes": options.capture.max_stdout_bytes,
         "max_stderr_bytes": options.capture.max_stderr_bytes,

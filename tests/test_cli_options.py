@@ -138,6 +138,8 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
         collect_usage=True,
         read_roots=("/repo/read",),
         write_roots=("/repo/write",),
+        thread_file=tmp_path / "thread.md",
+        thread_max_chars=123,
     )
 
     runtime_kwargs = options.runtime_kwargs()
@@ -154,6 +156,8 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
     assert runtime_kwargs["collect_usage"] is True
     assert runtime_kwargs["read_roots"] == ("/repo/read",)
     assert runtime_kwargs["write_roots"] == ("/repo/write",)
+    assert runtime_kwargs["thread_file"] == str(tmp_path / "thread.md")
+    assert runtime_kwargs["thread_max_chars"] == 123
     assert execution_kwargs["collect_events"] is True
     assert execution_kwargs["collect_usage"] is True
     assert execution_kwargs["stdout_transcript_path"] == "/tmp/stdout.log"
@@ -161,10 +165,14 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
     assert execution_kwargs["event_transcript_path"] == "/tmp/events.jsonl"
     assert execution_kwargs["read_roots"] == ("/repo/read",)
     assert execution_kwargs["write_roots"] == ("/repo/write",)
+    assert execution_kwargs["thread_file"] == str(tmp_path / "thread.md")
+    assert execution_kwargs["thread_max_chars"] == 123
     assert prepare_kwargs["collect_events"] is True
     assert prepare_kwargs["collect_usage"] is True
     assert prepare_kwargs["read_roots"] == ("/repo/read",)
     assert prepare_kwargs["write_roots"] == ("/repo/write",)
+    assert prepare_kwargs["thread_file"] == str(tmp_path / "thread.md")
+    assert prepare_kwargs["thread_max_chars"] == 123
 
 
 def test_output_mode_helpers_preserve_precedence() -> None:

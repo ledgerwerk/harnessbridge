@@ -81,6 +81,8 @@ class CLIOptions:
     timeout: float | None
     done_file: Path | None
     prompt_template_file: Path | None
+    thread_file: Path | None
+    thread_max_chars: int | None
     artifact_dir: Path | None
     transcript_dir: Path | None
     stdout_transcript_path: Path | None
@@ -166,6 +168,8 @@ class CLIOptions:
             timeout=None,
             done_file=None,
             prompt_template_file=None,
+            thread_file=None,
+            thread_max_chars=None,
             artifact_dir=None,
             transcript_dir=None,
             stdout_transcript_path=None,
@@ -284,6 +288,8 @@ class CLIOptions:
         verbosity: VerbosityMode,
         run_output_command: bool,
         yes: bool,
+        thread_file: Path | None = None,
+        thread_max_chars: int | None = None,
     ) -> CLIOptions:
         resolved_live_view: LiveView | None = (
             "presentation" if present_live else live_view
@@ -343,6 +349,8 @@ class CLIOptions:
             timeout=timeout,
             done_file=done_file,
             prompt_template_file=prompt_template_file,
+            thread_file=thread_file,
+            thread_max_chars=thread_max_chars,
             artifact_dir=artifact_dir,
             transcript_dir=transcript_dir,
             stdout_transcript_path=stdout_transcript_path,
@@ -477,6 +485,8 @@ class CLIOptions:
             "timeout": self.timeout,
             "done_file": _path_text(self.done_file),
             "prompt_template_file": _path_text(self.prompt_template_file),
+            "thread_file": _path_text(self.thread_file),
+            "thread_max_chars": self.thread_max_chars,
             "capture_strategy": self.capture_strategy,
             "max_stdout_bytes": self.max_stdout_bytes,
             "max_stderr_bytes": self.max_stderr_bytes,
@@ -536,6 +546,8 @@ class _CommonKwargs(TypedDict):
     timeout: float | None
     done_file: str | None
     prompt_template_file: str | None
+    thread_file: str | None
+    thread_max_chars: int | None
     capture_strategy: CaptureStrategy | None
     max_stdout_bytes: int | None
     max_stderr_bytes: int | None
