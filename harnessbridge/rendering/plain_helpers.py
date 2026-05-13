@@ -162,24 +162,26 @@ def build_result_document(
         extra_notices=extra_notices,
     )
     event_summary = summarize_result_events(result)
-    sections: list[PresentationSection] = [
-        PresentationSection(
-            "Run details",
-            rows=tuple(
-                row
-                for row in _metadata_rows(
-                    result,
-                    runtime_config,
-                    structured_output=structured_output,
-                    verbosity=verbosity,
-                )
-                if row is not None
-            ),
-        ),
+    run_detail_rows = [
+        row
+        for row in _metadata_rows(
+            result,
+            runtime_config,
+            structured_output=structured_output,
+            verbosity=verbosity,
+        )
+        if row is not None
     ]
-    usage_rows = _usage_rows(result.usage, result.usage_source)
-    if usage_rows:
-        sections.append(PresentationSection("Usage", rows=usage_rows))
+    usage_line = _usage_line(
+        result.usage,
+        result.usage_source,
+        include_diagnostics=verbosity == "verbose",
+    )
+    if usage_line is not None:
+        run_detail_rows.append(_row("token usage", usage_line))
+    sections: list[PresentationSection] = [
+        PresentationSection("Run details", rows=tuple(run_detail_rows)),
+    ]
     if verbosity == "verbose":
         sections.append(
             PresentationSection(
@@ -479,78 +481,64 @@ def _metadata_rows(
     return tuple(prepared_rows)
 
 
-def _usage_rows(
+def _usage_line(
     usage: TokenUsage | None,
     usage_source: str | None,
-) -> tuple[PresentationRow, ...]:
+    *,
+    include_diagnostics: bool,
+) -> str | None:
     if usage is None:
-        return ()
-    rows = [
-        _optional_row(
-            "Input tokens",
-            str(usage.input_tokens) if usage.input_tokens is not None else None,
-        ),
-        _optional_row(
-            "Output tokens",
-            str(usage.output_tokens) if usage.output_tokens is not None else None,
-        ),
-        _optional_row(
-            "Reasoning tokens",
-            str(usage.reasoning_tokens) if usage.reasoning_tokens is not None else None,
-        ),
-        _optional_row(
-            "Cache read tokens",
-            (
-                str(usage.cache_read_tokens)
-                if usage.cache_read_tokens is not None
-                else None
-            ),
-        ),
-        _optional_row(
-            "Cache write tokens",
-            (
-                str(usage.cache_write_tokens)
-                if usage.cache_write_tokens is not None
-                else None
-            ),
-        ),
-        _optional_row(
-            "Total tokens",
-            str(usage.total_tokens) if usage.total_tokens is not None else None,
-        ),
-        _optional_row(
-            "Cost input",
-            str(usage.cost.input)
-            if usage.cost is not None and usage.cost.input is not None
-            else None,
-        ),
-        _optional_row(
-            "Cost output",
-            str(usage.cost.output)
-            if usage.cost is not None and usage.cost.output is not None
-            else None,
-        ),
-        _optional_row(
-            "Cost cache read",
-            str(usage.cost.cache_read)
-            if usage.cost is not None and usage.cost.cache_read is not None
-            else None,
-        ),
-        _optional_row(
-            "Cost cache write",
-            str(usage.cost.cache_write)
-            if usage.cost is not None and usage.cost.cache_write is not None
-            else None,
-        ),
-        _optional_row(
-            "Cost total",
-            str(usage.cost.total)
-            if usage.cost is not None and usage.cost.total is not None
-            else None,
-        ),
-        _optional_row("Source", usage_source),
-    ]
-    return tuple(row for row in rows if row is not None)
+        return None
+    parts: list[str] = []
+    total_tokens = usage.total_tokens
+    if total_tokens is None:
+        total_tokens = _sum_optional_ints(usage.input_tokens, usage.output_tokens)
+    if total_tokens is not None:
+        parts.append(f"total={_format_int(total_tokens)}")
+
+    if usage.input_tokens is not None:
+        input_part = f"input={_format_int(usage.input_tokens)}"
+        input_details: list[str] = []
+        if usage.cache_read_tokens is not None:
+            input_details.append(f"+{_format_int(usage.cache_read_tokens)} cached")
+        if usage.cache_write_tokens is not None:
+            input_details.append(
+                f"+{_format_int(usage.cache_write_tokens)} cache write"
+            )
+        if input_details:
+            input_part += f" ({', '.join(input_details)})"
+        parts.append(input_part)
+
+    if usage.output_tokens is not None:
+        output_part = f"output={_format_int(usage.output_tokens)}"
+        if usage.reasoning_tokens is not None:
+            output_part += f" (reasoning {_format_int(usage.reasoning_tokens)})"
+        parts.append(output_part)
+
+    if include_diagnostics:
+        if usage.cost is not None and usage.cost.total is not None:
+            parts.append(f"cost={_format_cost(usage.cost.total)}")
+        if usage_source:
+            parts.append(f"source={usage_source}")
+
+    if not parts:
+        return None
+    return " ".join(parts)
+
+
+def _sum_optional_ints(*values: int | None) -> int | None:
+    present = [value for value in values if value is not None]
+    if not present:
+        return None
+    return sum(present)
+
+
+def _format_int(value: int) -> str:
+    return f"{value:,}"
+
+
+def _format_cost(value: float) -> str:
+    return f"{value:.6g}"
 
 
 def _provider_rows(result: RunResult) -> tuple[PresentationRow | None, ...]:

@@ -32,6 +32,7 @@ from harnessbridge.models import (
     RunResult,
     RunStatus,
     RunStreamItem,
+    TokenCost,
     TokenUsage,
 )
 from harnessbridge.rendering.live import live_event_text, live_status_text
@@ -453,7 +454,7 @@ def test_prompt_command_works(monkeypatch) -> None:
     assert "Stderr: 0 bytes" not in result.stdout
 
 
-def test_human_output_renders_usage_section(monkeypatch) -> None:
+def test_human_output_renders_compact_usage_line(monkeypatch) -> None:
     sample = _sample_result()
     sample.usage = TokenUsage(input_tokens=177, output_tokens=47, total_tokens=224)
     sample.usage_source = "message_end"
@@ -462,11 +463,31 @@ def test_human_output_renders_usage_section(monkeypatch) -> None:
     result = runner.invoke(app, ["prompt", "fix tests"])
 
     assert result.exit_code == 0
-    assert "Usage:" in result.stdout
-    assert "Input tokens: 177" in result.stdout
-    assert "Output tokens: 47" in result.stdout
-    assert "Total tokens: 224" in result.stdout
-    assert "Source: message_end" in result.stdout
+    assert "Usage:" not in result.stdout
+    assert "token usage: total=224 input=177 output=47" in result.stdout
+    assert "Source: message_end" not in result.stdout
+
+
+def test_human_output_verbose_usage_line_includes_diagnostics(monkeypatch) -> None:
+    sample = _sample_result()
+    sample.usage = TokenUsage(
+        input_tokens=177,
+        output_tokens=47,
+        reasoning_tokens=11,
+        cache_read_tokens=4736,
+        total_tokens=224,
+        cost=TokenCost(total=0.000152),
+    )
+    sample.usage_source = "message_end"
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", lambda **kwargs: sample)
+
+    result = runner.invoke(app, ["--verbosity", "verbose", "prompt", "fix tests"])
+
+    assert result.exit_code == 0
+    assert (
+        "token usage: total=224 input=177 (+4,736 cached) "
+        "output=47 (reasoning 11) cost=0.000152 source=message_end"
+    ) in result.stdout
 
 
 def test_file_command_combines_files_in_order(monkeypatch, tmp_path) -> None:
@@ -2970,10 +2991,11 @@ def test_human_output_renders_usage_without_collect_usage_flag(
 
     assert result.exit_code == 0
     assert "collect_usage" not in captured
-    assert "Usage:" in result.stdout
-    assert "Input tokens: 177" in result.stdout
-    assert "Output tokens: 47" in result.stdout
-    assert "Total tokens: 4960" in result.stdout
+    assert "Usage:" not in result.stdout
+    assert (
+        "token usage: total=4,960 input=177 (+4,736 cached) output=47"
+        in result.stdout
+    )
 
 
 def test_usage_json_output_includes_usage_payload_without_flag(monkeypatch) -> None:
