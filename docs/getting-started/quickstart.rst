@@ -33,7 +33,7 @@ Three-minute CLI demo
    Dry-run output can include resolved environment values and provider settings.
    Redact secrets before sharing logs.
 
-**Step 3 — Run with live progress, usage collection, and replayable artifacts:**
+**Step 3 — Run with live progress, automatic usage parsing, and replayable artifacts:**
 
 .. code-block:: bash
 
@@ -45,8 +45,7 @@ Three-minute CLI demo
      --tool shell \
      --present-live \
      --collect-events \
-     --collect-usage \
-     --artifact-dir .hbridge/demo \
+      --artifact-dir .hbridge/demo \
      --result-file .hbridge/demo/result.json \
      --save-final-message .hbridge/demo/final.md \
      --markdown-report .hbridge/demo/report.md \

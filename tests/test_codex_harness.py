@@ -105,6 +105,7 @@ def test_codex_capabilities() -> None:
     assert capabilities.supports_structured_output is True
     assert capabilities.default_structured_output is True
     assert capabilities.supports_final_message_file is True
+    assert capabilities.supports_usage is True
     assert capabilities.completion_mode == "hybrid"
     assert capabilities.supports_live_events is True
     assert capabilities.supports_sessions is False

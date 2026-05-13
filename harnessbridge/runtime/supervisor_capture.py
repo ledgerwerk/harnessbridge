@@ -25,6 +25,7 @@ class CollectedExecutionData:
     terminal_event: RuntimeEventPayload | None
     assistant_frames: list[AssistantFrame] | None
     usage: TokenUsage | None
+    usage_raw: dict[str, object] | None
     usage_source: str | None
     events: list[RunEvent] | None
     event_count: int
@@ -42,6 +43,7 @@ def empty_collected_execution_data() -> CollectedExecutionData:
         terminal_event=None,
         assistant_frames=None,
         usage=None,
+        usage_raw=None,
         usage_source=None,
         events=None,
         event_count=0,
@@ -80,13 +82,14 @@ def collect_execution_data(
     _, terminal_event, _ = capture.snapshot_terminal_state()
     assistant_frames: list[AssistantFrame] | None = None
     usage: TokenUsage | None = None
+    usage_raw: dict[str, object] | None = None
     usage_source: str | None = None
     capture_assistant_frames = getattr(capture, "assistant_frames", None)
     if callable(capture_assistant_frames):
         assistant_frames = capture_assistant_frames()
     capture_usage_snapshot = getattr(capture, "usage_snapshot", None)
     if callable(capture_usage_snapshot):
-        usage, usage_source = capture_usage_snapshot()
+        usage, usage_raw, usage_source = capture_usage_snapshot()
     stdout_bytes, stderr_bytes = capture.byte_counts()
     stdout_truncated = False
     stderr_truncated = False
@@ -100,6 +103,7 @@ def collect_execution_data(
         terminal_event=terminal_event,
         assistant_frames=assistant_frames,
         usage=usage,
+        usage_raw=usage_raw,
         usage_source=usage_source,
         events=events,
         event_count=capture.structured_event_count(),

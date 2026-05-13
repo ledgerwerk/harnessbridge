@@ -11,6 +11,7 @@ from harnessbridge.models import (
     RunEvent,
     RunResult,
     RunStatus,
+    TokenCost,
     TokenUsage,
 )
 from harnessbridge.utils import (
@@ -106,7 +107,14 @@ def test_result_to_dict_serializes_nested_run_events() -> None:
                 is_final=True,
             )
         ],
-        usage=TokenUsage(input_tokens=10, output_tokens=3, total_tokens=13),
+        usage=TokenUsage(
+            input_tokens=10,
+            output_tokens=3,
+            reasoning_tokens=1,
+            total_tokens=14,
+            cost=TokenCost(total=0.25),
+        ),
+        usage_raw={"provider": "codex", "total_tokens": 14},
         usage_source="message_end",
         output_preview="done",
     )
@@ -124,7 +132,10 @@ def test_result_to_dict_serializes_nested_run_events() -> None:
         }
     ]
     assert payload["assistant_frames"][0]["source_event_type"] == "message_end"
-    assert payload["usage"]["total_tokens"] == 13
+    assert payload["usage"]["reasoning_tokens"] == 1
+    assert payload["usage"]["total_tokens"] == 14
+    assert payload["usage"]["cost"]["total"] == 0.25
+    assert payload["usage_raw"] == {"provider": "codex", "total_tokens": 14}
     assert payload["usage_source"] == "message_end"
     assert payload["output_preview"] == "done"
 
@@ -159,10 +170,13 @@ def test_result_from_dict_restores_serialized_run_result() -> None:
         "usage": {
             "input_tokens": 10,
             "output_tokens": 3,
+            "reasoning_tokens": 1,
             "cache_read_tokens": None,
             "cache_write_tokens": None,
-            "total_tokens": 13,
+            "total_tokens": 14,
+            "cost": {"total": 0.25},
         },
+        "usage_raw": {"provider": "codex", "total_tokens": 14},
         "usage_source": "message_end",
         "events": [
             {
@@ -183,7 +197,11 @@ def test_result_from_dict_restores_serialized_run_result() -> None:
     assert result.assistant_frames is not None
     assert result.assistant_frames[0].is_final is True
     assert result.usage is not None
-    assert result.usage.total_tokens == 13
+    assert result.usage.reasoning_tokens == 1
+    assert result.usage.total_tokens == 14
+    assert result.usage.cost is not None
+    assert result.usage.cost.total == 0.25
+    assert result.usage_raw == {"provider": "codex", "total_tokens": 14}
     assert result.usage_source == "message_end"
     assert result.output_preview == "done"
 

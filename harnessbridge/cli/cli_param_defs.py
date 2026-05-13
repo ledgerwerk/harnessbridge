@@ -332,15 +332,6 @@ CollectEventsOpt = Annotated[
     ),
 ]
 
-CollectUsageOpt = Annotated[
-    bool | None,
-    typer.Option(
-        "--collect-usage/--no-collect-usage",
-        help="Collect harness-reported token usage in the final result.",
-        rich_help_panel=CAPTURE_PANEL,
-    ),
-]
-
 EventFilterOpt = Annotated[
     str | None,
     typer.Option(

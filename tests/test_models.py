@@ -18,6 +18,7 @@ from harnessbridge.models import (
     RunResult,
     RunStatus,
     SessionCleanup,
+    TokenCost,
     TokenUsage,
 )
 from harnessbridge.requests import RunRequest
@@ -45,6 +46,7 @@ EXPECTED_RUN_RESULT_KEYS = [
     "terminal_event",
     "assistant_frames",
     "usage",
+    "usage_raw",
     "usage_source",
     "events",
     "event_count",
@@ -126,10 +128,13 @@ def _fully_populated_result() -> RunResult:
     result.usage = TokenUsage(
         input_tokens=10,
         output_tokens=3,
+        reasoning_tokens=2,
         cache_read_tokens=None,
         cache_write_tokens=1,
-        total_tokens=14,
+        total_tokens=15,
+        cost=TokenCost(total=0.125),
     )
+    result.usage_raw = {"provider": "codex", "total_tokens": 15}
     result.usage_source = "message_end"
     result.events = [
         RunEvent(
@@ -296,7 +301,7 @@ def test_public_result_from_dict_round_trip_contract() -> None:
     assert restored.session_cleanup is not None
     assert restored.session_cleanup.warning == "cleanup warning"
     assert restored.usage is not None
-    assert restored.usage.total_tokens == 14
+    assert restored.usage.total_tokens == 15
     assert restored.usage.cache_read_tokens is None
     assert restored.assistant_frames is not None
     assert isinstance(restored.assistant_frames[0], AssistantFrame)
@@ -371,9 +376,11 @@ def test_result_from_dict_preserves_unknown_token_values_as_none() -> None:
     result.usage = TokenUsage(
         input_tokens=None,
         output_tokens=3,
+        reasoning_tokens=None,
         cache_read_tokens=None,
         cache_write_tokens=None,
         total_tokens=None,
+        cost=None,
     )
 
     restored = harnessbridge.result_from_dict(result.to_dict())

@@ -69,7 +69,7 @@ _INT_KEYS = (
     "max_stderr_bytes",
     "max_combined_output_bytes",
 )
-_BOOL_KEYS = ("collect_events", "collect_usage", "json", "disable_extensions")
+_BOOL_KEYS = ("collect_events", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
 _DEFAULT_PROFILE_KEY = "default_profile"
 _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
@@ -114,6 +114,10 @@ def _validate_runtime_keys(
     source: str,
     string_keys: tuple[str, ...],
 ) -> None:
+    if "collect_usage" in config:
+        raise LaunchError(
+            f"Config key 'collect_usage' is no longer supported in {source}."
+        )
     for key in string_keys:
         _require_optional_string(config, key, source=source)
     for key in _NUMBER_KEYS:

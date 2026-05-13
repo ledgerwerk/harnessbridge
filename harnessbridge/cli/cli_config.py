@@ -46,7 +46,6 @@ session_mode = "transient"
 capture_strategy = "tail"
 max_combined_output_bytes = 65536
 collect_events = true
-collect_usage = false
 json = false
 tools = ["shell", "web"]
 no_tools = false
@@ -82,7 +81,6 @@ model = "deepseek-v4-flash"
 provider = "opencode-go"
 variant = "high"
 collect_events = true
-collect_usage = true
 """,
     "local.toml": """[harness.opencode]
 model = "github-copilot/gpt-5-mini"
@@ -117,7 +115,6 @@ TRACE_FIELDS = (
     "max_stderr_bytes",
     "max_combined_output_bytes",
     "collect_events",
-    "collect_usage",
     "disable_extensions",
     "json_output",
 )
@@ -192,7 +189,6 @@ def config_show_command(ctx: typer.Context) -> None:
             "max_stderr_bytes",
             "max_combined_output_bytes",
             "collect_events",
-            "collect_usage",
             "disable_extensions",
             "env",
             "json_output",

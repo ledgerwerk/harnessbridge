@@ -32,7 +32,7 @@ dry-run, and a live run with artifacts.
      --output json \
      "Inspect this repository and propose the smallest test-first improvement."
 
-   # 3. Run with live progress, usage collection, and artifacts.
+   # 3. Run with live progress, automatic usage parsing, and artifacts.
    mkdir -p .hbridge/demo
    hbridge pi run \
      --provider openai \
@@ -40,7 +40,6 @@ dry-run, and a live run with artifacts.
      --tool shell \
      --present-live \
      --collect-events \
-     --collect-usage \
      --artifact-dir .hbridge/demo \
      --result-file .hbridge/demo/result.json \
      --save-final-message .hbridge/demo/final.md \
@@ -60,7 +59,7 @@ Provider-specific CLI examples
 Each provider exposes its own flags.  The examples below show the distinctive
 controls for each harness.
 
-**Pi** — provider, reasoning level, tool selection, usage collection:
+**Pi** — provider, reasoning level, tool selection, structured output by default:
 
 .. code-block:: bash
 
@@ -68,8 +67,7 @@ controls for each harness.
      --provider openai \
      --thinking high \
      --tool shell \
-     --collect-usage \
-     "Review tests and propose the smallest safe fix."
+      "Review tests and propose the smallest safe fix."
 
 **Codex** — sandbox, profile, extra workspace roots, config overrides:
 
@@ -156,13 +154,12 @@ profile files.
    model = "openai/gpt-5.1"
    provider = "openai"
    thinking = "high"
-   tools = ["shell"]
-   session_mode = "transient"
-   disable_extensions = true
-   timeout = 300
-   collect_events = true
-   collect_usage = true
-   capture_strategy = "tail"
+    tools = ["shell"]
+    session_mode = "transient"
+    disable_extensions = true
+    timeout = 300
+    collect_events = true
+    capture_strategy = "tail"
    max_combined_output_bytes = 65536
 
    # profiles/review.toml
@@ -226,15 +223,14 @@ See ``examples/python/basic_run.py``.
    )
 
    try:
-       result = client.run(
-           "Run pytest. If one test fails, fix only the first failure.",
-           timeout=600,
-           disable_extensions=True,
-           collect_events=True,
-           collect_usage=True,
-           pi_provider="openai",
-           pi_thinking="high",
-           pi_tools=("shell",),
+        result = client.run(
+            "Run pytest. If one test fails, fix only the first failure.",
+            timeout=600,
+            disable_extensions=True,
+            collect_events=True,
+            pi_provider="openai",
+            pi_thinking="high",
+            pi_tools=("shell",),
        )
        result.raise_for_status()
    except HarnessError as exc:

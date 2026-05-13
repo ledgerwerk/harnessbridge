@@ -17,7 +17,6 @@ def main() -> int:
             timeout=600,
             disable_extensions=True,
             collect_events=True,
-            collect_usage=True,
             pi_provider="openai",
             pi_thinking="high",
             pi_tools=("shell",),

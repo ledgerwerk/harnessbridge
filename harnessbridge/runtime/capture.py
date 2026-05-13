@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import IO, Any, Literal
 
 from harnessbridge.adapters.base import Harness
-from harnessbridge.adapters.pi_events import normalize_pi_event
+from harnessbridge.adapters.structured_events import normalize_structured_event
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
     AssistantFrame,
@@ -91,6 +91,7 @@ class RuntimeCapture:
         self._structured_event_count = 0
         self._assistant_frames: list[AssistantFrame] = []
         self._usage: TokenUsage | None = None
+        self._usage_raw: dict[str, object] | None = None
         self._usage_source: str | None = None
 
     def add_stdout_line(self, line: str) -> None:
@@ -105,19 +106,19 @@ class RuntimeCapture:
             return
         self._safe_callback(self._on_event, event, line, callback_name="on_event")
         terminal_status = self._harness.classify_terminal_event(event)
-        pi_event = (
-            normalize_pi_event(dict(event))
-            if getattr(self._harness, "name", None) == "pi"
-            else None
+        normalized = normalize_structured_event(
+            getattr(self._harness, "name", ""),
+            dict(event),
         )
         with self._lock:
             self._structured_event_count += 1
             self._append_runtime_event("event", raw_line=line, event=event)
-            if pi_event is not None and pi_event.assistant_frame is not None:
-                self._append_assistant_frame(pi_event.assistant_frame)
-            if pi_event is not None and pi_event.usage is not None:
-                self._usage = pi_event.usage
-                self._usage_source = pi_event.usage_source
+            if normalized.assistant_frame is not None:
+                self._append_assistant_frame(normalized.assistant_frame)
+            if normalized.usage is not None or normalized.usage_raw is not None:
+                self._usage = normalized.usage
+                self._usage_raw = normalized.usage_raw
+                self._usage_source = normalized.usage_source
             if self._terminal_status is None and terminal_status is not None:
                 self._terminal_status = terminal_status
                 self._terminal_event = event
@@ -181,9 +182,11 @@ class RuntimeCapture:
                 return None
             return list(self._assistant_frames)
 
-    def usage_snapshot(self) -> tuple[TokenUsage | None, str | None]:
+    def usage_snapshot(
+        self,
+    ) -> tuple[TokenUsage | None, dict[str, object] | None, str | None]:
         with self._lock:
-            return self._usage, self._usage_source
+            return self._usage, self._usage_raw, self._usage_source
 
     def _append_output(self, stream: Literal["stdout", "stderr"], text: str) -> None:
         byte_length = len(text.encode("utf-8"))

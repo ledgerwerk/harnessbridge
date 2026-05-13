@@ -1027,7 +1027,6 @@ def runtime_config_from_result(result: RunResult) -> RuntimeConfig:
         max_stderr_bytes=None,
         max_combined_output_bytes=None,
         collect_events=None,
-        collect_usage=None,
         disable_extensions=None,
         env=None,
         json_output=None,

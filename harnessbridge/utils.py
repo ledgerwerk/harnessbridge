@@ -16,6 +16,7 @@ from harnessbridge.models import (
     RunResult,
     RunStatus,
     SessionCleanup,
+    TokenCost,
     TokenUsage,
 )
 
@@ -126,6 +127,11 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
             terminal_event=data.get("terminal_event"),
             assistant_frames=assistant_frames,
             usage=usage,
+            usage_raw=(
+                data.get("usage_raw")
+                if isinstance(data.get("usage_raw"), dict)
+                else None
+            ),
             usage_source=data.get("usage_source"),
             events=events,
             event_count=data.get("event_count"),
@@ -192,9 +198,11 @@ def _usage_from_payload(value: Any) -> TokenUsage | None:
     return TokenUsage(
         input_tokens=_optional_int(value.get("input_tokens")),
         output_tokens=_optional_int(value.get("output_tokens")),
+        reasoning_tokens=_optional_int(value.get("reasoning_tokens")),
         cache_read_tokens=_optional_int(value.get("cache_read_tokens")),
         cache_write_tokens=_optional_int(value.get("cache_write_tokens")),
         total_tokens=_optional_int(value.get("total_tokens")),
+        cost=_token_cost_from_payload(value.get("cost")),
     )
 
 
@@ -247,4 +255,27 @@ def _optional_int(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         return value
+    return None
+
+
+def _token_cost_from_payload(value: Any) -> TokenCost | None:
+    if not isinstance(value, dict):
+        return None
+    cost = TokenCost(
+        input=_optional_float(value.get("input")),
+        output=_optional_float(value.get("output")),
+        cache_read=_optional_float(value.get("cache_read")),
+        cache_write=_optional_float(value.get("cache_write")),
+        total=_optional_float(value.get("total")),
+    )
+    if cost == TokenCost():
+        return None
+    return cost
+
+
+def _optional_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return float(value)
     return None

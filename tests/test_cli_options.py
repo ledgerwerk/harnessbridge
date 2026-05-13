@@ -81,7 +81,6 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         max_stderr_bytes=20,
         max_combined_output_bytes=30,
         collect_events=False,
-        collect_usage=True,
         event_filter="turn.completed, turn.started",
         show_events=False,
         hide_stdout=True,
@@ -135,7 +134,6 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
         env_file=env_file,
         env_items=("FROM_CLI=cli", "SHARED=cli"),
         show_events=True,
-        collect_usage=True,
         read_roots=("/repo/read",),
         write_roots=("/repo/write",),
         thread_file=tmp_path / "thread.md",
@@ -153,13 +151,11 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
     }
     assert runtime_kwargs["config_profile"] == "review"
     assert runtime_kwargs["collect_events"] is None
-    assert runtime_kwargs["collect_usage"] is True
     assert runtime_kwargs["read_roots"] == ("/repo/read",)
     assert runtime_kwargs["write_roots"] == ("/repo/write",)
     assert runtime_kwargs["thread_file"] == str(tmp_path / "thread.md")
     assert runtime_kwargs["thread_max_chars"] == 123
     assert execution_kwargs["collect_events"] is True
-    assert execution_kwargs["collect_usage"] is True
     assert execution_kwargs["stdout_transcript_path"] == "/tmp/stdout.log"
     assert execution_kwargs["stderr_transcript_path"] == "/tmp/stderr.log"
     assert execution_kwargs["event_transcript_path"] == "/tmp/events.jsonl"
@@ -168,7 +164,6 @@ def test_cli_options_kwargs_merge_env_and_collect_events(tmp_path) -> None:
     assert execution_kwargs["thread_file"] == str(tmp_path / "thread.md")
     assert execution_kwargs["thread_max_chars"] == 123
     assert prepare_kwargs["collect_events"] is True
-    assert prepare_kwargs["collect_usage"] is True
     assert prepare_kwargs["read_roots"] == ("/repo/read",)
     assert prepare_kwargs["write_roots"] == ("/repo/write",)
     assert prepare_kwargs["thread_file"] == str(tmp_path / "thread.md")
@@ -245,7 +240,6 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
         max_stderr_bytes=None,
         max_combined_output_bytes=None,
         collect_events=None,
-        collect_usage=None,
         event_filter=None,
         show_events=False,
         hide_stdout=False,

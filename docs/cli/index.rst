@@ -58,7 +58,7 @@ Each supported harness has its own subcommand for running prompts:
 Provider-specific examples
 --------------------------
 
-**Pi** — provider, reasoning level, tool selection, usage collection:
+**Pi** — provider, reasoning level, tool selection, structured output by default:
 
 .. code-block:: bash
 
@@ -66,8 +66,7 @@ Provider-specific examples
      --provider openai \
      --thinking high \
      --tool shell \
-     --collect-usage \
-     "Review tests and propose the smallest safe fix."
+      "Review tests and propose the smallest safe fix."
 
 **Codex** — sandbox, profile, additional workspace roots, and config overrides:
 
@@ -189,8 +188,9 @@ Common run options
 ``--live``
     Stream output to the terminal as the run progresses.
 
-``--collect-usage``
-    Collect and display token usage after the run.
+Built-in structured harnesses use structured JSON transport internally by default.
+When a provider emits usage metadata, harnessbridge parses and displays it
+automatically.
 
 ``--artifact-dir DIR``
     Directory for storing run artifacts.

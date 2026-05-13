@@ -33,7 +33,6 @@ class RuntimeConfig:
     max_stderr_bytes: int | None
     max_combined_output_bytes: int | None
     collect_events: bool | None
-    collect_usage: bool | None
     disable_extensions: bool | None
     env: dict[str, str] | None
     env_policy: EnvPolicy = "inherit"

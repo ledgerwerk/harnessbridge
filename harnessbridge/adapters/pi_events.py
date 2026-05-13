@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from harnessbridge.models import AssistantFrame, TokenUsage
+from harnessbridge.models import AssistantFrame, TokenCost, TokenUsage
 
 
 @dataclass(slots=True, frozen=True)
@@ -14,6 +14,7 @@ class PiNormalizedEvent:
     command: str | None = None
     assistant_frame: AssistantFrame | None = None
     usage: TokenUsage | None = None
+    usage_raw: dict[str, object] | None = None
     usage_source: str | None = None
     tool_summary: str | None = None
     session_id: str | None = None
@@ -25,7 +26,7 @@ def normalize_pi_event(payload: dict[str, object]) -> PiNormalizedEvent | None:
     if not isinstance(event_type, str):
         return None
     assistant_frame = extract_pi_assistant_frame(payload)
-    usage = extract_pi_usage(payload)
+    usage, usage_raw = extract_pi_usage_data(payload)
     tool_summary = _extract_tool_summary(payload)
     session_id = _clean_text(_as_string(payload.get("id")))
     session_title = _clean_text(_as_string(payload.get("title")))
@@ -92,6 +93,7 @@ def normalize_pi_event(payload: dict[str, object]) -> PiNormalizedEvent | None:
         command=command,
         assistant_frame=assistant_frame,
         usage=usage,
+        usage_raw=usage_raw,
         usage_source=event_type if usage is not None else None,
         tool_summary=tool_summary,
         session_id=session_id,
@@ -100,12 +102,20 @@ def normalize_pi_event(payload: dict[str, object]) -> PiNormalizedEvent | None:
 
 
 def extract_pi_usage(payload: dict[str, object]) -> TokenUsage | None:
+    usage, _usage_raw = extract_pi_usage_data(payload)
+    return usage
+
+
+def extract_pi_usage_data(
+    payload: dict[str, object],
+) -> tuple[TokenUsage | None, dict[str, object] | None]:
     usage_dicts: list[dict[str, object]] = []
     top_level_usage = payload.get("usage")
     if isinstance(top_level_usage, dict):
         usage_dicts.append(top_level_usage)
     usage_dicts.extend(_find_usage_dicts(payload))
     best_usage: TokenUsage | None = None
+    best_usage_raw: dict[str, object] | None = None
     best_score = -1
     for usage_dict in usage_dicts:
         parsed = _parse_usage_dict(usage_dict)
@@ -115,7 +125,8 @@ def extract_pi_usage(payload: dict[str, object]) -> TokenUsage | None:
         if score > best_score:
             best_score = score
             best_usage = parsed
-    return best_usage
+            best_usage_raw = dict(usage_dict)
+    return best_usage, best_usage_raw
 
 
 def extract_pi_assistant_frame(payload: dict[str, object]) -> AssistantFrame | None:
@@ -223,9 +234,11 @@ def _parse_usage_dict(value: dict[str, object]) -> TokenUsage | None:
     usage = TokenUsage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        reasoning_tokens=None,
         cache_read_tokens=cache_read_tokens,
         cache_write_tokens=cache_write_tokens,
         total_tokens=total_tokens,
+        cost=_parse_cost_dict(value.get("cost")),
     )
     if _usage_score(usage) == 0 or not _has_positive_usage(usage):
         return None
@@ -238,12 +251,13 @@ def _usage_score(usage: TokenUsage) -> int:
         for value in (
             usage.input_tokens,
             usage.output_tokens,
+            usage.reasoning_tokens,
             usage.cache_read_tokens,
             usage.cache_write_tokens,
             usage.total_tokens,
         )
         if value is not None
-    )
+    ) + (1 if usage.cost is not None else 0)
 
 
 def _sum_present_tokens(*values: int | None) -> int | None:
@@ -259,11 +273,27 @@ def _has_positive_usage(usage: TokenUsage) -> bool:
         for value in (
             usage.input_tokens,
             usage.output_tokens,
+            usage.reasoning_tokens,
             usage.cache_read_tokens,
             usage.cache_write_tokens,
             usage.total_tokens,
         )
     )
+
+
+def _parse_cost_dict(value: object) -> TokenCost | None:
+    if not isinstance(value, dict):
+        return None
+    cost = TokenCost(
+        input=_first_number(value, "input"),
+        output=_first_number(value, "output"),
+        cache_read=_first_number(value, "cache_read", "cacheRead"),
+        cache_write=_first_number(value, "cache_write", "cacheWrite"),
+        total=_first_number(value, "total"),
+    )
+    if cost == TokenCost():
+        return None
+    return cost
 
 
 def _first_int(source: dict[str, object], *keys: str) -> int | None:
@@ -283,6 +313,16 @@ def _first_int(source: dict[str, object], *keys: str) -> int | None:
             stripped = value.strip().replace(",", "").replace("_", "")
             if stripped.isdigit():
                 return int(stripped)
+    return None
+
+
+def _first_number(source: dict[str, object], *keys: str) -> float | None:
+    for key in keys:
+        value = source.get(key)
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int | float):
+            return float(value)
     return None
 
 

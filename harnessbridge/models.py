@@ -47,12 +47,23 @@ class RunEvent:
 
 
 @dataclass(slots=True, frozen=True)
+class TokenCost:
+    input: float | None = None
+    output: float | None = None
+    cache_read: float | None = None
+    cache_write: float | None = None
+    total: float | None = None
+
+
+@dataclass(slots=True, frozen=True)
 class TokenUsage:
     input_tokens: int | None = None
     output_tokens: int | None = None
+    reasoning_tokens: int | None = None
     cache_read_tokens: int | None = None
     cache_write_tokens: int | None = None
     total_tokens: int | None = None
+    cost: TokenCost | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -108,6 +119,7 @@ class RunResult:
     terminal_event: RuntimeEventPayload | None = None
     assistant_frames: list[AssistantFrame] | None = None
     usage: TokenUsage | None = None
+    usage_raw: dict[str, object] | None = None
     usage_source: str | None = None
     events: list[RunEvent] | None = None
     event_count: int | None = None

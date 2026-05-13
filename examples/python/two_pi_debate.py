@@ -383,12 +383,6 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--collect-usage",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Collect token usage when the harness provides it. Default: enabled.",
-    )
-    parser.add_argument(
         "--dry-run",
         action="store_true",
         help=(
@@ -496,7 +490,6 @@ def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, obj
     overrides: dict[str, object] = {
         "timeout": args.timeout,
         "collect_events": True,
-        "collect_usage": args.collect_usage,
         "pi_provider": role.provider,
         "pi_thinking": role.thinking,
         "pi_no_tools": not args.allow_tools,
@@ -749,7 +742,8 @@ def render_run_markdown(
     for turn in turns:
         lines.append(
             f"| Round {turn.round_index} {turn.role.label} | {turn.status_text} | "
-            f"{markdown_escape_table_cell(result_model_text(turn.result, turn.role))} | "
+            f"{markdown_escape_table_cell(result_model_text(turn.result, turn.role))}"
+            " | "
             f"{turn.duration_text} | {turn.usage_text} |"
         )
     synthesis_status = (

@@ -96,7 +96,6 @@ class CLIOptions:
     max_stderr_bytes: int | None
     max_combined_output_bytes: int | None
     collect_events: bool | None
-    collect_usage: bool | None
     event_filter: tuple[str, ...]
     show_events: bool
     hide_stdout: bool
@@ -183,7 +182,6 @@ class CLIOptions:
             max_stderr_bytes=None,
             max_combined_output_bytes=None,
             collect_events=None,
-            collect_usage=None,
             event_filter=(),
             show_events=False,
             hide_stdout=False,
@@ -269,7 +267,6 @@ class CLIOptions:
         max_stderr_bytes: int | None,
         max_combined_output_bytes: int | None,
         collect_events: bool | None,
-        collect_usage: bool | None,
         event_filter: str | None,
         show_events: bool,
         hide_stdout: bool,
@@ -364,7 +361,6 @@ class CLIOptions:
             max_stderr_bytes=max_stderr_bytes,
             max_combined_output_bytes=max_combined_output_bytes,
             collect_events=collect_events,
-            collect_usage=collect_usage,
             event_filter=parse_event_filter(event_filter),
             show_events=show_events,
             hide_stdout=hide_stdout,
@@ -390,7 +386,6 @@ class CLIOptions:
             self,
             harness=harness,
             collect_events=self.collect_events,
-            collect_usage=self.collect_usage,
         )
         return cast(
             _RuntimeKwargs,
@@ -407,7 +402,6 @@ class CLIOptions:
             self,
             harness=harness,
             collect_events=effective_collect_events(self),
-            collect_usage=self.collect_usage,
         )
         return cast(
             _ExecutionKwargs,
@@ -419,7 +413,6 @@ class CLIOptions:
             self,
             harness=harness,
             collect_events=effective_collect_events(self),
-            collect_usage=self.collect_usage,
         )
         return cast(_PrepareKwargs, prepare_kwargs_from_run_options(run_options))
 
@@ -431,7 +424,6 @@ class CLIOptions:
         *,
         harness: str | None,
         collect_events: bool | None,
-        collect_usage: bool | None,
     ) -> _CommonKwargs:
         return {
             "harness": harness if harness is not None else self.harness,
@@ -492,7 +484,6 @@ class CLIOptions:
             "max_stderr_bytes": self.max_stderr_bytes,
             "max_combined_output_bytes": self.max_combined_output_bytes,
             "collect_events": collect_events,
-            "collect_usage": collect_usage,
             "env": cli_env(self),
         }
 
@@ -553,7 +544,6 @@ class _CommonKwargs(TypedDict):
     max_stderr_bytes: int | None
     max_combined_output_bytes: int | None
     collect_events: bool | None
-    collect_usage: bool | None
     env: dict[str, str] | None
 
 

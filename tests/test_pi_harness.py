@@ -33,6 +33,10 @@ def test_pi_build_command_supports_structured_output_mode() -> None:
     ]
 
 
+def test_pi_default_structured_output_is_enabled() -> None:
+    assert PiHarness().default_structured_output() is True
+
+
 def test_pi_build_command_disables_extensions() -> None:
     harness = PiHarness()
 
@@ -289,7 +293,7 @@ def test_pi_capabilities() -> None:
 
     assert capabilities.supports_native_completion is True
     assert capabilities.supports_structured_output is True
-    assert capabilities.default_structured_output is False
+    assert capabilities.default_structured_output is True
     assert capabilities.supports_final_message_file is False
     assert capabilities.supports_usage is True
     assert capabilities.completion_mode == "hybrid"

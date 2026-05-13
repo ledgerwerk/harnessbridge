@@ -313,7 +313,6 @@ def _execute_run(  # noqa: C901
     max_stderr_bytes: int | None = None,
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
     stdout_transcript_path: str | None = None,
     stderr_transcript_path: str | None = None,
     event_transcript_path: str | None = None,
@@ -493,7 +492,6 @@ def _execute_run(  # noqa: C901
             max_stderr_bytes=max_stderr_bytes,
             max_combined_output_bytes=max_combined_output_bytes,
             collect_events=collect_events,
-            collect_usage=collect_usage,
             env=env,
             title=title,
             codex_ephemeral=codex_ephemeral,
@@ -1009,6 +1007,7 @@ def _execute_run(  # noqa: C901
         terminal_event=collected.terminal_event,
         assistant_frames=collected.assistant_frames,
         usage=collected.usage,
+        usage_raw=collected.usage_raw,
         usage_source=collected.usage_source,
         events=collected.events,
         event_count=collected.event_count,
@@ -1193,7 +1192,6 @@ def run_once(
     max_stderr_bytes: int | None = None,
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
     stdout_transcript_path: str | None = None,
     stderr_transcript_path: str | None = None,
     event_transcript_path: str | None = None,
@@ -1266,7 +1264,6 @@ def run_once(
         max_stderr_bytes=max_stderr_bytes,
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
-        collect_usage=collect_usage,
         stdout_transcript_path=stdout_transcript_path,
         stderr_transcript_path=stderr_transcript_path,
         event_transcript_path=event_transcript_path,
@@ -1347,7 +1344,6 @@ def run_stream(
     max_stderr_bytes: int | None = None,
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
     stdout_transcript_path: str | None = None,
     stderr_transcript_path: str | None = None,
     event_transcript_path: str | None = None,
@@ -1416,7 +1412,6 @@ def run_stream(
         max_stderr_bytes=max_stderr_bytes,
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
-        collect_usage=collect_usage,
         stdout_transcript_path=stdout_transcript_path,
         stderr_transcript_path=stderr_transcript_path,
         event_transcript_path=event_transcript_path,
@@ -1452,7 +1447,6 @@ def prepare_run(
     max_stderr_bytes: int | None = None,
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
     codex_ephemeral: bool | None = None,
@@ -1513,7 +1507,6 @@ def prepare_run(
         max_stderr_bytes=max_stderr_bytes,
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
-        collect_usage=collect_usage,
         env=env,
         title=title,
         codex_ephemeral=codex_ephemeral,
@@ -1631,7 +1624,6 @@ def prepare_run(
         max_stderr_bytes=max_stderr_bytes,
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
-        collect_usage=collect_usage,
         env=env,
         title=title,
         codex_ephemeral=codex_ephemeral,
@@ -1703,13 +1695,8 @@ def prepare_run(
         extensions=extensions,
     )
     capabilities = harness_impl.capabilities()
-    usage_requested = bool(runtime_config.collect_usage)
-    if usage_requested and not capabilities.supports_usage:
-        raise LaunchError(
-            f"Harness {selected_harness!r} does not support token usage collection."
-        )
     structured_output = capabilities.supports_structured_output and (
-        capabilities.default_structured_output or live_output or usage_requested
+        capabilities.default_structured_output or live_output
     )
     final_message_path = _prepare_final_message_path(harness_impl, structured_output)
     command = harness_impl.build_command(
@@ -1794,7 +1781,6 @@ def _overlay_command_runtime_context(
     max_stderr_bytes: int | None,
     max_combined_output_bytes: int | None,
     collect_events: bool | None,
-    collect_usage: bool | None,
     env: dict[str, str] | None,
     title: str | None,
     codex_ephemeral: bool | None,
@@ -1836,7 +1822,7 @@ def _overlay_command_runtime_context(
     del cwd, timeout, done_file, prompt_template_file
     del poll_interval_seconds, terminate_grace_seconds, kill_grace_seconds
     del thread_join_timeout_seconds, capture_strategy, max_stdout_bytes
-    del max_stderr_bytes, max_combined_output_bytes, collect_events, collect_usage, env
+    del max_stderr_bytes, max_combined_output_bytes, collect_events, env
     runtime_config = initial_context.runtime_config
     overlay_explicit: dict[str, str] = {}
     command_sources: dict[str, ResolvedValueSource] = {}
@@ -1877,7 +1863,6 @@ def _overlay_command_runtime_context(
         max_stderr_bytes=runtime_config.max_stderr_bytes,
         max_combined_output_bytes=runtime_config.max_combined_output_bytes,
         collect_events=runtime_config.collect_events,
-        collect_usage=runtime_config.collect_usage,
         env=runtime_config.env,
         title=title,
         codex_ephemeral=codex_ephemeral,
@@ -2131,7 +2116,6 @@ def build_preview(
     max_stderr_bytes: int | None = None,
     max_combined_output_bytes: int | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
     codex_ephemeral: bool | None = None,
@@ -2197,7 +2181,6 @@ def build_preview(
         max_stderr_bytes=max_stderr_bytes,
         max_combined_output_bytes=max_combined_output_bytes,
         collect_events=collect_events,
-        collect_usage=collect_usage,
         env=env,
         title=title,
         codex_ephemeral=codex_ephemeral,

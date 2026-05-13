@@ -63,6 +63,9 @@ class CodexHarness(BaseHarness):
     def default_structured_output(self) -> bool:
         return True
 
+    def supports_usage(self) -> bool:
+        return True
+
     def supports_final_message_file(self) -> bool:
         return True
 

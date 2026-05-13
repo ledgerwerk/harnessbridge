@@ -215,13 +215,6 @@ def doctor_runtime_checks(
             "enabled" if runtime_config.collect_events else "disabled",
         )
     )
-    checks.append(
-        doctor_check(
-            "collect_usage",
-            True,
-            "enabled" if runtime_config.collect_usage else "disabled",
-        )
-    )
 
     try:
         resolved_done_file = _resolve_done_file(

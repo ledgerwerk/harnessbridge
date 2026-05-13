@@ -7,7 +7,6 @@ session_mode = "transient"
 disable_extensions = true
 timeout = 300
 collect_events = true
-collect_usage = true
 capture_strategy = "tail"
 max_combined_output_bytes = 65536
 

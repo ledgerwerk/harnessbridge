@@ -121,8 +121,6 @@ Common keys supported under ``[harness.<name>]`` inside profile files:
      - Combined output capture limit.
    * - ``collect_events``
      - Enable structured event collection.
-   * - ``collect_usage``
-     - Enable token usage collection.
    * - ``disable_extensions``
      - Disable external extension/plugin discovery.
    * - ``json``

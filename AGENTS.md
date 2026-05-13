@@ -49,7 +49,7 @@ Preserve unless the task explicitly says otherwise:
 - provider run commands: `hbridge pi run`, `hbridge codex run`, `hbridge copilot run`, `hbridge opencode run`
 - no root `hbridge run` command
 - provider names: `pi`, `codex`, `copilot`, `opencode`
-- common run options such as `--model`, `--variant`, `--session-mode`, `--disable-extensions`, `--cwd`, `--timeout`, `--done-file`, `--prompt-template-file`, `--env`, `--env-file`, `--dry-run`, artifact/transcript options, capture options, `--collect-events`, `--collect-usage`, `--output`, `--json`, `--live`, `--present-live`, `--rich`, and `--verbosity`
+- common run options such as `--model`, `--variant`, `--session-mode`, `--disable-extensions`, `--cwd`, `--timeout`, `--done-file`, `--prompt-template-file`, `--env`, `--env-file`, `--dry-run`, artifact/transcript options, capture options, `--collect-events`, `--output`, `--json`, `--live`, `--present-live`, `--rich`, and `--verbosity`
 - provider-specific short options such as `--provider`, `--thinking`, `--tool`, `--no-tools`, `--no-session`, `--session-dir`, `--continue`, `--resume`, `--offline` for Pi
 - machine-readable CLI output from `--output json` and `--output jsonl`
 - dry-run payload structure from `build_dry_run_payload`
@@ -335,7 +335,7 @@ Structured output is not cosmetic. It affects:
 - live rendering
 - terminal-event completion
 - assistant frame extraction
-- usage collection
+- best-effort usage parsing
 - final-message behavior
 
 Preserve capability methods:
@@ -686,7 +686,7 @@ Include error-path checks when relevant:
 - prompt template without `{{prompt}}` or `%PROMPT%`
 - invalid timeout/grace values
 - conflicting provider flags such as Pi tools/no-tools or continue/resume
-- unsupported usage collection
+- missing or partial usage metadata
 - JSON vs human vs JSONL output behavior
 - dry-run environment precedence
 - timeout / terminal-event / done-file / forced-termination paths

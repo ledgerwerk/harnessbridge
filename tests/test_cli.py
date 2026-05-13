@@ -16,9 +16,12 @@ from typer.testing import CliRunner
 import harnessbridge.config as config_module
 from harnessbridge import __version__
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.codex import CodexHarness
+from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_sessions import CopilotSession
 from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.opencode_support import OpenCodeSession
+from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.cli.cli_options import CLIOptions
 from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import LaunchError, UnsupportedHarnessError
@@ -388,7 +391,6 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "max_stderr_bytes": None,
         "max_combined_output_bytes": None,
         "collect_events": None,
-        "collect_usage": None,
         "event_filter": (),
         "show_events": False,
         "hide_stdout": False,
@@ -1798,7 +1800,6 @@ def test_config_show_includes_runtime_knobs(tmp_path) -> None:
         max_stderr_bytes = 200
         max_combined_output_bytes = 300
         collect_events = true
-        collect_usage = true
         """,
     )
 
@@ -1808,7 +1809,24 @@ def test_config_show_includes_runtime_knobs(tmp_path) -> None:
     assert "capture_strategy: tail" in result.stdout
     assert "max_stdout_bytes: 100" in result.stdout
     assert "collect_events: True" in result.stdout
-    assert "collect_usage: True" in result.stdout
+
+
+def test_config_show_rejects_removed_collect_usage_key(tmp_path) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        collect_usage = true
+        """,
+    )
+
+    result = runner.invoke(app, ["--config-file", str(config_file), "config", "show"])
+
+    assert result.exit_code != 0
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert "collect_usage" in combined
 
 
 def test_config_show_surfaces_opencode_provider_config(tmp_path) -> None:
@@ -2942,7 +2960,7 @@ def test_show_events_forces_event_collection(monkeypatch) -> None:
     assert captured["collect_events"] is True
 
 
-def test_collect_usage_flag_is_forwarded_and_human_output_renders_usage(
+def test_human_output_renders_usage_without_collect_usage_flag(
     monkeypatch,
 ) -> None:
     captured: dict[str, object] = {}
@@ -2961,20 +2979,17 @@ def test_collect_usage_flag_is_forwarded_and_human_output_renders_usage(
 
     monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
 
-    result = runner.invoke(
-        app,
-        ["--harness", "pi", "--collect-usage", "prompt", "run pytest"],
-    )
+    result = runner.invoke(app, ["--harness", "pi", "prompt", "run pytest"])
 
     assert result.exit_code == 0
-    assert captured["collect_usage"] is True
+    assert "collect_usage" not in captured
     assert "Usage:" in result.stdout
     assert "Input tokens: 177" in result.stdout
     assert "Output tokens: 47" in result.stdout
     assert "Total tokens: 4960" in result.stdout
 
 
-def test_collect_usage_json_output_includes_usage_payload(monkeypatch) -> None:
+def test_usage_json_output_includes_usage_payload_without_flag(monkeypatch) -> None:
     sample = _sample_result()
     sample.usage = TokenUsage(
         input_tokens=177,
@@ -2987,15 +3002,7 @@ def test_collect_usage_json_output_includes_usage_payload(monkeypatch) -> None:
 
     result = runner.invoke(
         app,
-        [
-            "--harness",
-            "pi",
-            "--collect-usage",
-            "--output",
-            "json",
-            "prompt",
-            "run pytest",
-        ],
+        ["--harness", "pi", "--output", "json", "prompt", "run pytest"],
     )
 
     assert result.exit_code == 0
@@ -3449,7 +3456,6 @@ def test_pi_run_help_has_old_run_options() -> None:
         "--save-final-message",
         "--markdown-report",
         "--collect-events",
-        "--collect-usage",
         "--event-filter",
         "--show-events",
         "--hide-stdout",
@@ -3465,6 +3471,7 @@ def test_pi_run_help_has_old_run_options() -> None:
         "--verbosity",
     ]:
         assert option in normalized
+    assert "--collect-usage" not in normalized
 
 
 def test_pi_run_help_has_short_pi_options() -> None:
@@ -3516,7 +3523,6 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
             "123",
             "--artifact-dir",
             str(tmp_path / "artifacts"),
-            "--collect-usage",
             "--disable-extensions",
             "Fix tests",
         ],
@@ -3526,7 +3532,7 @@ def test_pi_run_forwards_generic_and_pi_options(monkeypatch, tmp_path) -> None:
     assert captured["harness"] == "pi"
     assert captured["model"] == "gpt-5-mini"
     assert captured["variant"] == "high"
-    assert captured["collect_usage"] is True
+    assert "collect_usage" not in captured
     assert captured["disable_extensions"] is True
     assert captured["pi_provider"] == "openai"
     assert captured["pi_thinking"] == "high"
@@ -4273,6 +4279,66 @@ def test_dry_run_rejects_jsonl_output() -> None:
     assert result.exit_code != 0
     combined = f"{result.stdout}\n{result.stderr}"
     assert "--dry-run cannot be combined" in combined
+
+
+def test_dry_run_json_defaults_to_structured_transport_for_builtins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class AvailableCodexHarness(CodexHarness):
+        def is_available(self) -> bool:
+            return True
+
+    class AvailablePiHarness(PiHarness):
+        def is_available(self) -> bool:
+            return True
+
+    class AvailableOpenCodeHarness(OpenCodeHarness):
+        def is_available(self) -> bool:
+            return True
+
+    class AvailableCopilotHarness(CopilotHarness):
+        def is_available(self) -> bool:
+            return True
+
+    harnesses = {
+        "pi": AvailablePiHarness(),
+        "codex": AvailableCodexHarness(),
+        "opencode": AvailableOpenCodeHarness(),
+        "copilot": AvailableCopilotHarness(),
+    }
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_supervisor.get_harness",
+        lambda name: harnesses[name],
+    )
+
+    pi_result = runner.invoke(
+        app,
+        ["--output", "json", "pi", "run", "--dry-run", "Fix tests"],
+    )
+    codex_result = runner.invoke(
+        app,
+        ["--output", "json", "codex", "run", "--dry-run", "Fix tests"],
+    )
+    opencode_result = runner.invoke(
+        app,
+        ["--output", "json", "opencode", "run", "--dry-run", "Fix tests"],
+    )
+    copilot_result = runner.invoke(
+        app,
+        ["--output", "json", "copilot", "run", "--dry-run", "Fix tests"],
+    )
+
+    assert pi_result.exit_code == 0, pi_result.output
+    assert codex_result.exit_code == 0, codex_result.output
+    assert opencode_result.exit_code == 0, opencode_result.output
+    assert copilot_result.exit_code == 0, copilot_result.output
+
+    assert "--mode json" in json.loads(pi_result.output)["command"]["display"]
+    assert "--json" in json.loads(codex_result.output)["command"]["display"]
+    assert "--format json" in json.loads(opencode_result.output)["command"]["display"]
+    assert "--output-format json" in json.loads(copilot_result.output)["command"][
+        "display"
+    ]
 
 
 def test_pi_dry_run_json_includes_thread_metadata_without_creating_file(

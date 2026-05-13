@@ -495,6 +495,10 @@ def _usage_rows(
             str(usage.output_tokens) if usage.output_tokens is not None else None,
         ),
         _optional_row(
+            "Reasoning tokens",
+            str(usage.reasoning_tokens) if usage.reasoning_tokens is not None else None,
+        ),
+        _optional_row(
             "Cache read tokens",
             (
                 str(usage.cache_read_tokens)
@@ -513,6 +517,36 @@ def _usage_rows(
         _optional_row(
             "Total tokens",
             str(usage.total_tokens) if usage.total_tokens is not None else None,
+        ),
+        _optional_row(
+            "Cost input",
+            str(usage.cost.input)
+            if usage.cost is not None and usage.cost.input is not None
+            else None,
+        ),
+        _optional_row(
+            "Cost output",
+            str(usage.cost.output)
+            if usage.cost is not None and usage.cost.output is not None
+            else None,
+        ),
+        _optional_row(
+            "Cost cache read",
+            str(usage.cost.cache_read)
+            if usage.cost is not None and usage.cost.cache_read is not None
+            else None,
+        ),
+        _optional_row(
+            "Cost cache write",
+            str(usage.cost.cache_write)
+            if usage.cost is not None and usage.cost.cache_write is not None
+            else None,
+        ),
+        _optional_row(
+            "Cost total",
+            str(usage.cost.total)
+            if usage.cost is not None and usage.cost.total is not None
+            else None,
         ),
         _optional_row("Source", usage_source),
     ]

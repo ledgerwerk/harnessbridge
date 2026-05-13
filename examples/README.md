@@ -9,7 +9,7 @@ Three points to take away:
 2. `--dry-run`, `preview`, config tracing, and artifacts expose the resolved command,
    environment, prompts, and result metadata without launching any agent.
 3. The runtime adds process supervision, structured events, capture limits, transcripts,
-   sessions, usage collection, result serialization, and replayable artifacts over raw
+   sessions, best-effort usage parsing, result serialization, and replayable artifacts over raw
    subprocess calls.
 
 See [`docs/examples/`](../docs/examples/index.rst) for the full annotated reference.
@@ -40,7 +40,7 @@ hbridge pi run \
 
 > **Security note:** Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
 
-### 3. Run with live progress, usage collection, and replayable artifacts
+### 3. Run with live progress, automatic usage parsing, and replayable artifacts
 
 ```bash
 mkdir -p .hbridge/demo
@@ -51,7 +51,6 @@ hbridge pi run \
   --tool shell \
   --present-live \
   --collect-events \
-  --collect-usage \
   --artifact-dir .hbridge/demo \
   --result-file .hbridge/demo/result.json \
   --save-final-message .hbridge/demo/final.md \
@@ -140,14 +139,13 @@ Operational notes:
 
 ## Provider-specific CLI examples
 
-### Pi — provider, reasoning level, tool selection, usage collection
+### Pi — provider, reasoning level, tool selection, structured output by default
 
 ```bash
 hbridge pi run \
   --provider openai \
   --thinking high \
   --tool shell \
-  --collect-usage \
   "Review tests and propose the smallest safe fix."
 ```
 

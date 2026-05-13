@@ -146,6 +146,9 @@ class PiHarness(BaseHarness):
     def supports_structured_output(self) -> bool:
         return True
 
+    def default_structured_output(self) -> bool:
+        return True
+
     def supports_usage(self) -> bool:
         return True
 

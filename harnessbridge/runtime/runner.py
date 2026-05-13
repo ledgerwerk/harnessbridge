@@ -81,7 +81,6 @@ class Runner:
     max_stderr_bytes: int | None = None
     max_combined_output_bytes: int | None = None
     collect_events: bool | None = None
-    collect_usage: bool | None = None
     stdout_transcript_path: str | None = None
     stderr_transcript_path: str | None = None
     event_transcript_path: str | None = None
@@ -220,7 +219,6 @@ class Runner:
             "max_stderr_bytes": self.max_stderr_bytes,
             "max_combined_output_bytes": self.max_combined_output_bytes,
             "collect_events": self.collect_events,
-            "collect_usage": self.collect_usage,
             "stdout_transcript_path": self.stdout_transcript_path,
             "stderr_transcript_path": self.stderr_transcript_path,
             "event_transcript_path": self.event_transcript_path,

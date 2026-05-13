@@ -15,6 +15,7 @@ from harnessbridge.models import (
     SessionCleanup,
     SessionMode,
     StructuredOutputMode,
+    TokenCost,
     TokenUsage,
 )
 from harnessbridge.runtime.live import LiveRenderOptions, build_live_renderer
@@ -43,6 +44,7 @@ __all__ = [
     "SessionCleanup",
     "SessionMode",
     "StructuredOutputMode",
+    "TokenCost",
     "TokenUsage",
     "build_live_renderer",
     "build_preview",

@@ -4,7 +4,14 @@ from datetime import datetime, timezone
 
 import pytest
 
-from harnessbridge import Runner, RunResult, RunStatus, TokenUsage, result_from_dict
+from harnessbridge import (
+    Runner,
+    RunResult,
+    RunStatus,
+    TokenCost,
+    TokenUsage,
+    result_from_dict,
+)
 
 
 @pytest.fixture
@@ -25,7 +32,14 @@ def sample_result() -> RunResult:
         stdout="done\n",
         stderr="",
         done_file=None,
-        usage=TokenUsage(input_tokens=12, output_tokens=4, total_tokens=16),
+        usage=TokenUsage(
+            input_tokens=12,
+            output_tokens=4,
+            reasoning_tokens=2,
+            total_tokens=18,
+            cost=TokenCost(total=0.5),
+        ),
+        usage_raw={"total_tokens": 18},
         usage_source="message_end",
     )
 
@@ -47,6 +61,7 @@ def test_downstream_can_type_usage_without_internal_imports(
         or usage.total_tokens is None
         or isinstance(usage.total_tokens, int)
     )
+    assert usage is None or usage.cost is None or isinstance(usage.cost.total, float)
 
 
 def test_downstream_can_configure_runner_without_internal_imports() -> None:

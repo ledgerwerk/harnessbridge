@@ -158,7 +158,6 @@ result = client.run(
     "Run pytest. If one test fails, fix only the first failure.",
     disable_extensions=True,
     collect_events=True,
-    collect_usage=True,
     pi_provider="openai",
     pi_thinking="high",
     pi_tools=("shell",),
@@ -215,7 +214,7 @@ Stable keyword groups:
 | Harness selection/config | `harness`, `model`, `agent_name`, `variant`, `session_mode`, `disable_extensions`, `config_file`, `title` |
 | Workspace/environment | `cwd`, `read_roots`, `write_roots`, `env` |
 | Execution control | `timeout`, `done_file`, `prompt_template_file`, `thread_file`, `thread_max_chars`, `poll_interval_seconds`, `terminate_grace_seconds`, `kill_grace_seconds`, `thread_join_timeout_seconds` |
-| Capture/events/usage | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events`, `collect_usage` |
+| Capture/events/usage | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events` |
 | Transcripts | `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path` |
 | Live/callback mode | `live_output`, `on_stdout_line`, `on_stderr_line`, `on_event` |
 | Codex-specific | `codex_ephemeral`, `codex_sandbox`, `codex_profile`, `codex_add_dirs`, `codex_config_overrides`, `codex_dangerously_bypass_approvals_and_sandbox` |
@@ -232,7 +231,7 @@ Behavior contract:
 - Unsupported harness/provider options fail through the public `HarnessError` hierarchy or as `RunStatus.LAUNCH_ERROR` results.
 - `RunResult.ok` is `True` only for `RunStatus.SUCCEEDED`.
 - `RunResult.raise_for_status()` returns the same result on success and raises `HarnessError` on failure.
-- `collect_usage=True` is only valid for harnesses that expose usage support. Currently Pi supports usage collection.
+- Structured-capable built-in harnesses use structured transport automatically, and usage metadata is parsed best-effort from structured output when available.
 - `live_output=True` may force structured output on capable harnesses.
 - `disable_extensions=True` maps to provider-specific extension/plugin controls where supported. It is intentionally a no-op for providers without such a switch.
 - `thread_file` is harnessbridge-managed Markdown prompt context. It is separate from provider-native session options such as `pi_session_dir`, `pi_continue`, `pi_resume`, `copilot_continue`, or `copilot_resume`.
@@ -515,7 +514,7 @@ Recommended benchmark rules:
 
 - Keep failed and timed-out runs in the dataset.
 - Use `collect_events=True` and `live_output=True` when measuring event-rich providers.
-- Use `collect_usage=True` only where the harness supports usage. Currently that means Pi.
+- Usage metadata is parsed best-effort from structured output; unknown usage remains `None`, not `0`.
 - Prefer `session_mode="transient"` for reproducible one-shot benchmarks unless measuring session reuse.
 - Use `capture_strategy="tail"` for large matrices unless full transcripts are required.
 
@@ -540,7 +539,7 @@ Common automation patterns:
 
 ```bash
 # Structured one-shot result
-hbridge pi run --output json --collect-events --collect-usage "Run tests"
+hbridge pi run --output json --collect-events "Run tests"
 
 # Streaming JSONL feed
 hbridge pi run --output jsonl --collect-events "Run tests and report progress"

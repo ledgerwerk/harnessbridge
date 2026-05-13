@@ -43,7 +43,6 @@ class CaptureOptions:
     max_stderr_bytes: int | None
     max_combined_output_bytes: int | None
     collect_events: bool | None
-    collect_usage: bool | None
 
 
 @dataclass(slots=True, frozen=True)
@@ -97,7 +96,6 @@ def run_options_from_cli(
     *,
     harness: str | None = None,
     collect_events: bool | None = None,
-    collect_usage: bool | None = None,
 ) -> RunOptions:
     return RunOptions(
         selection=RunSelectionOptions(
@@ -128,7 +126,6 @@ def run_options_from_cli(
             max_stderr_bytes=options.max_stderr_bytes,
             max_combined_output_bytes=options.max_combined_output_bytes,
             collect_events=collect_events,
-            collect_usage=collect_usage,
         ),
         provider=ProviderRunOptions(
             codex_ephemeral=options.codex_ephemeral,
@@ -255,7 +252,6 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "max_stderr_bytes": options.capture.max_stderr_bytes,
         "max_combined_output_bytes": options.capture.max_combined_output_bytes,
         "collect_events": options.capture.collect_events,
-        "collect_usage": options.capture.collect_usage,
         "env": options.process.env,
     }
 

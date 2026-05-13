@@ -13,8 +13,10 @@ from typing import Any
 import pytest
 
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
+from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.config import HarnessExtensions
 from harnessbridge.errors import LaunchError
@@ -364,7 +366,6 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
             "max_stderr_bytes": None,
             "max_combined_output_bytes": None,
             "collect_events": None,
-            "collect_usage": None,
             "env": None,
             "json_output": None,
             **runtime_overrides,
@@ -1309,27 +1310,51 @@ def test_build_preview_records_expanded_commands(
     assert preview.resolved_agent_name == "review"
 
 
-def test_pi_collect_usage_uses_json_mode_without_live_output(
+def test_builtin_structured_harnesses_use_json_without_live_or_collect_usage(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: AvailablePiHarness())
+    class AvailableCodexHarness(CodexHarness):
+        def is_available(self) -> bool:
+            return True
 
-    preview = build_preview(
-        harness="pi",
+    class AvailableOpenCodeHarness(OpenCodeHarness):
+        def is_available(self) -> bool:
+            return True
+
+    class AvailableCopilotHarness(CopilotHarness):
+        def is_available(self) -> bool:
+            return True
+
+    harnesses = {
+        "pi": AvailablePiHarness(),
+        "codex": AvailableCodexHarness(),
+        "opencode": AvailableOpenCodeHarness(),
+        "copilot": AvailableCopilotHarness(),
+    }
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harnesses[agent])
+
+    pi_preview = build_preview(harness="pi", prompt="run pytest", live_output=False)
+    codex_preview = build_preview(
+        harness="codex",
         prompt="run pytest",
-        collect_usage=True,
+        live_output=False,
+    )
+    opencode_preview = build_preview(
+        harness="opencode",
+        prompt="run pytest",
+        live_output=False,
+    )
+    copilot_preview = build_preview(
+        harness="copilot",
+        prompt="run pytest",
         live_output=False,
     )
 
-    assert preview.structured_output is True
-    assert "--mode json" in preview.command_display
-
-
-def test_collect_usage_rejects_harness_without_usage_support(
-    fake_harness: None,
-) -> None:
-    with pytest.raises(LaunchError, match="does not support token usage"):
-        build_preview(prompt="x", harness="codex", collect_usage=True)
+    assert pi_preview.structured_output is True
+    assert "--mode json" in pi_preview.command_display
+    assert "--json" in codex_preview.command_display
+    assert "--format json" in opencode_preview.command_display
+    assert "--output-format json" in copilot_preview.command_display
 
 
 def test_run_once_merges_synthesized_harness_env_before_runtime_env(
@@ -1513,7 +1538,7 @@ def test_run_once_collects_event_transcript_when_enabled(
     assert result.event_count == 1
 
 
-def test_run_once_collects_pi_usage_without_forcing_event_storage(
+def test_run_once_collects_pi_usage_from_default_json_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     process = FakeProcess(
@@ -1527,7 +1552,7 @@ def test_run_once_collects_pi_usage_without_forcing_event_storage(
     monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: AvailablePiHarness())
     monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
 
-    result = run_once(harness="pi", prompt="fix it", collect_usage=True)
+    result = run_once(harness="pi", prompt="fix it")
 
     assert result.structured_output is True
     assert result.events is None
@@ -1537,6 +1562,180 @@ def test_run_once_collects_pi_usage_without_forcing_event_storage(
     assert result.usage.cache_read_tokens == 4736
     assert result.usage.total_tokens == 4960
     assert result.usage_source == "turn_end"
+    assert result.usage_raw is not None
+
+
+def test_run_once_collects_codex_usage_from_turn_completed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout=(
+            '{"type":"turn.completed","usage":{"input_tokens":19944,'
+            '"cached_input_tokens":3456,"output_tokens":5,'
+            '"reasoning_output_tokens":0}}\n'
+        ),
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "codex"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="codex", prompt="fix it")
+
+    assert result.usage is not None
+    assert result.usage.input_tokens == 19944
+    assert result.usage.cache_read_tokens == 3456
+    assert result.usage.output_tokens == 5
+    assert result.usage.reasoning_tokens == 0
+    assert result.usage.total_tokens == 19949
+    assert result.usage_source == "turn.completed"
+    assert result.usage_raw == {
+        "input_tokens": 19944,
+        "cached_input_tokens": 3456,
+        "output_tokens": 5,
+        "reasoning_output_tokens": 0,
+    }
+
+
+def test_run_once_collects_opencode_usage_from_step_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout=(
+            '{"type":"step_finish","part":{"type":"step-finish","tokens":'
+            '{"total":18400,"input":16629,"output":107,"reasoning":0,'
+            '"cache":{"write":0,"read":1664}},"cost":0}}\n'
+        ),
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "opencode"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="opencode", prompt="fix it")
+
+    assert result.usage is not None
+    assert result.usage.input_tokens == 16629
+    assert result.usage.output_tokens == 107
+    assert result.usage.reasoning_tokens == 0
+    assert result.usage.cache_read_tokens == 1664
+    assert result.usage.cache_write_tokens == 0
+    assert result.usage.total_tokens == 18400
+    assert result.usage.cost is not None
+    assert result.usage.cost.total == 0.0
+    assert result.usage_source == "step_finish"
+    assert result.usage_raw == {
+        "tokens": {
+            "total": 18400,
+            "input": 16629,
+            "output": 107,
+            "reasoning": 0,
+            "cache": {"write": 0, "read": 1664},
+        },
+        "cost": 0,
+    }
+
+
+def test_run_once_preserves_copilot_usage_raw_from_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout=(
+            '{"type":"result","usage":{"premiumRequests":1,'
+            '"totalApiDurationMs":2738,"sessionDurationMs":6977,'
+            '"codeChanges":{"linesAdded":0,"linesRemoved":0,'
+            '"filesModified":[]}}}\n'
+        ),
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "copilot"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="copilot", prompt="fix it")
+
+    assert result.usage is None
+    assert result.usage_source == "result"
+    assert result.usage_raw == {
+        "premiumRequests": 1,
+        "totalApiDurationMs": 2738,
+        "sessionDurationMs": 6977,
+        "codeChanges": {
+            "linesAdded": 0,
+            "linesRemoved": 0,
+            "filesModified": [],
+        },
+    }
+
+
+def test_run_once_normalizes_opencode_assistant_text_from_text_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout='{"type":"text","part":{"type":"text","text":"Hi from OpenCode"}}\n',
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "opencode"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="opencode", prompt="fix it")
+
+    assert result.assistant_frames is not None
+    assert result.assistant_frames[-1].text == "Hi from OpenCode"
+    assert result.best_text == "Hi from OpenCode"
+
+
+def test_run_once_normalizes_codex_assistant_text_from_item_completed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout=(
+            '{"type":"item.completed","item":{"id":"item_0","type":"agent_message",'
+            '"text":"hi from codex"}}\n'
+            '{"type":"turn.completed"}\n'
+        ),
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "codex"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="codex", prompt="fix it")
+
+    assert result.assistant_frames is not None
+    assert result.assistant_frames[-1].text == "hi from codex"
+    assert result.best_text == "hi from codex"
+
+
+def test_run_once_normalizes_copilot_assistant_text_from_assistant_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = FakeProcess(
+        poll_results=[0],
+        stdout='{"type":"assistant.message","data":{"content":"hi from copilot"}}\n',
+    )
+    harness = StructuredFakeHarness()
+    harness.name = "copilot"
+
+    monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: harness)
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+
+    result = run_once(harness="copilot", prompt="fix it")
+
+    assert result.assistant_frames is not None
+    assert result.assistant_frames[-1].text == "hi from copilot"
+    assert result.best_text == "hi from copilot"
 
 
 def test_run_once_records_resolved_runtime_details(

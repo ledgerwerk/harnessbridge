@@ -23,6 +23,7 @@ from harnessbridge.models import (
     SessionCleanup,
     SessionMode,
     StructuredOutputMode,
+    TokenCost,
     TokenUsage,
 )
 from harnessbridge.requests import CapturePolicy, RunRequest, SessionPolicy
@@ -66,6 +67,7 @@ __all__ = [
     "SessionPolicy",
     "SetupProfile",
     "StructuredOutputMode",
+    "TokenCost",
     "TokenUsage",
     "UnsupportedCapabilityError",
     "UnsupportedHarnessError",

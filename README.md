@@ -7,7 +7,7 @@ Typed Python bridge around coding harness CLIs.
 `harnessbridge` gives Python applications one API for running coding harnesses
 such as OpenCode, GitHub Copilot CLI, Codex, and Pi. It handles command
 construction, process supervision, timeouts, structured event parsing, output
-capture, usage collection, sessions, previews, and normalized result objects.
+capture, best-effort usage parsing, sessions, previews, and normalized result objects.
 
 ## harnessbridge vs orchestrators
 
@@ -19,9 +19,9 @@ Tools such as Bernstein can use harnessbridge underneath as a process/runtime la
 
 | Harness | Command | Structured output | Sessions | Usage | Notes |
 | --- | --- | --- | --- | --- | --- |
-| OpenCode | `hbridge opencode run` | yes | yes | no | supports title and plugin controls |
-| Copilot | `hbridge copilot run` | yes | yes | no | supports permission presets and URL/tool allow/deny |
-| Codex | `hbridge codex run` | yes | no generic session API | no | supports sandbox/profile/add-dir/config overrides |
+| OpenCode | `hbridge opencode run` | yes | yes | best-effort | supports title and plugin controls |
+| Copilot | `hbridge copilot run` | yes | yes | best-effort | supports permission presets and URL/tool allow/deny |
+| Codex | `hbridge codex run` | yes | no generic session API | best-effort | supports sandbox/profile/add-dir/config overrides |
 | Pi | `hbridge pi run` | yes | yes | yes | supports provider/thinking/tools |
 | Custom | `hbridge custom run <profile>` | configurable | no | no | declarative argv-based wrapper for local CLI agents |
 
@@ -107,7 +107,7 @@ result.raise_for_status()
 hbridge doctor
 hbridge harnesses
 
-hbridge pi run --live --collect-usage "Run tests"
+hbridge pi run --live "Run tests"
 hbridge opencode run --disable-extensions "Fix tests"
 hbridge codex run --sandbox workspace-write "Fix tests"
 hbridge copilot run --permission-preset allow-all-tools "Fix tests"
@@ -154,13 +154,12 @@ hbridge pi list-models glm
 
 > **Security note:** Third-party Pi packages can execute code. Review package source before installing.
 
-Run with live progress and replayable artifacts:
+Run with live progress, automatic usage parsing, and replayable artifacts:
 
 ```bash
 hbridge pi run \
   --present-live \
   --collect-events \
-  --collect-usage \
   --artifact-dir .hbridge/demo \
   --result-file .hbridge/demo/result.json \
   --save-final-message .hbridge/demo/final.md \

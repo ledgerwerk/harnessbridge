@@ -49,7 +49,6 @@ class CommonRunCliValues:
     max_stderr_bytes: int | None
     max_combined_output_bytes: int | None
     collect_events: bool | None
-    collect_usage: bool | None
     event_filter: str | None
     show_events: bool
     hide_stdout: bool
@@ -168,7 +167,6 @@ def merge_common_run_cli_values(
         max_stderr_bytes=values.max_stderr_bytes,
         max_combined_output_bytes=values.max_combined_output_bytes,
         collect_events=values.collect_events,
-        collect_usage=values.collect_usage,
         event_filter=values.event_filter,
         show_events=values.show_events,
         hide_stdout=values.hide_stdout,
