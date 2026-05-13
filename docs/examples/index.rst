@@ -133,7 +133,7 @@ provider-native state such as Pi ``--session-dir``, ``--continue``, or
 Configuration-first workflow
 -----------------------------
 
-Place a config root in your project (or use ``~/.config/harnessbridge/``) with
+Place a config root in your project (or use ``~/.harnessbridge/``) with
 ``config.toml`` plus ``profiles/*.toml``. ``config.toml`` selects the default
 harness and default profile per harness. Run-affecting values live in the
 profile files.

@@ -6,8 +6,8 @@ import pytest
 
 import harnessbridge.config as config_module
 from harnessbridge.config import (
-    CUSTOM_CONFIG_DIR_ENV,
     DEFAULT_CONFIG_FILE,
+    HARNESSBRIDGE_HOME_ENV,
     LOCAL_CONFIG_DIR_NAME,
     discover_profiles,
     load_config,
@@ -15,6 +15,7 @@ from harnessbridge.config import (
     resolve_runtime_context,
 )
 from harnessbridge.errors import LaunchError
+from harnessbridge.paths import HARNESSBRIDGE_SESSION_LEDGER_ENV
 from harnessbridge.runtime.pi_utility import prepare_pi_interactive_command
 
 
@@ -23,13 +24,13 @@ def _isolate_config_discovery(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     global_root = tmp_path / "global-config"
+    monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(global_root))
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG_ROOT", global_root)
     monkeypatch.setattr(
         config_module,
         "DEFAULT_CONFIG_FILE",
         global_root / "config.toml",
     )
-    monkeypatch.delenv(CUSTOM_CONFIG_DIR_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
 
 
@@ -402,7 +403,6 @@ def test_resolve_runtime_context_merges_profile_layers_by_root_precedence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     global_root = tmp_path / "global"
-    custom_root = tmp_path / "custom"
     project_root = tmp_path / "project"
     explicit_root = tmp_path / "explicit"
     local_root = project_root / LOCAL_CONFIG_DIR_NAME
@@ -413,12 +413,6 @@ def test_resolve_runtime_context_merges_profile_layers_by_root_precedence(
         default_profiles={"codex": "review"},
     )
     _write_profile(global_root, "review", '[harness.codex]\nmodel = "global"\n')
-
-    custom_config = _write_root_config(
-        custom_root,
-        default_profiles={"codex": "review"},
-    )
-    _write_profile(custom_root, "review", '[harness.codex]\nmodel = "custom"\n')
 
     local_config = _write_root_config(
         local_root,
@@ -436,9 +430,9 @@ def test_resolve_runtime_context_merges_profile_layers_by_root_precedence(
         '[harness.codex]\nmodel = "explicit"\n',
     )
 
+    monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(global_root.resolve()))
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG_ROOT", global_root.resolve())
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG_FILE", global_config.resolve())
-    monkeypatch.setenv(CUSTOM_CONFIG_DIR_ENV, str(custom_root.resolve()))
     monkeypatch.chdir(project_root)
 
     context = resolve_runtime_context(
@@ -451,11 +445,9 @@ def test_resolve_runtime_context_merges_profile_layers_by_root_precedence(
     assert context.value_source_for("model").path == explicit_profile.resolve()
     assert context.discovered_config_files == (
         global_config.resolve(),
-        custom_config.resolve(),
         local_config.resolve(),
         explicit_config.resolve(),
         (global_root / "profiles" / "review.toml").resolve(),
-        (custom_root / "profiles" / "review.toml").resolve(),
         (local_root / "profiles" / "review.toml").resolve(),
         explicit_profile.resolve(),
     )
@@ -767,3 +759,63 @@ def test_prepare_pi_interactive_command_uses_configured_session_dir(
         "/login",
     ]
     assert "--no-session" not in prepared.argv
+
+
+def test_resolve_runtime_context_reads_session_ledger_settings(tmp_path: Path) -> None:
+    config_file = _write_root_config(
+        tmp_path,
+        default_harness="codex",
+        extra="""
+        [session_ledger]
+        enabled = false
+        store_prompts = false
+        store_assistant_text = false
+        export_for_toktrail = false
+        toktrail_scope = "off"
+        """,
+    )
+
+    context = resolve_runtime_context(config_file=str(config_file))
+
+    assert context.session_ledger.enabled is False
+    assert context.session_ledger.store_prompts is False
+    assert context.session_ledger.store_assistant_text is False
+    assert context.session_ledger.export_for_toktrail is False
+    assert context.session_ledger.toktrail_scope == "off"
+
+
+def test_session_ledger_env_override_controls_enablement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_file = _write_root_config(
+        tmp_path,
+        default_harness="codex",
+        extra="""
+        [session_ledger]
+        enabled = true
+        """,
+    )
+    monkeypatch.setenv(HARNESSBRIDGE_SESSION_LEDGER_ENV, "0")
+
+    context = resolve_runtime_context(config_file=str(config_file))
+
+    assert context.session_ledger.enabled is False
+
+
+def test_profile_config_rejects_session_ledger_section(tmp_path: Path) -> None:
+    config_file = _write_root_config(
+        tmp_path,
+        default_harness="codex",
+        default_profiles={"codex": "review"},
+    )
+    _write_profile(
+        tmp_path,
+        "review",
+        """
+        [session_ledger]
+        enabled = false
+        """,
+    )
+
+    with pytest.raises(LaunchError, match=r"\[session_ledger\].*not supported"):
+        resolve_runtime_context(config_file=str(config_file))

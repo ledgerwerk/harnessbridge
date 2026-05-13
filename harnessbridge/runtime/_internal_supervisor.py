@@ -11,7 +11,7 @@ import threading
 import time as _time
 from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import FrameType
@@ -51,6 +51,7 @@ from harnessbridge.config import (
     HarnessExtensions,
     ResolvedRuntimeContext,
     RuntimeConfig,
+    SessionLedgerConfig,
     provider_settings_payload,
     resolve_runtime_context,
     value_source_to_dict,
@@ -184,6 +185,7 @@ from harnessbridge.runtime.supervisor_signals import (
 from harnessbridge.runtime.supervisor_signals import (
     signal_reason as _signal_reason_impl,
 )
+from harnessbridge.session_ledger import write_run_session_ledger
 from harnessbridge.threads import (
     DEFAULT_THREAD_MAX_CHARS,
     append_thread_turn,
@@ -211,6 +213,7 @@ class _RunInterrupted(_BaseRunInterrupted):
 @dataclass(slots=True, frozen=True)
 class PreparedRun:
     runtime_config: RuntimeConfig
+    session_ledger_config: SessionLedgerConfig
     harness_extensions: HarnessExtensions
     harness: Harness
     run_cwd: str | None
@@ -1045,6 +1048,37 @@ def _execute_run(  # noqa: C901
         write_roots=list(prepared.resolved_write_roots) or None,
     )
     result = _with_result_text_metadata(result)
+    if prepared.session_ledger_config.enabled:
+        export_for_toktrail = _should_export_for_toktrail(
+            session_ledger=prepared.session_ledger_config,
+            session_mode=result.resolved_session_mode,
+        )
+        try:
+            session_ref = write_run_session_ledger(
+                result,
+                store_prompts=prepared.session_ledger_config.store_prompts,
+                store_assistant_text=prepared.session_ledger_config.store_assistant_text,
+                export_for_toktrail=export_for_toktrail,
+            )
+        except OSError as exc:
+            warnings = [
+                *(result.runtime_warnings or []),
+                f"failed to write harnessbridge session ledger: {exc}",
+            ]
+            result = replace(result, runtime_warnings=warnings or None)
+        else:
+            warnings = list(result.runtime_warnings or [])
+            if session_ref.index_path is None:
+                warnings.append("failed to append harnessbridge session index")
+            if export_for_toktrail and session_ref.toktrail_path is None:
+                warnings.append(
+                    "failed to export harnessbridge session ledger for toktrail"
+                )
+            result = replace(
+                result,
+                runtime_warnings=warnings or None,
+                harnessbridge_session=session_ref,
+            )
     if prepared.thread_file is not None and result.status is not RunStatus.LAUNCH_ERROR:
         try:
             append_thread_turn(
@@ -1085,6 +1119,20 @@ def _with_result_text_metadata(result: RunResult) -> RunResult:
         result,
         output_preview=output_preview or None,
     )
+
+
+def _should_export_for_toktrail(
+    *,
+    session_ledger: SessionLedgerConfig,
+    session_mode: SessionMode | None,
+) -> bool:
+    if not session_ledger.export_for_toktrail:
+        return False
+    if session_ledger.toktrail_scope == "off":
+        return False
+    if session_ledger.toktrail_scope == "all":
+        return True
+    return session_mode == "transient"
 
 
 def _compact_preview(text: str, *, limit: int = 120) -> str:
@@ -1668,7 +1716,7 @@ def prepare_run(
     if not selected_harness:
         raise LaunchError(
             "No harness configured. Pass --harness or set harness in "
-            "~/.config/harnessbridge/config.toml."
+            "~/.harnessbridge/config.toml."
         )
 
     harness_impl = get_harness(selected_harness)
@@ -1713,6 +1761,7 @@ def prepare_run(
     )
     return PreparedRun(
         runtime_config=runtime_config,
+        session_ledger_config=runtime_context.session_ledger,
         harness_extensions=extensions,
         harness=harness_impl,
         run_cwd=run_cwd,
@@ -1920,6 +1969,7 @@ def _overlay_command_runtime_context(
         merged_config=initial_context.merged_config,
         resolved_value_sources=final_value_sources,
         extensions=overlay_context.extensions,
+        session_ledger=initial_context.session_ledger,
     )
 
 
@@ -2045,6 +2095,7 @@ def build_dry_run_payload(
             "discovered_config_files": list(prepared.resolved_config_files),
             "primary_config_root": prepared.resolved_primary_config_root,
             "value_sources": _prepared_value_sources(prepared),
+            "session_ledger": asdict(prepared.session_ledger_config),
         },
         "harness": {
             "name": prepared.harness.name,

@@ -11,6 +11,7 @@ from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
     AssistantFrame,
+    HarnessbridgeSessionRef,
     PreviewResult,
     RunEvent,
     RunResult,
@@ -89,6 +90,9 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
         assistant_frames = _assistant_frames_from_payload(assistant_frames_data)
         usage = _usage_from_payload(usage_data)
         session_cleanup = _session_cleanup_from_payload(data.get("session_cleanup"))
+        harnessbridge_session = _session_ref_from_payload(
+            data.get("harnessbridge_session")
+        )
         expanded_commands: tuple[CommandInvocation, ...] = ()
         if isinstance(command_data, list):
             expanded_commands = tuple(
@@ -164,6 +168,7 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
             event_transcript_path=data.get("event_transcript_path"),
             read_roots=data.get("read_roots"),
             write_roots=data.get("write_roots"),
+            harnessbridge_session=harnessbridge_session,
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise LaunchError(f"Invalid RunResult payload: {exc}") from exc
@@ -247,6 +252,23 @@ def _session_cleanup_from_payload(value: Any) -> SessionCleanup | None:
         performed=bool(value.get("performed")),
         deleted=bool(value.get("deleted")),
         warning=warning if isinstance(warning, str) else None,
+    )
+
+
+def _session_ref_from_payload(value: Any) -> HarnessbridgeSessionRef | None:
+    if not isinstance(value, dict):
+        return None
+    session_id = value.get("id")
+    path = value.get("path")
+    if not isinstance(session_id, str) or not isinstance(path, str):
+        return None
+    index_path = value.get("index_path")
+    toktrail_path = value.get("toktrail_path")
+    return HarnessbridgeSessionRef(
+        id=session_id,
+        path=path,
+        index_path=index_path if isinstance(index_path, str) else None,
+        toktrail_path=toktrail_path if isinstance(toktrail_path, str) else None,
     )
 
 

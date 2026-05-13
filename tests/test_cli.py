@@ -67,6 +67,7 @@ _ORIGINAL_SUBPROCESS_POPEN = subprocess.Popen
 @pytest.fixture(autouse=True)
 def _isolate_cli_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     global_root = tmp_path / "global-config"
+    monkeypatch.setenv(config_module.HARNESSBRIDGE_HOME_ENV, str(global_root))
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG_ROOT", global_root)
     monkeypatch.setattr(
         config_module,
@@ -74,7 +75,6 @@ def _isolate_cli_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         global_root / "config.toml",
     )
     monkeypatch.setattr(config_module, "LOCAL_CONFIG_DIR_NAME", ".absent-harnessbridge")
-    monkeypatch.delenv(config_module.CUSTOM_CONFIG_DIR_ENV, raising=False)
 
 
 def _write_cli_profiled_config(
@@ -4433,3 +4433,55 @@ def test_config_example_includes_provider_sections() -> None:
     assert "[default_profile]" in output
     assert 'codex = "review"' in output
     assert "[harness.opencode]" not in output
+
+
+def test_sessions_path_reports_harnessbridge_paths_in_json(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "--json",
+            "sessions",
+            "path",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    home = (tmp_path / "global-config").resolve()
+    assert payload["home"] == str(home)
+    assert payload["sessions"] == str(home / "sessions")
+    assert payload["runs"] == str(home / "sessions" / "runs")
+    assert payload["index"] == str(home / "sessions" / "index.jsonl")
+    assert payload["toktrail_export"] == str(home / "toktrail" / "harnessbridge")
+
+
+def test_config_show_json_includes_session_ledger_settings(tmp_path: Path) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="codex",
+        profile="review",
+        profile_body="""
+        [harness.codex]
+        model = "gpt-5"
+        """,
+    )
+    config_file.write_text(
+        config_file.read_text(encoding="utf-8")
+        + '\n[session_ledger]\nstore_prompts = false\ntoktrail_scope = "all"\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["--json", "--config-file", str(config_file), "config", "show"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["session_ledger"] == {
+        "enabled": True,
+        "store_prompts": False,
+        "store_assistant_text": True,
+        "export_for_toktrail": True,
+        "toktrail_scope": "all",
+    }

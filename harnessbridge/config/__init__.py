@@ -4,9 +4,6 @@ from pathlib import Path
 from typing import Any
 
 from harnessbridge.config.discovery import (
-    custom_config_root_from_env as _custom_config_root_from_env,
-)
-from harnessbridge.config.discovery import (
     discover_profiles as _discover_profiles,
 )
 from harnessbridge.config.discovery import (
@@ -23,25 +20,24 @@ from harnessbridge.config.models import (
     ProfileInfo,
     ResolvedRuntimeContext,
     RuntimeConfig,
+    SessionLedgerConfig,
 )
 from harnessbridge.config.resolver import (
     provider_settings_payload,
     resolve_runtime_config,
 )
 from harnessbridge.config.resolver import resolve_runtime_context, value_source_to_dict
+from harnessbridge.paths import HARNESSBRIDGE_HOME_ENV
+from harnessbridge.paths import config_file as _default_config_file
+from harnessbridge.paths import harnessbridge_home as _harnessbridge_home
 
-DEFAULT_CONFIG_ROOT = Path("~/.config/harnessbridge").expanduser()
-DEFAULT_CONFIG_FILE = DEFAULT_CONFIG_ROOT / "config.toml"
-CUSTOM_CONFIG_DIR_ENV = "HARNESSBRIDGE_CONFIG_DIR"
+DEFAULT_CONFIG_ROOT = _harnessbridge_home()
+DEFAULT_CONFIG_FILE = _default_config_file()
 LOCAL_CONFIG_DIR_NAME = ".harnessbridge"
 
 
 def default_global_config_root() -> Path:
-    return DEFAULT_CONFIG_ROOT
-
-
-def custom_config_root_from_env() -> Path | None:
-    return _custom_config_root_from_env(custom_config_dir_env=CUSTOM_CONFIG_DIR_ENV)
+    return _harnessbridge_home()
 
 
 def local_config_root(cwd: Path) -> Path | None:
@@ -58,11 +54,11 @@ def load_merged_config(
     config_profile: str | None = None,
     harness: str | None = None,
 ) -> MergedConfig:
+    default_root = default_global_config_root()
     return _load_merged_config(
         config_file,
-        default_config_file=DEFAULT_CONFIG_FILE,
-        default_config_root=DEFAULT_CONFIG_ROOT,
-        custom_config_dir_env=CUSTOM_CONFIG_DIR_ENV,
+        default_config_file=default_root / "config.toml",
+        default_config_root=default_root,
         local_config_dir_name=LOCAL_CONFIG_DIR_NAME,
         config_profile=config_profile,
         harness=harness,
@@ -70,20 +66,20 @@ def load_merged_config(
 
 
 def discover_profiles(*, config_file: str | None = None) -> tuple[ProfileInfo, ...]:
+    default_root = default_global_config_root()
     return _discover_profiles(
         config_file=config_file,
-        default_config_file=DEFAULT_CONFIG_FILE,
-        default_config_root=DEFAULT_CONFIG_ROOT,
-        custom_config_dir_env=CUSTOM_CONFIG_DIR_ENV,
+        default_config_file=default_root / "config.toml",
+        default_config_root=default_root,
         local_config_dir_name=LOCAL_CONFIG_DIR_NAME,
     )
 
 
 __all__ = [
-    "CUSTOM_CONFIG_DIR_ENV",
     "ConfigLayer",
     "DEFAULT_CONFIG_FILE",
     "DEFAULT_CONFIG_ROOT",
+    "HARNESSBRIDGE_HOME_ENV",
     "HarnessExtensions",
     "LOCAL_CONFIG_DIR_NAME",
     "MergedConfig",
@@ -91,7 +87,7 @@ __all__ = [
     "ProfileInfo",
     "ResolvedRuntimeContext",
     "RuntimeConfig",
-    "custom_config_root_from_env",
+    "SessionLedgerConfig",
     "default_global_config_root",
     "discover_profiles",
     "load_config",

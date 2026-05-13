@@ -167,6 +167,7 @@ app = typer.Typer(
     add_completion=False,
     help="Run one-shot coding-agent prompts with a stable runtime surface.",
 )
+sessions_app = typer.Typer(add_completion=False, help="Inspect harnessbridge sessions.")
 opencode_app = typer.Typer(add_completion=False, help="OpenCode-specific commands.")
 opencode_sessions_app = typer.Typer(
     add_completion=False, help="Manage persistent OpenCode sessions."
@@ -183,6 +184,7 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("config", config_app),
     ("preview", preview_app),
     ("commands", commands_app),
+    ("sessions", sessions_app),
     ("codex", codex_app),
     ("custom", custom_app),
     ("opencode", opencode_app),
@@ -2002,6 +2004,15 @@ def opencode_sessions_list_command(
         emit_error=_emit_error,
         utility_json_requested=_utility_json_requested,
         opencode_session_payload=_opencode_session_payload,
+    )
+
+
+@sessions_app.command("path")
+def harnessbridge_sessions_path_command(ctx: typer.Context) -> None:
+    _session_commands.harnessbridge_sessions_path(
+        ctx=ctx,
+        options_from_context=_options_from_context,
+        utility_json_requested=_utility_json_requested,
     )
 
 

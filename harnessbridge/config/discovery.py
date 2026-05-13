@@ -26,18 +26,6 @@ PROFILE_DIR_NAME = "profiles"
 PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
-def custom_config_root_from_env(*, custom_config_dir_env: str) -> Path | None:
-    import os
-
-    config_dir = os.environ.get(custom_config_dir_env)
-    if not config_dir:
-        return None
-    candidate = Path(config_dir).expanduser()
-    if not candidate.exists() or not candidate.is_dir():
-        return None
-    return candidate.resolve()
-
-
 def local_config_root(cwd: Path, *, local_config_dir_name: str) -> Path | None:
     candidate = cwd / local_config_dir_name
     if not candidate.exists() or not candidate.is_dir():
@@ -64,7 +52,6 @@ def load_merged_config(
     *,
     default_config_file: Path,
     default_config_root: Path,
-    custom_config_dir_env: str,
     local_config_dir_name: str,
     config_profile: str | None = None,
     harness: str | None = None,
@@ -73,7 +60,6 @@ def load_merged_config(
         config_file,
         default_config_file=default_config_file,
         default_config_root=default_config_root,
-        custom_config_dir_env=custom_config_dir_env,
         local_config_dir_name=local_config_dir_name,
     )
     base_merged = merge_config_layers(base_layers, primary_root=primary_root)
@@ -115,14 +101,10 @@ def load_base_config_layers(
     *,
     default_config_file: Path,
     default_config_root: Path,
-    custom_config_dir_env: str,
     local_config_dir_name: str,
 ) -> tuple[list[ConfigLayer], Path | None, list[tuple[str, Path]]]:
     launch_cwd = Path.cwd().resolve()
     global_root = default_config_root.resolve()
-    custom_root = custom_config_root_from_env(
-        custom_config_dir_env=custom_config_dir_env
-    )
     project_root = local_config_root(
         launch_cwd,
         local_config_dir_name=local_config_dir_name,
@@ -133,7 +115,6 @@ def load_base_config_layers(
 
     roots = _candidate_roots(
         global_root=global_root,
-        custom_root=custom_root,
         local_root=project_root,
         explicit_root=(
             explicit_config_path.parent if explicit_config_path is not None else None
@@ -145,11 +126,6 @@ def load_base_config_layers(
         layers.append(
             _load_base_config_layer("global", global_root, default_config_file)
         )
-
-    if custom_root is not None:
-        custom_file = custom_root / "config.toml"
-        if custom_file.exists():
-            layers.append(_load_base_config_layer("custom", custom_root, custom_file))
 
     if project_root is not None:
         local_file = project_root / "config.toml"
@@ -168,7 +144,6 @@ def load_base_config_layers(
     primary_root = _determine_primary_root(
         explicit_config_path=explicit_config_path,
         local_root=project_root,
-        custom_root=custom_root,
         global_root=global_root,
     )
     return layers, primary_root, roots
@@ -199,14 +174,12 @@ def discover_profiles(
     config_file: str | None,
     default_config_file: Path,
     default_config_root: Path,
-    custom_config_dir_env: str,
     local_config_dir_name: str,
 ) -> tuple[ProfileInfo, ...]:
     _, _, roots = load_base_config_layers(
         config_file,
         default_config_file=default_config_file,
         default_config_root=default_config_root,
-        custom_config_dir_env=custom_config_dir_env,
         local_config_dir_name=local_config_dir_name,
     )
     layers_by_profile: dict[str, list[ConfigLayer]] = {}
@@ -281,7 +254,6 @@ def merge_config_layers(
 def _candidate_roots(
     *,
     global_root: Path,
-    custom_root: Path | None,
     local_root: Path | None,
     explicit_root: Path | None,
 ) -> list[tuple[str, Path]]:
@@ -298,7 +270,6 @@ def _candidate_roots(
         roots.append((name, resolved))
 
     add_root("global", global_root)
-    add_root("custom", custom_root)
     add_root("local", local_root)
     add_root("explicit", explicit_root)
     return roots
@@ -334,15 +305,12 @@ def _determine_primary_root(
     *,
     explicit_config_path: Path | None,
     local_root: Path | None,
-    custom_root: Path | None,
     global_root: Path,
 ) -> Path:
     if explicit_config_path is not None:
         return explicit_config_path.parent.resolve()
     if local_root is not None:
         return local_root
-    if custom_root is not None:
-        return custom_root
     return global_root
 
 

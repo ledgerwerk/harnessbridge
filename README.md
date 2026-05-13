@@ -189,18 +189,23 @@ sessions, and config tracing.
 Discovery order:
 
 1. `--config-file` (explicit `config.toml` path)
-2. `HARNESSBRIDGE_CONFIG_DIR`
+2. `HARNESSBRIDGE_HOME/config.toml`
 3. `./.harnessbridge/config.toml`
-4. `~/.config/harnessbridge/config.toml`
+4. `~/.harnessbridge/config.toml`
 
 `config.toml` selects the default harness and the default profile per harness.
-Run-affecting settings live in `profiles/*.toml`.
+Run-affecting settings live in `profiles/*.toml`. The global home defaults to
+`~/.harnessbridge` and can be overridden with `HARNESSBRIDGE_HOME`.
 
 Example:
 
 ```toml
 # config.toml
 default_harness = "pi"
+
+[session_ledger]
+store_prompts = false
+toktrail_scope = "all"
 
 [default_profile]
 pi = "readonly"

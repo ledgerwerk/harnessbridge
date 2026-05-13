@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -13,9 +14,10 @@ from harnessbridge.cli.cli_io_common import (
 )
 from harnessbridge.cli.cli_options import json_requested, options_from_context
 from harnessbridge.config import (
-    DEFAULT_CONFIG_ROOT,
+    HARNESSBRIDGE_HOME_ENV,
     ResolvedRuntimeContext,
     RuntimeConfig,
+    default_global_config_root,
     discover_profiles,
     provider_settings_payload,
     resolve_runtime_context,
@@ -199,6 +201,11 @@ def config_show_command(ctx: typer.Context) -> None:
             typer.echo("provider_settings:")
             for key, value in provider_settings.items():
                 typer.echo(f"  {key}: {value}")
+        session_ledger = payload.get("session_ledger")
+        if isinstance(session_ledger, dict):
+            typer.echo("session_ledger:")
+            for key, value in session_ledger.items():
+                typer.echo(f"  {key}: {value}")
 
 
 @config_app.command("profiles")
@@ -273,7 +280,7 @@ def config_init_command(
         typer.Option(
             "--global",
             help="Scaffold the default global config root under"
-            " ~/.config/harnessbridge.",
+            " ~/.harnessbridge.",
         ),
     ] = False,
     project: Annotated[
@@ -314,7 +321,7 @@ def config_init_command(
         raise typer.Exit(code=1)
 
     if global_root:
-        root = DEFAULT_CONFIG_ROOT
+        root = default_global_config_root()
     elif project:
         root = Path.cwd() / ".harnessbridge"
     else:
@@ -469,6 +476,7 @@ def runtime_context_dict(runtime_context: ResolvedRuntimeContext) -> dict[str, A
             runtime_context.runtime_config.harness,
             extensions=runtime_context.extensions,
         ),
+        "session_ledger": asdict(runtime_context.session_ledger),
     }
 
 
@@ -541,6 +549,8 @@ def _config_doctor_payload(runtime_context: ResolvedRuntimeContext) -> dict[str,
     runtime = runtime_context.runtime_config
     if not runtime_context.discovered_config_files:
         warnings.append("no config files discovered")
+    if HARNESSBRIDGE_HOME_ENV in os.environ:
+        warnings.append(f"{HARNESSBRIDGE_HOME_ENV} overrides the default global home")
     cwd_path = _resolve_runtime_path(runtime_context, runtime.cwd)
     if cwd_path is not None and not cwd_path.exists():
         errors.append(f"cwd does not exist: {cwd_path}")

@@ -115,6 +115,6 @@ class SessionManager:
 
 
 def _copilot_home() -> Path | None:
-    from harnessbridge.config import DEFAULT_CONFIG_ROOT
+    from harnessbridge.config import default_global_config_root
 
-    return default_copilot_home(DEFAULT_CONFIG_ROOT)
+    return default_copilot_home(default_global_config_root())

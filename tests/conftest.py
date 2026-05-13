@@ -38,7 +38,10 @@ def isolate_default_config(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    missing_config = tmp_path / "config.toml"
+    config_root = tmp_path / "hbridge-home"
+    missing_config = config_root / "config.toml"
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(config_root))
+    monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_ROOT", config_root)
     monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_FILE", missing_config)
     monkeypatch.setattr(
         f"{_CLI_ROOT_MOD}.DEFAULT_CONFIG_FILE",

@@ -12,6 +12,7 @@ from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import (
     AssistantFrame,
+    HarnessbridgeSessionRef,
     HarnessCapabilities,
     PreviewResult,
     RunEvent,
@@ -79,6 +80,7 @@ EXPECTED_RUN_RESULT_KEYS = [
     "event_transcript_path",
     "read_roots",
     "write_roots",
+    "harnessbridge_session",
 ]
 
 
@@ -181,6 +183,12 @@ def _fully_populated_result() -> RunResult:
     result.event_transcript_path = "/tmp/project/events.jsonl"
     result.read_roots = ["/tmp/project"]
     result.write_roots = ["/tmp/project"]
+    result.harnessbridge_session = HarnessbridgeSessionRef(
+        id="hb_20260416T000000Z_abc123",
+        path="/tmp/project/.harnessbridge/sessions/runs/2026/04/16/hb_20260416T000000Z_abc123.jsonl",
+        index_path="/tmp/project/.harnessbridge/sessions/index.jsonl",
+        toktrail_path="/tmp/project/.harnessbridge/toktrail/harnessbridge/2026/04/16/hb_20260416T000000Z_abc123.jsonl",
+    )
     return result
 
 
@@ -309,6 +317,8 @@ def test_public_result_from_dict_round_trip_contract() -> None:
     assert isinstance(restored.events[0], RunEvent)
     assert restored.expanded_commands[0].name == "review"
     assert isinstance(restored.expanded_commands[0], CommandInvocation)
+    assert restored.harnessbridge_session is not None
+    assert restored.harnessbridge_session.id == "hb_20260416T000000Z_abc123"
 
 
 def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
@@ -350,6 +360,7 @@ def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
         "event_transcript_path",
         "read_roots",
         "write_roots",
+        "harnessbridge_session",
     ]:
         payload.pop(key, None)
     payload.pop("stdout_truncated", None)
@@ -369,6 +380,7 @@ def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
     assert restored.stderr_truncated is False
     assert restored.structured_output is False
     assert restored.final_message_path_used is False
+    assert restored.harnessbridge_session is None
 
 
 def test_result_from_dict_preserves_unknown_token_values_as_none() -> None:

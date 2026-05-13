@@ -18,9 +18,14 @@ from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.pi import PiHarness
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import HarnessExtensions, SessionLedgerConfig
 from harnessbridge.errors import LaunchError
-from harnessbridge.models import RunStatus, RunStreamItem, SessionCleanup
+from harnessbridge.models import (
+    HarnessbridgeSessionRef,
+    RunStatus,
+    RunStreamItem,
+    SessionCleanup,
+)
 from harnessbridge.runtime import registry as runtime_registry
 from harnessbridge.runtime._internal_supervisor import (
     build_child_env,
@@ -344,6 +349,7 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
     discovered_config_files = runtime_overrides.pop("discovered_config_files", ())
     extensions = runtime_overrides.pop("extensions", HarnessExtensions())
     selected_profile = runtime_overrides.pop("selected_profile", None)
+    session_ledger = runtime_overrides.pop("session_ledger", SessionLedgerConfig())
     runtime_config = type(
         "ResolvedRuntimeConfig",
         (),
@@ -384,6 +390,7 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
             )(),
             "runtime_config": runtime_config,
             "extensions": extensions,
+            "session_ledger": session_ledger,
             "source_for": lambda self, key: None,
         },
     )()
@@ -957,6 +964,40 @@ def test_build_dry_run_payload_includes_thread_metadata(
     }
 
 
+def test_build_dry_run_payload_includes_session_ledger_config(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        '\n'.join(
+            [
+                'default_harness = "codex"',
+                "",
+                "[session_ledger]",
+                "store_prompts = false",
+                'toktrail_scope = "all"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    prepared = prepare_run(
+        harness="codex",
+        prompt="fix it",
+        config_file=str(config_file),
+    )
+    payload = build_dry_run_payload(prepared, original_prompt="fix it")
+
+    assert payload["config"]["session_ledger"] == {
+        "enabled": True,
+        "store_prompts": False,
+        "store_assistant_text": True,
+        "export_for_toktrail": True,
+        "toktrail_scope": "all",
+    }
+
+
 def test_run_once_rejects_template_without_placeholder(
     monkeypatch: pytest.MonkeyPatch, fake_harness: None, tmp_path: Path
 ) -> None:
@@ -1121,6 +1162,53 @@ def test_append_thread_failure_becomes_runtime_warning(
     assert result.runtime_warnings == ["append failed"]
 
 
+def test_run_once_attaches_harnessbridge_session_and_nonfatal_ledger_warnings(
+    monkeypatch: pytest.MonkeyPatch, fake_harness: None
+) -> None:
+    process = FakeProcess(poll_results=[0], stdout="assistant reply")
+
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(
+        f"{_SUP_MOD}.write_run_session_ledger",
+        lambda *args, **kwargs: HarnessbridgeSessionRef(
+            id="hb_20260513T160000Z_abc12345",
+            path="/tmp/hb.jsonl",
+            index_path=None,
+            toktrail_path=None,
+        ),
+    )
+
+    result = run_once(harness="codex", prompt="fix it")
+
+    assert result.status == RunStatus.SUCCEEDED
+    assert result.harnessbridge_session is not None
+    assert result.harnessbridge_session.id == "hb_20260513T160000Z_abc12345"
+    assert result.runtime_warnings == [
+        "failed to append harnessbridge session index",
+        "failed to export harnessbridge session ledger for toktrail",
+    ]
+
+
+def test_run_once_treats_ledger_write_failure_as_runtime_warning(
+    monkeypatch: pytest.MonkeyPatch, fake_harness: None
+) -> None:
+    process = FakeProcess(poll_results=[0], stdout="assistant reply")
+
+    monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(
+        f"{_SUP_MOD}.write_run_session_ledger",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("disk full")),
+    )
+
+    result = run_once(harness="codex", prompt="fix it")
+
+    assert result.status == RunStatus.SUCCEEDED
+    assert result.harnessbridge_session is None
+    assert result.runtime_warnings == [
+        "failed to write harnessbridge session ledger: disk full"
+    ]
+
+
 def test_launch_error_does_not_append_thread_file(tmp_path: Path) -> None:
     thread_file = tmp_path / "thread.md"
 
@@ -1178,6 +1266,7 @@ def test_prepare_run_resolves_config_relative_paths_from_declaring_file(
                     "discovered_config_files": ctx.discovered_config_files,
                     "merged_config": ctx.merged_config,
                     "extensions": ctx.extensions,
+                    "session_ledger": ctx.session_ledger,
                     "source_for": lambda self, key: config_file,
                 },
             )()

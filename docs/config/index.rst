@@ -17,9 +17,12 @@ Config file location
 harnessbridge looks for config in this order:
 
 1. ``--config-file`` CLI option
-2. ``HARNESSBRIDGE_CONFIG_DIR`` environment variable
+2. ``HARNESSBRIDGE_HOME/config.toml``
 3. ``./.harnessbridge/config.toml``
-4. ``~/.config/harnessbridge/config.toml``
+4. ``~/.harnessbridge/config.toml``
+
+The global home defaults to ``~/.harnessbridge`` and can be overridden with
+``HARNESSBRIDGE_HOME``.
 
 
 Example configuration
@@ -29,6 +32,10 @@ Example configuration
 
    # config.toml
    default_harness = "opencode"
+
+   [session_ledger]
+   store_prompts = false
+   toktrail_scope = "all"
 
    [default_profile]
    opencode = "readonly"
@@ -77,6 +84,12 @@ Top-level options
 Root ``config.toml`` intentionally does not accept run-affecting
 ``[harness.<name>]`` sections. Put harness-scoped runtime and provider settings
 in profile files instead.
+
+``[session_ledger]``
+    Global harnessbridge-owned session ledger settings. Supported keys are
+    ``enabled``, ``store_prompts``, ``store_assistant_text``,
+    ``export_for_toktrail``, and ``toktrail_scope`` (``transient``, ``all``,
+    or ``off``).
 
 
 Profile file key reference

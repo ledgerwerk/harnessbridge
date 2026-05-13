@@ -469,6 +469,7 @@ class CLIOptions:
             "pi_continue": self.pi_continue,
             "pi_resume": self.pi_resume,
             "pi_offline": self.pi_offline,
+            "custom_profile": self.custom_profile,
             "config_profile": self.config_profile,
             "config_file": _path_text(self.config_file),
             "cwd": _path_text(self.cwd),

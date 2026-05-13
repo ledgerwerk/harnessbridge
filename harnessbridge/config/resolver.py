@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from harnessbridge.config.models import (
     HarnessExtensions,
     MergedConfig,
     ResolvedRuntimeContext,
     RuntimeConfig,
+    SessionLedgerConfig,
+    SessionLedgerScope,
 )
 from harnessbridge.config.providers import (
     build_codex_runtime_config as _build_codex_runtime_config,
@@ -59,7 +62,9 @@ from harnessbridge.config.validation import (
 from harnessbridge.config.validation import (
     optional_string_table as _optional_string_table,
 )
+from harnessbridge.errors import LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
+from harnessbridge.paths import HARNESSBRIDGE_SESSION_LEDGER_ENV
 from harnessbridge.sessions.modes import (
     resolve_session_mode as _resolve_session_mode,
 )
@@ -331,6 +336,46 @@ _PROVIDER_RESOLVERS: dict[
     "opencode": _resolve_opencode_extensions,
     "pi": _resolve_pi_extensions,
 }
+_SESSION_LEDGER_SCOPE_VALUES = frozenset({"transient", "all", "off"})
+
+
+def _resolved_bool(section: dict[str, Any], key: str, default: bool) -> bool:
+    value = _optional_bool(section, key)
+    return default if value is None else value
+
+
+def _resolve_session_ledger_config(config: dict[str, Any]) -> SessionLedgerConfig:
+    section = config.get("session_ledger")
+    if not isinstance(section, dict):
+        section = {}
+    toktrail_scope = _optional_string(section, "toktrail_scope")
+    if (
+        toktrail_scope is not None
+        and toktrail_scope not in _SESSION_LEDGER_SCOPE_VALUES
+    ):
+        allowed = ", ".join(sorted(_SESSION_LEDGER_SCOPE_VALUES))
+        raise LaunchError(
+            f"Config key 'session_ledger.toktrail_scope' must be one of: {allowed}."
+        )
+    enabled = _resolved_bool(section, "enabled", True)
+    env_override = os.environ.get(HARNESSBRIDGE_SESSION_LEDGER_ENV)
+    if env_override is not None:
+        normalized = env_override.strip()
+        if normalized not in {"0", "1"}:
+            raise LaunchError(
+                "Environment variable HARNESSBRIDGE_SESSION_LEDGER must be 0 or 1."
+            )
+        enabled = normalized == "1"
+    resolved_scope: SessionLedgerScope = "transient"
+    if toktrail_scope in _SESSION_LEDGER_SCOPE_VALUES:
+        resolved_scope = cast(SessionLedgerScope, toktrail_scope)
+    return SessionLedgerConfig(
+        enabled=enabled,
+        store_prompts=_resolved_bool(section, "store_prompts", True),
+        store_assistant_text=_resolved_bool(section, "store_assistant_text", True),
+        export_for_toktrail=_resolved_bool(section, "export_for_toktrail", True),
+        toktrail_scope=resolved_scope,
+    )
 
 
 def resolve_runtime_config(
@@ -745,6 +790,7 @@ def resolve_runtime_context(
         merged_config=merged_config,
         resolved_value_sources=resolved_value_sources,
         extensions=extensions,
+        session_ledger=_resolve_session_ledger_config(config),
     )
 
 

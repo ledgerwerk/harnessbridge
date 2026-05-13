@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
@@ -13,6 +13,11 @@ from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.models import CaptureStrategy, SessionMode
 
 EnvPolicy = str
+
+
+SessionLedgerScope = Literal["transient", "all", "off"]
+
+
 @dataclass(slots=True, frozen=True)
 class RuntimeConfig:
     harness: str | None
@@ -39,6 +44,15 @@ class RuntimeConfig:
     pass_env: tuple[str, ...] = ()
     unset_env: tuple[str, ...] = ()
     json_output: bool | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class SessionLedgerConfig:
+    enabled: bool = True
+    store_prompts: bool = True
+    store_assistant_text: bool = True
+    export_for_toktrail: bool = True
+    toktrail_scope: SessionLedgerScope = "transient"
 
 
 @dataclass(slots=True, frozen=True)
@@ -82,6 +96,7 @@ class ResolvedRuntimeContext:
     merged_config: MergedConfig
     resolved_value_sources: dict[str, ResolvedValueSource]
     extensions: HarnessExtensions
+    session_ledger: SessionLedgerConfig
 
     def source_for(self, key: str) -> Path | None:
         source = self.resolved_value_sources.get(key)

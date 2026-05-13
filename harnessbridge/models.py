@@ -84,6 +84,14 @@ class SessionCleanup:
     warning: str | None = None
 
 
+@dataclass(slots=True, frozen=True)
+class HarnessbridgeSessionRef:
+    id: str
+    path: str
+    index_path: str | None = None
+    toktrail_path: str | None = None
+
+
 @dataclass(slots=True)
 class RunStreamItem:
     timestamp: datetime
@@ -152,6 +160,7 @@ class RunResult:
     event_transcript_path: str | None = None
     read_roots: list[str] | None = None
     write_roots: list[str] | None = None
+    harnessbridge_session: HarnessbridgeSessionRef | None = None
 
     @property
     def ok(self) -> bool:

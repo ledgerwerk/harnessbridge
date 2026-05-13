@@ -72,6 +72,8 @@ _INT_KEYS = (
 _BOOL_KEYS = ("collect_events", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
 _DEFAULT_PROFILE_KEY = "default_profile"
+_SESSION_LEDGER_KEY = "session_ledger"
+_SESSION_LEDGER_SCOPE_VALUES = frozenset({"transient", "all", "off"})
 _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
     "model",
     "agent_name",
@@ -222,6 +224,34 @@ def _validate_harness_table(data: dict[str, Any], config_path: Path) -> None:
             )
 
 
+def _validate_session_ledger_table(data: dict[str, Any], config_path: Path) -> None:
+    section = data.get(_SESSION_LEDGER_KEY)
+    if section is None:
+        return
+    if not isinstance(section, dict):
+        raise LaunchError(
+            f"Config section [{_SESSION_LEDGER_KEY}] must be a table in {config_path}."
+        )
+    source = f"{config_path} [session_ledger]"
+    for key in (
+        "enabled",
+        "store_prompts",
+        "store_assistant_text",
+        "export_for_toktrail",
+    ):
+        _require_optional_bool(section, key, source=source)
+    _require_optional_string(section, "toktrail_scope", source=source)
+    toktrail_scope = section.get("toktrail_scope")
+    if (
+        isinstance(toktrail_scope, str)
+        and toktrail_scope not in _SESSION_LEDGER_SCOPE_VALUES
+    ):
+        allowed = ", ".join(sorted(_SESSION_LEDGER_SCOPE_VALUES))
+        raise LaunchError(
+            f"Config key 'toktrail_scope' in {source} must be one of: {allowed}."
+        )
+
+
 def validate_base_config_data(data: dict[str, Any], config_path: Path) -> None:
     _require_optional_string(data, "default_harness", source=str(config_path))
     _require_optional_string_table(data, _DEFAULT_PROFILE_KEY, source=str(config_path))
@@ -236,6 +266,7 @@ def validate_base_config_data(data: dict[str, Any], config_path: Path) -> None:
             _ROOT_HARNESS_SECTION_ERROR.format(config_path=config_path)
         )
     _validate_removed_sections(data, config_path)
+    _validate_session_ledger_table(data, config_path)
 
 
 def validate_profile_config_data(data: dict[str, Any], config_path: Path) -> None:
@@ -247,6 +278,11 @@ def validate_profile_config_data(data: dict[str, Any], config_path: Path) -> Non
     if _DEFAULT_PROFILE_KEY in data:
         raise LaunchError(
             "Config section [default_profile] is not supported in profile files: "
+            f"{config_path}"
+        )
+    if _SESSION_LEDGER_KEY in data:
+        raise LaunchError(
+            "Config section [session_ledger] is not supported in profile files: "
             f"{config_path}"
         )
     _validate_removed_sections(data, config_path)
