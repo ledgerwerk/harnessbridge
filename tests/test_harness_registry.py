@@ -32,6 +32,7 @@ def test_iter_harnesses_includes_plugins(monkeypatch) -> None:
         registration.name: registration for registration in iter_harnesses()
     }
 
+    assert "code" in registrations
     assert "codex" in registrations
     assert "pi" in registrations
     assert registrations["plugin"].source == "plugin"
@@ -42,12 +43,17 @@ def test_iter_harnesses_includes_plugins(monkeypatch) -> None:
 def test_builtin_harnesses_win_name_collisions(monkeypatch) -> None:
     monkeypatch.setattr(
         "harnessbridge.adapters.entry_points",
-        lambda group: [DummyEntryPoint("codex", PluginHarness)],
+        lambda group: [
+            DummyEntryPoint("code", PluginHarness),
+            DummyEntryPoint("codex", PluginHarness),
+        ],
     )
 
     registrations = {
         registration.name: registration for registration in iter_harnesses()
     }
 
+    assert registrations["code"].source == "builtin"
+    assert get_harness("code").name == "code"
     assert registrations["codex"].source == "builtin"
     assert get_harness("codex").name == "codex"

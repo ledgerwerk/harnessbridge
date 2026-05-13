@@ -101,6 +101,7 @@ _FORBIDDEN_TOP_LEVEL_PROVIDER_SECTIONS = (
     "copilot",
     "pi",
     "codex",
+    "code",
     "custom",
 )
 _ROOT_HARNESS_SECTION_ERROR = (
@@ -209,7 +210,7 @@ def _validate_harness_table(data: dict[str, Any], config_path: Path) -> None:
                 source=source,
                 required=True,
             )
-        if harness_name == "codex":
+        if harness_name in {"codex", "code"}:
             _validate_codex_config_section(
                 harness_config,
                 source=source,

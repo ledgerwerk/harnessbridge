@@ -2,8 +2,8 @@ Examples
 ========
 
 This page demonstrates harnessbridge as a typed runtime layer over supported
-coding-agent CLIs.  Every example targets one of the four supported harnesses —
-Pi, Codex, OpenCode, or Copilot — or shows a cross-harness pattern.
+coding-agent CLIs. Every example targets one of the five supported harnesses —
+Pi, Every Code, Codex, OpenCode, or Copilot — or shows a cross-harness pattern.
 
 .. contents:: On this page
    :local:
@@ -78,6 +78,18 @@ controls for each harness.
      --sandbox workspace-write \
      --codex-profile default \
      --add-dir ../shared \
+      --config-override sandbox_policy.network_access=enabled \
+      "Fix failing tests without editing unrelated files."
+
+**Every Code** — same Codex-family flags with the ``code`` executable:
+
+.. code-block:: bash
+
+   hbridge code run \
+     --profile review \
+     --sandbox workspace-write \
+     --code-profile default \
+     --add-dir ../shared \
      --config-override sandbox_policy.network_access=enabled \
      "Fix failing tests without editing unrelated files."
 
@@ -143,11 +155,12 @@ profile files.
    # config.toml
    default_harness = "pi"
 
-   [default_profile]
-   pi = "readonly"
-   opencode = "readonly"
-   copilot = "readonly"
-   codex = "review"
+    [default_profile]
+    pi = "readonly"
+    opencode = "readonly"
+    copilot = "readonly"
+    code = "review"
+    codex = "review"
 
    # profiles/readonly.toml
    [harness.pi]
@@ -162,10 +175,20 @@ profile files.
     capture_strategy = "tail"
    max_combined_output_bytes = 65536
 
-   # profiles/review.toml
-   [harness.codex]
-   model = "gpt-5.1-codex"
-   sandbox = "workspace-write"
+    # profiles/review.toml
+    [harness.code]
+    model = "gpt-5.1-codex"
+    sandbox = "workspace-write"
+    profile = "default"
+    add_dirs = ["../shared"]
+    config_overrides = { "sandbox_policy.network_access" = "enabled" }
+    disable_extensions = true
+    timeout = 600
+
+    # profiles/review.toml
+    [harness.codex]
+    model = "gpt-5.1-codex"
+    sandbox = "workspace-write"
    profile = "default"
    add_dirs = ["../shared"]
    config_overrides = { "sandbox_policy.network_access" = "enabled" }

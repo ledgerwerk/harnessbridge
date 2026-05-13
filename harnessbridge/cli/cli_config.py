@@ -36,6 +36,7 @@ pi = "readonly"
 opencode = "readonly"
 copilot = "readonly"
 codex = "review"
+code = "review"
 """
 
 PROFILE_EXAMPLES = {
@@ -78,6 +79,14 @@ session_mode = "harnessbridge"
 prompt_template_file = "../templates/codex-review.md"
 json = true
 
+[harness.code]
+model = "gpt-4"
+variant = "high"
+timeout = 180
+session_mode = "harnessbridge"
+prompt_template_file = "../templates/codex-review.md"
+json = true
+
 [harness.pi]
 model = "deepseek-v4-flash"
 provider = "opencode-go"
@@ -97,6 +106,7 @@ CONFIG_INIT_DIRS = (
     "harnesses/opencode",
     "harnesses/copilot",
     "harnesses/codex",
+    "harnesses/code",
     "harnesses/pi",
     "templates",
     "commands",

@@ -29,7 +29,7 @@ def assert_harness_contract(harness) -> None:
     assert all(isinstance(part, str) for part in command)
 
 
-@pytest.mark.parametrize("name", ["codex", "copilot", "opencode", "pi"])
+@pytest.mark.parametrize("name", ["code", "codex", "copilot", "opencode", "pi"])
 def test_builtin_adapter_conformance(name: str) -> None:
     assert_harness_contract(get_harness(name))
 
@@ -38,6 +38,7 @@ def test_plugin_discovery_keeps_builtin_sources() -> None:
     sources = {
         registration.name: registration.source for registration in iter_harnesses()
     }
+    assert sources["code"] == "builtin"
     assert sources["codex"] == "builtin"
     assert sources["copilot"] == "builtin"
     assert sources["opencode"] == "builtin"

@@ -5,7 +5,7 @@ Typed Python bridge around coding harness CLIs.
 ## Why
 
 `harnessbridge` gives Python applications one API for running coding harnesses
-such as OpenCode, GitHub Copilot CLI, Codex, and Pi. It handles command
+such as OpenCode, GitHub Copilot CLI, Codex, Every Code, and Pi. It handles command
 construction, process supervision, timeouts, structured event parsing, output
 capture, best-effort usage parsing, sessions, previews, and normalized result objects.
 
@@ -17,13 +17,14 @@ Tools such as Bernstein can use harnessbridge underneath as a process/runtime la
 
 ## Supported harnesses
 
-| Harness  | Command                        | Structured output | Sessions               | Usage       | Notes                                               |
-| -------- | ------------------------------ | ----------------- | ---------------------- | ----------- | --------------------------------------------------- |
-| OpenCode | `hbridge opencode run`         | yes               | yes                    | best-effort | supports title and plugin controls                  |
-| Copilot  | `hbridge copilot run`          | yes               | yes                    | best-effort | supports permission presets and URL/tool allow/deny |
-| Codex    | `hbridge codex run`            | yes               | no generic session API | best-effort | supports sandbox/profile/add-dir/config overrides   |
-| Pi       | `hbridge pi run`               | yes               | yes                    | yes         | supports provider/thinking/tools                    |
-| Custom   | `hbridge custom run <profile>` | configurable      | no                     | no          | declarative argv-based wrapper for local CLI agents |
+| Harness    | Command                        | Structured output | Sessions               | Usage       | Notes                                               |
+| ---------- | ------------------------------ | ----------------- | ---------------------- | ----------- | --------------------------------------------------- |
+| OpenCode   | `hbridge opencode run`         | yes               | yes                    | best-effort | supports title and plugin controls                  |
+| Copilot    | `hbridge copilot run`          | yes               | yes                    | best-effort | supports permission presets and URL/tool allow/deny |
+| Every Code | `hbridge code run`             | yes               | no generic session API | best-effort | Codex-compatible fork using `code` and `CODE_HOME`  |
+| Codex      | `hbridge codex run`            | yes               | no generic session API | best-effort | supports sandbox/profile/add-dir/config overrides   |
+| Pi         | `hbridge pi run`               | yes               | yes                    | yes         | supports provider/thinking/tools                    |
+| Custom     | `hbridge custom run <profile>` | configurable      | no                     | no          | declarative argv-based wrapper for local CLI agents |
 
 ## Install
 
@@ -109,6 +110,7 @@ hbridge harnesses
 
 hbridge pi run --live "Run tests"
 hbridge opencode run --disable-extensions "Fix tests"
+hbridge code run --sandbox workspace-write "Fix tests"
 hbridge codex run --sandbox workspace-write "Fix tests"
 hbridge copilot run --permission-preset allow-all-tools "Fix tests"
 
@@ -210,6 +212,7 @@ store_prompts = false
 pi = "readonly"
 opencode = "readonly"
 copilot = "readonly"
+code = "review"
 codex = "review"
 
 # profiles/readonly.toml
@@ -220,6 +223,12 @@ thinking = "high"
 session_mode = "harnessbridge"
 disable_extensions = true
 timeout = 300
+
+# profiles/review.toml
+[harness.code]
+model = "gpt-5.1-codex"
+sandbox = "workspace-write"
+add_dirs = ["../shared"]
 
 # profiles/review.toml
 [harness.codex]

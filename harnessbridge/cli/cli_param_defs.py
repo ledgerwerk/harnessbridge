@@ -27,7 +27,7 @@ HarnessOpt = Annotated[
     str | None,
     typer.Option(
         "--harness",
-        help="Harness name: codex, copilot, opencode, or pi.",
+        help="Harness name: code, codex, copilot, opencode, pi, or custom.",
         rich_help_panel=RUN_PANEL,
     ),
 ]
@@ -501,6 +501,16 @@ CodexProfileOpt = Annotated[
     typer.Option(
         "--codex-profile",
         help="Codex configuration profile to activate.",
+        rich_help_panel=RUN_PANEL,
+        hidden=False,
+    ),
+]
+
+CodeProfileOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--code-profile",
+        help="Every Code configuration profile to activate.",
         rich_help_panel=RUN_PANEL,
         hidden=False,
     ),

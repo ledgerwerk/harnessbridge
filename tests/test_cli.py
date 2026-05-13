@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 import harnessbridge.config as config_module
 from harnessbridge import __version__
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.adapters.code import CodeHarness
 from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_sessions import CopilotSession
@@ -3615,6 +3616,47 @@ def test_codex_run_forwards_config_profile_and_codex_profile(
     assert captured["codex_profile"] == "strict"
 
 
+def test_code_run_forwards_config_profile_and_code_profile(
+    monkeypatch, tmp_path
+) -> None:
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="code",
+        profile="review",
+        profile_body="""
+        [harness.code]
+        model = "gpt-5"
+        """,
+    )
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "code",
+            "run",
+            "--profile",
+            "review",
+            "--code-profile",
+            "strict",
+            "Fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "code"
+    assert captured["config_profile"] == "review"
+    assert captured["codex_profile"] == "strict"
+
+
 def test_custom_run_forwards_config_profile_and_custom_profile(
     monkeypatch, tmp_path
 ) -> None:
@@ -3689,6 +3731,32 @@ def test_provider_wrapper_sets_harness(monkeypatch) -> None:
     assert captured["harness"] == "opencode"
 
 
+def test_prompt_command_forwards_codex_options_for_code_harness(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(
+        app,
+        [
+            "--harness",
+            "code",
+            "--codex-sandbox",
+            "workspace-write",
+            "prompt",
+            "fix tests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "code"
+    assert captured["codex_sandbox"] == "workspace-write"
+
+
 def test_cli_root_module_does_not_import_legacy_run_command() -> None:
     import harnessbridge.runtime._internal_cli_root as cli_root_module
 
@@ -3723,6 +3791,15 @@ def test_codex_run_help_omits_removed_session_flags() -> None:
     assert "--codex-ephemeral" not in output
 
 
+def test_code_run_help_uses_code_profile_option() -> None:
+    result = runner.invoke(app, ["code", "run", "--help"])
+    output = result.output
+
+    assert "--code-profile" in output
+    assert "--codex-profile" not in output
+    assert "--session-mode" in output
+
+
 def test_custom_run_uses_custom_profile_option_name() -> None:
     result = runner.invoke(app, ["custom", "run", "--help"])
     output = result.output
@@ -3731,7 +3808,7 @@ def test_custom_run_uses_custom_profile_option_name() -> None:
 
 
 def test_provider_run_help_includes_dry_run() -> None:
-    for provider in ["pi", "codex", "copilot", "opencode"]:
+    for provider in ["pi", "code", "codex", "copilot", "opencode"]:
         result = runner.invoke(app, [provider, "run", "--help"])
         assert result.exit_code == 0
         assert "--dry-run" in normalize_cli_output(result.output)
@@ -4292,6 +4369,10 @@ def test_dry_run_json_defaults_to_structured_transport_for_builtins(
         def is_available(self) -> bool:
             return True
 
+    class AvailableCodeHarness(CodeHarness):
+        def is_available(self) -> bool:
+            return True
+
     class AvailablePiHarness(PiHarness):
         def is_available(self) -> bool:
             return True
@@ -4306,6 +4387,7 @@ def test_dry_run_json_defaults_to_structured_transport_for_builtins(
 
     harnesses = {
         "pi": AvailablePiHarness(),
+        "code": AvailableCodeHarness(),
         "codex": AvailableCodexHarness(),
         "opencode": AvailableOpenCodeHarness(),
         "copilot": AvailableCopilotHarness(),
@@ -4318,6 +4400,10 @@ def test_dry_run_json_defaults_to_structured_transport_for_builtins(
     pi_result = runner.invoke(
         app,
         ["--output", "json", "pi", "run", "--dry-run", "Fix tests"],
+    )
+    code_result = runner.invoke(
+        app,
+        ["--output", "json", "code", "run", "--dry-run", "Fix tests"],
     )
     codex_result = runner.invoke(
         app,
@@ -4333,11 +4419,13 @@ def test_dry_run_json_defaults_to_structured_transport_for_builtins(
     )
 
     assert pi_result.exit_code == 0, pi_result.output
+    assert code_result.exit_code == 0, code_result.output
     assert codex_result.exit_code == 0, codex_result.output
     assert opencode_result.exit_code == 0, opencode_result.output
     assert copilot_result.exit_code == 0, copilot_result.output
 
     assert "--mode json" in json.loads(pi_result.output)["command"]["display"]
+    assert "--json" in json.loads(code_result.output)["command"]["display"]
     assert "--json" in json.loads(codex_result.output)["command"]["display"]
     assert "--format json" in json.loads(opencode_result.output)["command"]["display"]
     assert (

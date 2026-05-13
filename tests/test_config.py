@@ -123,6 +123,7 @@ def test_load_config_rejects_root_harness_sections(tmp_path) -> None:
             "[ingest]\nquestion_limit = 4\n",
             r"Config section \[ingest\] is no longer supported",
         ),
+        ('code = "nope"\n', r"Config section \[code\] is no longer supported"),
         ('opencode = "nope"\n', r"Config section \[opencode\] is no longer supported"),
     ],
 )
@@ -540,9 +541,40 @@ def test_resolve_runtime_context_rejects_codex_ephemeral_config(
         )
 
 
+def test_resolve_runtime_context_rejects_code_ephemeral_config(tmp_path: Path) -> None:
+    config_file, _ = _write_profiled_config(
+        tmp_path,
+        harness="code",
+        profile="review",
+        profile_body="""
+        [harness.code]
+        ephemeral = true
+        """,
+    )
+
+    with pytest.raises(
+        LaunchError,
+        match="Config key 'ephemeral' is no longer supported",
+    ):
+        resolve_runtime_context(
+            harness="code",
+            config_file=str(config_file),
+        )
+
+
 def test_resolve_runtime_context_codex_profile_explicit() -> None:
     resolved = resolve_runtime_context(
         harness="codex",
+        codex_profile="strict",
+    )
+
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.profile == "strict"
+
+
+def test_resolve_runtime_context_code_uses_codex_profile_explicit() -> None:
+    resolved = resolve_runtime_context(
+        harness="code",
         codex_profile="strict",
     )
 
@@ -570,12 +602,65 @@ def test_resolve_runtime_context_codex_sandbox_from_profile(tmp_path: Path) -> N
     assert resolved.extensions.codex.sandbox == "read-only"
 
 
+def test_resolve_runtime_context_code_sandbox_from_profile(tmp_path: Path) -> None:
+    config_file, _ = _write_profiled_config(
+        tmp_path,
+        harness="code",
+        profile="review",
+        profile_body="""
+        [harness.code]
+        sandbox = "read-only"
+        """,
+    )
+
+    resolved = resolve_runtime_context(
+        harness="code",
+        config_file=str(config_file),
+    )
+
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.sandbox == "read-only"
+
+
 def test_resolve_runtime_context_rejects_codex_options_without_codex_harness() -> None:
     with pytest.raises(
         LaunchError,
-        match="Codex-specific options require --harness codex",
+        match="Codex-specific options require --harness codex or --harness code",
     ):
         resolve_runtime_context(harness="pi", codex_sandbox="network-disabled")
+
+
+def test_resolve_runtime_context_accepts_codex_options_with_code_harness() -> None:
+    resolved = resolve_runtime_context(
+        harness="code",
+        codex_sandbox="workspace-write",
+        codex_add_dirs=("../shared",),
+        codex_config_overrides={"sandbox_policy.network_access": "enabled"},
+    )
+
+    assert resolved.runtime_config.harness == "code"
+    assert resolved.extensions.codex is not None
+    assert resolved.extensions.codex.sandbox == "workspace-write"
+    assert resolved.extensions.codex.add_dirs == ("../shared",)
+    assert resolved.extensions.codex.config_overrides == {
+        "sandbox_policy.network_access": "enabled"
+    }
+
+
+def test_provider_settings_payload_returns_codex_payload_for_code() -> None:
+    resolved = resolve_runtime_context(
+        harness="code",
+        codex_sandbox="workspace-write",
+        codex_profile="strict",
+    )
+
+    assert config_module.provider_settings_payload(
+        "code", extensions=resolved.extensions
+    ) == {
+        "ephemeral": True,
+        "sandbox": "workspace-write",
+        "profile": "strict",
+    }
 
 
 def test_resolve_runtime_context_uses_disable_extensions_precedence_from_profile(

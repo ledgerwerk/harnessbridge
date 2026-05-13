@@ -11,6 +11,9 @@ _PROVIDER_LABELS = {
     "opencode": "OpenCode",
     "pi": "PI",
 }
+_PROVIDER_HARNESS_ALIASES = {
+    "codex": ("code",),
+}
 
 
 def resolve_provider_value(
@@ -35,13 +38,16 @@ def require_provider_harness(
     selected_harness: str | None,
     explicit_values: tuple[object, ...],
 ) -> None:
-    if selected_harness == provider:
+    allowed_harnesses = (provider, *_PROVIDER_HARNESS_ALIASES.get(provider, ()))
+    if selected_harness in allowed_harnesses:
         return
     if any(provider_option_is_explicit(value) for value in explicit_values):
         provider_label = _PROVIDER_LABELS.get(provider, provider.upper())
-        raise LaunchError(
-            f"{provider_label}-specific options require --harness {provider}."
-        )
+        if len(allowed_harnesses) == 1:
+            target = f"--harness {provider}"
+        else:
+            target = " or ".join(f"--harness {name}" for name in allowed_harnesses)
+        raise LaunchError(f"{provider_label}-specific options require {target}.")
 
 
 def provider_option_is_explicit(value: object) -> bool:

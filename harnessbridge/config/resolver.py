@@ -332,6 +332,7 @@ def _resolve_custom_extensions(
 _PROVIDER_RESOLVERS: dict[
     str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]
 ] = {
+    "code": _resolve_codex_extensions,
     "codex": _resolve_codex_extensions,
     "custom": _resolve_custom_extensions,
     "copilot": _resolve_copilot_extensions,
@@ -803,7 +804,7 @@ def provider_settings_payload(
     *,
     extensions: HarnessExtensions,
 ) -> dict[str, object] | None:
-    if harness_name == "codex":
+    if harness_name in {"codex", "code"}:
         return _codex_config_payload(extensions.codex)
     if harness_name == "opencode":
         return _opencode_config_payload(extensions.opencode)

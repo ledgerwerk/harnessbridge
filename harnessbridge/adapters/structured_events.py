@@ -30,7 +30,7 @@ def normalize_structured_event(
             usage_raw=(dict(usage_raw) if isinstance(usage_raw, dict) else None),
             usage_source=normalized.usage_source,
         )
-    if harness_name == "codex":
+    if harness_name in {"codex", "code"}:
         return _normalize_codex_event(payload)
     if harness_name == "opencode":
         return _normalize_opencode_event(payload)

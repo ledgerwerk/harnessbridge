@@ -36,11 +36,13 @@ Example configuration
    [session_ledger]
    store_prompts = false
 
-   [default_profile]
-   opencode = "readonly"
-   copilot = "readonly"
-   pi = "readonly"
-   custom = "local"
+    [default_profile]
+    opencode = "readonly"
+    copilot = "readonly"
+    code = "review"
+    codex = "review"
+    pi = "readonly"
+    custom = "local"
 
    # profiles/readonly.toml
    [harness.opencode]
@@ -153,8 +155,12 @@ Common keys supported under ``[harness.<name>]`` inside profile files:
 
 Provider-specific keys:
 
+   ``[harness.code]``
+   Same keys as ``[harness.codex]``: ``sandbox``, ``profile``, ``add_dirs``,
+   ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
+
    ``[harness.codex]``
-   ``ephemeral``, ``sandbox``, ``profile``, ``add_dirs``,
+   ``sandbox``, ``profile``, ``add_dirs``,
    ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
 
 ``[harness.copilot]``
@@ -177,8 +183,11 @@ Provider examples
 
 .. code-block:: bash
 
-   # Codex: config profile + provider profile + extra read roots
-   hbridge codex run --profile review --sandbox workspace-write --codex-profile default --add-dir ../shared "Fix tests"
+    # Codex: config profile + provider profile + extra read roots
+    hbridge codex run --profile review --sandbox workspace-write --codex-profile default --add-dir ../shared "Fix tests"
+
+    # Every Code: same Codex-family runtime options with the code executable
+    hbridge code run --profile review --sandbox workspace-write --code-profile default --add-dir ../shared "Fix tests"
 
    # Pi: provider and reasoning/tool controls
    hbridge pi run --provider openai --thinking high --tool shell "Refactor parser"

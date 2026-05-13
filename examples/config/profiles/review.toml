@@ -1,3 +1,12 @@
+[harness.code]
+model = "gpt-5.1-codex"
+sandbox = "workspace-write"
+profile = "default"
+add_dirs = ["../shared"]
+config_overrides = { "sandbox_policy.network_access" = "enabled" }
+disable_extensions = true
+timeout = 600
+
 [harness.codex]
 model = "gpt-5.1-codex"
 sandbox = "workspace-write"

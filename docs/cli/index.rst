@@ -48,6 +48,9 @@ Each supported harness has its own subcommand for running prompts:
 ``hbridge copilot run [OPTIONS] PROMPT``
     Run a prompt through GitHub Copilot CLI.
 
+``hbridge code run [OPTIONS] PROMPT``
+    Run a prompt through Every Code.
+
 ``hbridge codex run [OPTIONS] PROMPT``
     Run a prompt through Codex.
 
@@ -80,6 +83,18 @@ Provider-specific examples
      --profile review \
      --sandbox workspace-write \
      --codex-profile default \
+     --add-dir ../shared \
+      --config-override sandbox_policy.network_access=enabled \
+      "Fix failing tests without editing unrelated files."
+
+**Every Code** — Codex-compatible command surface using the ``code`` executable:
+
+.. code-block:: bash
+
+   hbridge code run \
+     --profile review \
+     --sandbox workspace-write \
+     --code-profile default \
      --add-dir ../shared \
      --config-override sandbox_policy.network_access=enabled \
      "Fix failing tests without editing unrelated files."
@@ -281,6 +296,7 @@ resolved command and environment:
 
    hbridge opencode run --dry-run --model github-copilot/gpt-5-mini "Fix tests"
    hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
+   hbridge code run --dry-run --session-mode harnessbridge "Fix tests"
    hbridge codex run --dry-run --session-mode harnessbridge "Fix tests"
    hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
 
