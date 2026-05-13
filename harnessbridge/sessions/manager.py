@@ -23,7 +23,7 @@ class SessionInfo:
 @dataclass(slots=True)
 class SessionManager:
     harness: str
-    session_mode: SessionMode = "transient"
+    session_mode: SessionMode = "harnessbridge"
 
     def create(self, *, title: str | None = None) -> SessionInfo:
         del title
@@ -108,8 +108,8 @@ class SessionManager:
             f"Harness {self.harness!r} does not support session deletion."
         )
 
-    def clear_transient(self) -> list[str]:
-        if self.session_mode != "transient":
+    def clear_harnessbridge_owned(self) -> list[str]:
+        if self.session_mode != "harnessbridge":
             return []
         return []
 

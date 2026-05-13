@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from harnessbridge import CodingWindow, HarnessClient
 
-client = HarnessClient(harness="opencode", cwd=".", session_mode="persistent")
+client = HarnessClient(harness="opencode", cwd=".", session_mode="native")
 
 with CodingWindow(
     client, duration=timedelta(minutes=20), title="docs-refresh"

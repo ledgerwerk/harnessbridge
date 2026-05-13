@@ -74,6 +74,11 @@ from harnessbridge.sessions.modes import (
     session_mode_to_pi_no_session as _session_mode_to_pi_no_session,
 )
 
+_NATIVE_SESSION_OPTION_ERROR = (
+    'Native session options require session_mode = "native". '
+    "Remove the resume/session option or set --session-mode native."
+)
+
 
 def _load_merged_config(
     config_file: str | None,
@@ -293,7 +298,9 @@ def _resolve_pi_extensions(
     if extensions.pi is not None:
         runtime_config = replace(
             runtime_config,
-            session_mode=("transient" if extensions.pi.no_session else "persistent"),
+            session_mode=(
+                "harnessbridge" if extensions.pi.no_session else "native"
+            ),
         )
     if extensions.pi is not None and extensions.pi.variant is not None:
         if extensions.pi.model_thinking is not None:
@@ -388,7 +395,6 @@ def resolve_runtime_config(
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -415,7 +421,6 @@ def resolve_runtime_config(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -448,7 +453,6 @@ def resolve_runtime_config(
         env=env,
         json_output=json_output,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -475,7 +479,6 @@ def resolve_runtime_config(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -514,7 +517,6 @@ def resolve_runtime_context(
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -541,7 +543,6 @@ def resolve_runtime_context(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -637,7 +638,7 @@ def resolve_runtime_context(
 
     runtime_config = RuntimeConfig(
         harness=selected_harness,
-        session_mode="transient",
+        session_mode="harnessbridge",
         env=resolved_env or None,
         **resolved_runtime_values,
     )
@@ -652,14 +653,28 @@ def resolve_runtime_context(
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
         explicit_session_mode=session_mode,
-        codex_ephemeral=codex_ephemeral,
-        pi_no_session=pi_no_session,
     )
     runtime_config = replace(runtime_config, session_mode=session_mode_resolution.value)
     resolved_value_sources["session_mode"] = session_mode_resolution.source
+    native_selector_source = _native_session_selector_source(
+        selected_harness=selected_harness,
+        selected_harness_config=selected_harness_config,
+        source_map=merged_config.source_map,
+        continue_last=(
+            pi_continue if selected_harness == "pi" else copilot_continue
+        ),
+        resume=pi_resume if selected_harness == "pi" else copilot_resume,
+        session_dir=pi_session_dir if selected_harness == "pi" else None,
+    )
+    runtime_config, resolved_value_sources["session_mode"] = (
+        _apply_native_session_selector_mode(
+            runtime_config=runtime_config,
+            session_mode_source=resolved_value_sources["session_mode"],
+            selector_source=native_selector_source,
+        )
+    )
 
     explicit_codex_values = (
-        codex_ephemeral,
         codex_sandbox,
         codex_profile,
         codex_add_dirs,
@@ -709,7 +724,6 @@ def resolve_runtime_context(
         pi_thinking,
         pi_tools,
         pi_no_tools,
-        pi_no_session,
         pi_session_dir,
         pi_continue,
         pi_resume,
@@ -808,6 +822,63 @@ def provider_settings_payload(
 
 def _config_source(path: Path | None, *, section: str | None) -> ResolvedValueSource:
     return ResolvedValueSource(origin="config", path=path, section=section)
+
+
+def _native_session_selector_source(
+    *,
+    selected_harness: str | None,
+    selected_harness_config: dict[str, Any],
+    source_map: dict[tuple[str, ...], Path],
+    continue_last: bool | None,
+    resume: str | None,
+    session_dir: str | None = None,
+) -> ResolvedValueSource | None:
+    if selected_harness not in {"copilot", "pi"}:
+        return None
+    if session_dir is not None:
+        return ResolvedValueSource(origin="cli")
+    if continue_last:
+        return ResolvedValueSource(origin="cli")
+    if resume is not None:
+        return ResolvedValueSource(origin="cli")
+
+    if (
+        selected_harness == "pi"
+        and _optional_string(selected_harness_config, "session_dir") is not None
+    ):
+        return _config_source(
+            source_map.get(("harness", selected_harness, "session_dir")),
+            section=f"harness.{selected_harness}",
+        )
+    if _optional_bool(selected_harness_config, "continue_last") is True:
+        return _config_source(
+            source_map.get(("harness", selected_harness, "continue_last")),
+            section=f"harness.{selected_harness}",
+        )
+    if _optional_string(selected_harness_config, "resume") is not None:
+        return _config_source(
+            source_map.get(("harness", selected_harness, "resume")),
+            section=f"harness.{selected_harness}",
+        )
+    return None
+
+
+def _apply_native_session_selector_mode(
+    *,
+    runtime_config: RuntimeConfig,
+    session_mode_source: ResolvedValueSource,
+    selector_source: ResolvedValueSource | None,
+) -> tuple[RuntimeConfig, ResolvedValueSource]:
+    if selector_source is None:
+        return runtime_config, session_mode_source
+    if (
+        runtime_config.session_mode == "harnessbridge"
+        and session_mode_source.origin != "default"
+    ):
+        raise LaunchError(_NATIVE_SESSION_OPTION_ERROR)
+    if runtime_config.session_mode == "native":
+        return runtime_config, session_mode_source
+    return replace(runtime_config, session_mode="native"), selector_source
 
 
 def _resolved_harness_source(

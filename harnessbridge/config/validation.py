@@ -77,9 +77,11 @@ def optional_session_mode(
     value = data.get(key)
     if value is None:
         return None
-    if value in {"transient", "persistent"}:
+    if value in {"harnessbridge", "native"}:
         return cast(SessionMode, value)
-    raise LaunchError(f"Config key {key!r} must be one of: transient, persistent.")
+    raise LaunchError(
+        f"Config key {key!r} must be one of: harnessbridge, native."
+    )
 
 
 def optional_string_table(data: dict[str, Any], key: str) -> dict[str, str] | None:
@@ -176,10 +178,10 @@ def require_optional_session_mode(
     value = data.get(key)
     if value is None:
         return
-    if value in {"transient", "persistent"}:
+    if value in {"harnessbridge", "native"}:
         return
     raise LaunchError(
-        f"Config key {key!r} must be one of transient, persistent in {source}"
+        f"Config key {key!r} must be one of harnessbridge, native in {source}"
     )
 
 

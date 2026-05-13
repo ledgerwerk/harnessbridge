@@ -6,7 +6,7 @@ from types import TracebackType
 from typing import Any
 
 from harnessbridge.client import HarnessClient
-from harnessbridge.models import RunResult
+from harnessbridge.models import RunResult, SessionMode
 
 
 @dataclass(slots=True)
@@ -22,7 +22,7 @@ class CodingWindow:
         client: HarnessClient,
         *,
         duration: timedelta,
-        session_mode: str = "persistent",
+        session_mode: SessionMode = "native",
         title: str | None = None,
     ) -> None:
         self._client = client

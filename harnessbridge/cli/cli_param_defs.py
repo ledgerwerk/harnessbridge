@@ -67,8 +67,8 @@ SessionModeOpt = Annotated[
     typer.Option(
         "--session-mode",
         help=(
-            "Preferred shared session lifecycle control: transient leaves no "
-            "session behind, persistent keeps or reuses session state."
+            "Session accounting owner: harnessbridge records one-shot session "
+            "usage, native leaves accounting to the underlying harness."
         ),
         rich_help_panel=RUN_PANEL,
     ),
@@ -485,15 +485,6 @@ VerbosityOpt = Annotated[
 
 # --- Provider-specific: Codex ---
 
-CodexEphemeralOpt = Annotated[
-    bool | None,
-    typer.Option(
-        "--ephemeral/--no-ephemeral",
-        help="Enable or disable Codex ephemeral mode.",
-        rich_help_panel=RUN_PANEL,
-    ),
-]
-
 CodexSandboxOpt = Annotated[
     str | None,
     typer.Option(
@@ -588,15 +579,6 @@ PiNoToolsOpt = Annotated[
     typer.Option(
         "--no-tools/--with-tools",
         help="Disable or enable PI built-in tools.",
-        rich_help_panel=RUN_PANEL,
-    ),
-]
-
-PiNoSessionOpt = Annotated[
-    bool | None,
-    typer.Option(
-        "--no-session/--session",
-        help="Disable or enable PI session persistence.",
         rich_help_panel=RUN_PANEL,
     ),
 ]

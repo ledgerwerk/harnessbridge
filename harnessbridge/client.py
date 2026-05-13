@@ -26,7 +26,7 @@ from harnessbridge.sessions import SessionManager
 class HarnessClient:
     harness: str
     cwd: str | Path | None = None
-    session_mode: SessionMode = "transient"
+    session_mode: SessionMode = "harnessbridge"
     env: dict[str, str] | None = None
     config: Any = None
     config_profile: str | None = None
@@ -138,9 +138,9 @@ class HarnessClient:
             if request.title is not None:
                 kwargs["title"] = request.title
             if request.session_policy == "keep":
-                kwargs["session_mode"] = "persistent"
+                kwargs["session_mode"] = "native"
             elif request.session_policy == "discard":
-                kwargs["session_mode"] = "transient"
+                kwargs["session_mode"] = "harnessbridge"
             if request.capture == "minimal":
                 kwargs["capture_strategy"] = "tail"
             elif request.capture == "off":

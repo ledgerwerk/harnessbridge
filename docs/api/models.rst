@@ -67,7 +67,7 @@ Type aliases
 
 .. data:: SessionMode
 
-   ``Literal["transient", "persistent"]``. Whether sessions are cleaned up after a run or kept for later inspection.
+   ``Literal["harnessbridge", "native"]``. Whether harnessbridge owns session accounting/cleanup or the native harness does.
 
 .. data:: StructuredOutputMode
 

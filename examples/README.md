@@ -99,7 +99,7 @@ Why this demo works:
 ```python
 from harnessbridge import HarnessClient
 
-client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
 result = client.run("Run tests and fix the first failure.", timeout=600)
 result.raise_for_status()
 print(result.best_text)
@@ -131,7 +131,7 @@ You can also load per-role harnessbridge config with
 Operational notes:
 
 - safe defaults keep extensions disabled and Pi tools off unless `--allow-tools`
-- transient mode also sets `pi_no_session=true` by default
+- `session_mode=harnessbridge` keeps Pi in harnessbridge-owned mode by default
 - `--dry-run` uses `HarnessClient.preview()` instead of launching Pi
 - usage and cost grow with each extra turn
 

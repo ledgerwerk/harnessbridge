@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any
 
 from harnessbridge.config.resolution import ResolvedValueSource
-from harnessbridge.config.validation import optional_bool as _optional_bool
 from harnessbridge.config.validation import (
     optional_session_mode as _optional_session_mode,
 )
@@ -19,24 +18,12 @@ class ResolvedSessionMode:
     source: ResolvedValueSource
 
 
-def session_mode_from_codex_ephemeral(ephemeral: bool | None) -> SessionMode | None:
-    if ephemeral is None:
-        return None
-    return "transient" if ephemeral else "persistent"
-
-
-def session_mode_from_pi_no_session(no_session: bool | None) -> SessionMode | None:
-    if no_session is None:
-        return None
-    return "transient" if no_session else "persistent"
-
-
 def session_mode_to_codex_ephemeral(mode: SessionMode) -> bool:
-    return mode == "transient"
+    return mode == "harnessbridge"
 
 
 def session_mode_to_pi_no_session(mode: SessionMode) -> bool:
-    return mode == "transient"
+    return mode == "harnessbridge"
 
 
 def resolve_session_mode(
@@ -45,29 +32,17 @@ def resolve_session_mode(
     selected_harness_config: dict[str, Any],
     source_map: dict[tuple[str, ...], Path],
     explicit_session_mode: SessionMode | None,
-    codex_ephemeral: bool | None = None,
-    pi_no_session: bool | None = None,
 ) -> ResolvedSessionMode:
     explicit_value, explicit_source = _shared_explicit(explicit_session_mode)
-    (
-        explicit_legacy_value,
-        explicit_legacy_source,
-        explicit_legacy_label,
-        explicit_legacy_raw,
-    ) = _legacy_explicit(
-        selected_harness=selected_harness,
-        codex_ephemeral=codex_ephemeral,
-        pi_no_session=pi_no_session,
-    )
     resolved = _resolve_layer(
         harness=selected_harness,
         context="explicit arguments",
         shared_value=explicit_value,
         shared_source=explicit_source,
-        legacy_value=explicit_legacy_value,
-        legacy_source=explicit_legacy_source,
-        legacy_label=explicit_legacy_label,
-        legacy_raw=explicit_legacy_raw,
+        legacy_value=None,
+        legacy_source=None,
+        legacy_label=None,
+        legacy_raw=None,
     )
     if resolved is not None:
         return resolved
@@ -79,16 +54,6 @@ def resolve_session_mode(
             source_map.get(("harness", selected_harness, "session_mode")),
             section=f"harness.{selected_harness}",
         )
-    (
-        harness_legacy_value,
-        harness_legacy_source,
-        harness_legacy_label,
-        harness_legacy_raw,
-    ) = _legacy_harness_config(
-        selected_harness=selected_harness,
-        selected_harness_config=selected_harness_config,
-        source_map=source_map,
-    )
     resolved = _resolve_layer(
         harness=selected_harness,
         context=(
@@ -98,16 +63,16 @@ def resolve_session_mode(
         ),
         shared_value=harness_value,
         shared_source=harness_source,
-        legacy_value=harness_legacy_value,
-        legacy_source=harness_legacy_source,
-        legacy_label=harness_legacy_label,
-        legacy_raw=harness_legacy_raw,
+        legacy_value=None,
+        legacy_source=None,
+        legacy_label=None,
+        legacy_raw=None,
     )
     if resolved is not None:
         return resolved
 
     return ResolvedSessionMode(
-        value="transient",
+        value="harnessbridge",
         source=ResolvedValueSource(origin="default"),
     )
 
@@ -118,64 +83,6 @@ def _shared_explicit(
     if explicit_session_mode is None:
         return None, None
     return explicit_session_mode, ResolvedValueSource(origin="cli")
-
-
-def _legacy_explicit(
-    *,
-    selected_harness: str | None,
-    codex_ephemeral: bool | None,
-    pi_no_session: bool | None,
-) -> tuple[SessionMode | None, ResolvedValueSource | None, str | None, bool | None]:
-    if selected_harness == "codex" and codex_ephemeral is not None:
-        return (
-            session_mode_from_codex_ephemeral(codex_ephemeral),
-            ResolvedValueSource(origin="cli"),
-            "codex_ephemeral",
-            codex_ephemeral,
-        )
-    if selected_harness == "pi" and pi_no_session is not None:
-        return (
-            session_mode_from_pi_no_session(pi_no_session),
-            ResolvedValueSource(origin="cli"),
-            "pi_no_session",
-            pi_no_session,
-        )
-    return None, None, None, None
-
-
-def _legacy_harness_config(
-    *,
-    selected_harness: str | None,
-    selected_harness_config: dict[str, Any],
-    source_map: dict[tuple[str, ...], Path],
-) -> tuple[SessionMode | None, ResolvedValueSource | None, str | None, bool | None]:
-    if selected_harness == "codex":
-        ephemeral = _optional_bool(selected_harness_config, "ephemeral")
-        if ephemeral is not None:
-            return (
-                session_mode_from_codex_ephemeral(ephemeral),
-                _config_source(
-                    source_map.get(("harness", "codex", "ephemeral")),
-                    section="harness.codex",
-                ),
-                "ephemeral",
-                ephemeral,
-            )
-    if selected_harness == "pi":
-        no_session = _optional_bool(selected_harness_config, "no_session")
-        if no_session is not None:
-            return (
-                session_mode_from_pi_no_session(no_session),
-                _config_source(
-                    source_map.get(("harness", "pi", "no_session")),
-                    section="harness.pi",
-                ),
-                "no_session",
-                no_session,
-            )
-    return None, None, None, None
-
-
 def _resolve_layer(
     *,
     harness: str | None,

@@ -24,7 +24,7 @@ from harnessbridge.config.validation import (
 )
 from harnessbridge.errors import LaunchError
 
-_CODEX_BOOL_KEYS = ("ephemeral", "dangerously_bypass_approvals_and_sandbox")
+_CODEX_BOOL_KEYS = ("dangerously_bypass_approvals_and_sandbox",)
 _CODEX_STRING_KEYS = ("sandbox", "profile")
 _CODEX_STRING_LIST_KEYS = ("add_dirs",)
 _CODEX_STRING_TABLE_KEYS = ("config_overrides",)
@@ -43,6 +43,11 @@ def validate_codex_config_section(
         raise LaunchError(f"Config section must be a table in {source}")
     if not config:
         return
+    if "ephemeral" in config:
+        raise LaunchError(
+            f"Config key 'ephemeral' is no longer supported in {source}. "
+            "Use session_mode = \"harnessbridge\" or \"native\"."
+        )
     for key in _CODEX_BOOL_KEYS:
         _require_optional_bool(config, key, source=source)
     for key in _CODEX_STRING_KEYS:
@@ -101,13 +106,7 @@ def build_codex_runtime_config(
         tuple(resolved_add_dirs_raw) if resolved_add_dirs_raw is not None else ()
     )
     return CodexRuntimeConfig(
-        ephemeral=resolve_provider_value(
-            explicit_value=ephemeral,
-            selected_harness_config=selected_harness_config,
-            key="ephemeral",
-            getter=_optional_bool,
-            default=None,
-        ),
+        ephemeral=ephemeral,
         sandbox=resolve_provider_value(
             explicit_value=sandbox,
             selected_harness_config=selected_harness_config,

@@ -95,7 +95,7 @@ def persist_copilot_session_metadata(
     return session_id, session_title
 
 
-def cleanup_transient_session(
+def cleanup_native_session_for_harnessbridge_mode(
     *,
     selected_harness: str,
     session_mode: SessionMode,
@@ -107,12 +107,12 @@ def cleanup_transient_session(
     logger: logging.Logger,
 ) -> SessionCleanup:
     cleanup = SessionCleanup(
-        requested=session_mode == "transient",
+        requested=session_mode == "harnessbridge",
         mode=session_mode,
         performed=False,
         deleted=False,
     )
-    if session_mode != "transient":
+    if session_mode != "harnessbridge":
         return cleanup
     if selected_harness == "opencode":
         if resolved_session_id is None:
@@ -121,7 +121,7 @@ def cleanup_transient_session(
             delete_opencode_session(resolved_session_id)
         except LaunchError as exc:
             logger.exception(
-                "Failed to delete transient OpenCode session %s",
+                "Failed to delete OpenCode session %s for harnessbridge mode",
                 resolved_session_id,
             )
             return SessionCleanup(
@@ -130,7 +130,7 @@ def cleanup_transient_session(
                 performed=True,
                 deleted=False,
                 warning=(
-                    "failed to delete transient OpenCode session "
+                    "failed to delete OpenCode session "
                     f"{resolved_session_id}: {exc}"
                 ),
             )
@@ -157,7 +157,7 @@ def cleanup_transient_session(
         )
     except (LaunchError, OSError) as exc:
         logger.exception(
-            "Failed to delete transient Copilot session %s",
+            "Failed to delete Copilot session %s for harnessbridge mode",
             resolved_session_id,
         )
         return SessionCleanup(
@@ -166,7 +166,7 @@ def cleanup_transient_session(
             performed=True,
             deleted=False,
             warning=(
-                "failed to delete transient Copilot session "
+                "failed to delete Copilot session "
                 f"{resolved_session_id}: {exc}"
             ),
         )

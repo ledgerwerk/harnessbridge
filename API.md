@@ -78,7 +78,7 @@ Stable top-level symbols:
 | `CapturePolicy` | literal alias | Request capture policy values: `standard`, `minimal`, `off`. |
 | `CaptureStrategy` | literal alias | Runtime capture strategy values: `full`, `tail`, `off`. |
 | `CompletionMode` | literal alias | Completion mode values. |
-| `SessionMode` | literal alias | Session lifecycle values: `transient`, `persistent`. |
+| `SessionMode` | literal alias | Session ownership values: `harnessbridge`, `native`. |
 | `SessionPolicy` | literal alias | Request session policy values: `auto`, `keep`, `discard`. |
 | `StructuredOutputMode` | literal alias | Structured output mode values. |
 | `HarnessError` | exception | Base public error type. |
@@ -150,7 +150,7 @@ client = HarnessClient(
     harness="pi",
     cwd="/path/to/repo",
     model="openai/gpt-5.1",
-    session_mode="transient",
+    session_mode="harnessbridge",
     timeout=600,
 )
 
@@ -176,7 +176,7 @@ Stable constructor fields:
 | --- | --- | --- |
 | `harness` | `str` | Required harness name: `pi`, `codex`, `copilot`, or `opencode`. |
 | `cwd` | `str | Path | None` | Execution working directory default. |
-| `session_mode` | `SessionMode` | Default session lifecycle. Defaults to `transient`. |
+| `session_mode` | `SessionMode` | Default session ownership. Defaults to `harnessbridge`. |
 | `env` | `dict[str, str] | None` | Runtime environment overrides. |
 | `config` | `Any` | Reserved for future higher-level config object support. |
 | `model` | `str | None` | Default model identifier. |
@@ -195,7 +195,7 @@ Stable constructor fields:
 | `prompt` | `str` | Prompt text. |
 | `timeout` | `float | timedelta | None` | Per-request timeout. `timedelta` is converted to seconds. |
 | `session` | `str | None` | Reserved. Passing it currently raises `LaunchError`. |
-| `session_policy` | `auto | keep | discard` | Maps to default, persistent, or transient session mode. |
+| `session_policy` | `auto | keep | discard` | Maps to default, native, or harnessbridge session mode. |
 | `capture` | `standard | minimal | off` | Maps to default, `capture_strategy="tail"`, or `capture_strategy="off"`. |
 | `title` | `str | None` | Session/title hint. |
 | `workspace_roots` | `tuple[Path, ...]` | Sets both read and write roots when provided. |
@@ -217,10 +217,10 @@ Stable keyword groups:
 | Capture/events/usage | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events` |
 | Transcripts | `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path` |
 | Live/callback mode | `live_output`, `on_stdout_line`, `on_stderr_line`, `on_event` |
-| Codex-specific | `codex_ephemeral`, `codex_sandbox`, `codex_profile`, `codex_add_dirs`, `codex_config_overrides`, `codex_dangerously_bypass_approvals_and_sandbox` |
+| Codex-specific | `codex_sandbox`, `codex_profile`, `codex_add_dirs`, `codex_config_overrides`, `codex_dangerously_bypass_approvals_and_sandbox` |
 | Copilot-specific | `copilot_permission_preset`, `copilot_add_dirs`, `copilot_allow_all_paths`, `copilot_allow_tools`, `copilot_deny_tools`, `copilot_allow_urls`, `copilot_deny_urls`, `copilot_allow_all_urls`, `copilot_continue`, `copilot_resume` |
 | OpenCode-specific | `opencode_auto_title`, `opencode_title_prefix`, `opencode_disable_prune`, `opencode_disable_autocompact`, `opencode_disable_claude_code_skills`, `opencode_disable_default_plugins`, `opencode_permission_json` |
-| Pi-specific | `pi_provider`, `pi_thinking`, `pi_tools`, `pi_no_tools`, `pi_no_session`, `pi_session_dir`, `pi_continue`, `pi_resume`, `pi_offline` |
+| Pi-specific | `pi_provider`, `pi_thinking`, `pi_tools`, `pi_no_tools`, `pi_session_dir`, `pi_continue`, `pi_resume`, `pi_offline` |
 
 Behavior contract:
 
@@ -293,7 +293,7 @@ Stable literal values:
 | `CapturePolicy` | `standard`, `minimal`, `off` |
 | `CaptureStrategy` | `full`, `tail`, `off` |
 | `CompletionMode` | `process_exit`, `terminal_event`, `hybrid` |
-| `SessionMode` | `transient`, `persistent` |
+| `SessionMode` | `harnessbridge`, `native` |
 | `SessionPolicy` | `auto`, `keep`, `discard` |
 | `StructuredOutputMode` | `none`, `json-lines`, `json-object`, `event-stream` |
 
@@ -330,7 +330,7 @@ Stable fields:
 | `done_file` | `str | None` | Resolved done-file path when used. |
 | `final_message` | `str | None` | Best final-message file output, when supported. |
 | `session_id`, `session_title` | `str | None` | Harness session identity when detected. |
-| `session_cleanup` | `SessionCleanup | None` | Cleanup details for transient sessions. |
+| `session_cleanup` | `SessionCleanup | None` | Cleanup details for harnessbridge-owned native session cleanup. |
 | `provider_metadata` | `dict[str, object] | None` | Provider/harness metadata. |
 | `terminal_event` | `RuntimeEventPayload | None` | Terminal structured event. |
 | `assistant_frames` | `list[AssistantFrame] | None` | Captured assistant text frames. |
@@ -485,13 +485,13 @@ Stable `SessionManager` methods:
 | `list_sessions()` | Return provider sessions for OpenCode/Copilot; raise `UnsupportedCapabilityError` for unsupported harnesses. |
 | `get(session_id)` | Return matching session or raise `LaunchError`. |
 | `delete(session_id)` | Delete provider session when supported; raise public errors on failure. |
-| `clear_transient()` | Currently returns an empty list unless future transient cleanup APIs are added. |
+| `clear_harnessbridge_owned()` | Currently returns an empty list unless future harnessbridge-owned cleanup APIs are added. |
 | `create(title=None)` | Currently raises `UnsupportedCapabilityError`; runs create sessions. |
 
 Provider notes:
 
-- Pi supports sessions at run time through `pi_no_session`, `pi_session_dir`, `pi_continue`, and `pi_resume`, but does not currently expose generic list/delete through `SessionManager`.
-- OpenCode supports list/delete and transient cleanup by session id/title prefix.
+- Pi supports native-session selection at run time through `pi_session_dir`, `pi_continue`, and `pi_resume`, but does not currently expose generic list/delete through `SessionManager`.
+- OpenCode supports list/delete and harnessbridge-owned cleanup by session id/title prefix.
 - Copilot supports list/delete through its state directory and sidecar metadata.
 - Codex currently has no generic session listing/deletion surface.
 
@@ -515,7 +515,7 @@ Recommended benchmark rules:
 - Keep failed and timed-out runs in the dataset.
 - Use `collect_events=True` and `live_output=True` when measuring event-rich providers.
 - Usage metadata is parsed best-effort from structured output; unknown usage remains `None`, not `0`.
-- Prefer `session_mode="transient"` for reproducible one-shot benchmarks unless measuring session reuse.
+- Prefer `session_mode="harnessbridge"` for reproducible one-shot benchmarks unless measuring native session reuse.
 - Use `capture_strategy="tail"` for large matrices unless full transcripts are required.
 
 `CodingWindow` supports bounded repeated runs with a shared client. Stable `WindowResult` fields are `runs`, `duration_seconds`, and `timed_out`.

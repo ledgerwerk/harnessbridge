@@ -18,8 +18,8 @@ matrix = BenchmarkMatrix(
         ),
     ],
     harnesses=[
-        HarnessClient(harness="pi", cwd=".", session_mode="transient"),
-        HarnessClient(harness="codex", cwd=".", session_mode="transient"),
+        HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge"),
+        HarnessClient(harness="codex", cwd=".", session_mode="harnessbridge"),
     ],
     setups=[
         SetupProfile(id="extensions-off", disable_extensions=True),

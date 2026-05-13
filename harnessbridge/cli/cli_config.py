@@ -44,7 +44,7 @@ model = "deepseek-v4-flash"
 provider = "opencode-go"
 variant = "high"
 timeout = 300
-session_mode = "transient"
+session_mode = "harnessbridge"
 capture_strategy = "tail"
 max_combined_output_bytes = 65536
 collect_events = true
@@ -74,7 +74,7 @@ allow_all_paths = false
 model = "gpt-4"
 variant = "high"
 timeout = 180
-session_mode = "transient"
+session_mode = "harnessbridge"
 prompt_template_file = "../templates/codex-review.md"
 json = true
 
@@ -580,10 +580,13 @@ def _config_doctor_payload(runtime_context: ResolvedRuntimeContext) -> dict[str,
 
 
 def _config_doctor_error_payload(message: str) -> dict[str, Any]:
-    if "PI session options require" in message:
+    if (
+        "PI session options require" in message
+        or "Native session options require" in message
+    ):
         message = (
             '[harness.pi] session options such as session_dir, resume, or '
-            'continue_last require session_mode = "persistent" or no_session = false.'
+            'continue_last require session_mode = "native".'
         )
     return {
         "kind": "config_doctor",

@@ -223,7 +223,7 @@ def _sample_preview(*, final_prompt: str = "wrapped prompt") -> PreviewResult:
         resolved_model="github-copilot/gpt-5-mini",
         resolved_agent_name="build",
         resolved_variant="high",
-        resolved_session_mode="transient",
+        resolved_session_mode="harnessbridge",
         run_cwd="/repo",
         resolved_done_file=None,
         resolved_prompt_template_file="/repo/prompt_template.md",
@@ -336,7 +336,6 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "session_mode": None,
         "disable_extensions": None,
         "title": None,
-        "codex_ephemeral": None,
         "codex_sandbox": None,
         "codex_profile": None,
         "codex_add_dirs": None,
@@ -363,7 +362,6 @@ def _sample_cli_options(**overrides: object) -> CLIOptions:
         "pi_thinking": None,
         "pi_tools": None,
         "pi_no_tools": None,
-        "pi_no_session": None,
         "pi_session_dir": None,
         "pi_continue": None,
         "pi_resume": None,
@@ -1257,7 +1255,7 @@ def test_config_doctor_reports_pi_session_conflict(tmp_path) -> None:
         profile="readonly",
         profile_body="""
         [harness.pi]
-        session_mode = "transient"
+        session_mode = "harnessbridge"
         session_dir = ".harnessbridge/pi-sessions"
         """,
     )
@@ -1270,7 +1268,7 @@ def test_config_doctor_reports_pi_session_conflict(tmp_path) -> None:
     assert result.exit_code == 1
     assert "config doctor: unhealthy" in result.stdout
     assert "[harness.pi] session options" in result.stdout
-    assert 'session_mode = "persistent"' in result.stdout
+    assert 'session_mode = "native"' in result.stdout
 
 
 def test_preview_prompt_renders_human_summary(monkeypatch) -> None:
@@ -1859,7 +1857,7 @@ def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
         profile="review",
         profile_body="""
         [harness.codex]
-        ephemeral = true
+        profile = "reviewer"
         """,
     )
 
@@ -1867,7 +1865,7 @@ def test_config_show_surfaces_codex_provider_config(tmp_path) -> None:
 
     assert result.exit_code == 0
     assert "provider_settings:" in result.stdout
-    assert "ephemeral: True" in result.stdout
+    assert "profile: reviewer" in result.stdout
 
 
 def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
@@ -1877,7 +1875,7 @@ def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
         profile="review",
         profile_body="""
         [harness.codex]
-        session_mode = "persistent"
+        session_mode = "native"
         """,
     )
 
@@ -1891,10 +1889,10 @@ def test_config_show_and_why_surface_session_mode(tmp_path) -> None:
     )
 
     assert show_result.exit_code == 0
-    assert "session_mode: persistent" in show_result.stdout
+    assert "session_mode: native" in show_result.stdout
     assert why_result.exit_code == 0
     assert "field: session_mode" in why_result.stdout
-    assert "value: persistent" in why_result.stdout
+    assert "value: native" in why_result.stdout
 
 
 def test_config_show_surfaces_copilot_provider_config(tmp_path) -> None:
@@ -2039,7 +2037,6 @@ def test_prompt_command_forwards_pi_cli_options(monkeypatch) -> None:
             "read",
             "--pi-tool",
             "grep",
-            "--pi-session",
             "--pi-resume",
             "session-1",
             "--pi-offline",
@@ -2053,20 +2050,11 @@ def test_prompt_command_forwards_pi_cli_options(monkeypatch) -> None:
     assert captured["pi_provider"] == "openai"
     assert captured["pi_thinking"] == "high"
     assert captured["pi_tools"] == ("read", "grep")
-    assert captured["pi_no_session"] is False
     assert captured["pi_resume"] == "session-1"
     assert captured["pi_offline"] is True
 
 
-def test_prompt_command_forwards_codex_ephemeral_option(monkeypatch) -> None:
-    captured: dict[str, object] = {}
-
-    def fake_run_once(**kwargs):
-        captured.update(kwargs)
-        return _sample_result()
-
-    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
-
+def test_prompt_command_rejects_removed_codex_ephemeral_option() -> None:
     result = runner.invoke(
         app,
         [
@@ -2078,8 +2066,8 @@ def test_prompt_command_forwards_codex_ephemeral_option(monkeypatch) -> None:
         ],
     )
 
-    assert result.exit_code == 0
-    assert captured["codex_ephemeral"] is True
+    assert result.exit_code != 0
+    assert "No such option" in result.output
 
 
 def test_prompt_command_forwards_session_mode(monkeypatch) -> None:
@@ -2097,14 +2085,14 @@ def test_prompt_command_forwards_session_mode(monkeypatch) -> None:
             "--harness",
             "codex",
             "--session-mode",
-            "persistent",
+            "native",
             "prompt",
             "fix tests",
         ],
     )
 
     assert result.exit_code == 0
-    assert captured["session_mode"] == "persistent"
+    assert captured["session_mode"] == "native"
 
 
 def test_prompt_command_forwards_workspace_roots(monkeypatch) -> None:
@@ -2146,7 +2134,6 @@ def test_config_show_surfaces_pi_provider_config(tmp_path) -> None:
         offline = true
         thinking = "high"
         tools = ["read", "grep"]
-        no_session = true
         """,
     )
 
@@ -3483,7 +3470,6 @@ def test_pi_run_help_has_short_pi_options() -> None:
     assert "--thinking" in output
     assert "--tool" in output
     assert "--no-tools" in output
-    assert "--no-session" in output
     assert "--session-dir" in output
     assert "--continue" in output
     assert "--resume" in output
@@ -3706,12 +3692,13 @@ def test_copilot_run_uses_short_options_not_prefixed() -> None:
     assert "--artifact-dir" in output
 
 
-def test_codex_run_has_codex_ephemeral_short_option() -> None:
+def test_codex_run_help_omits_removed_session_flags() -> None:
     result = runner.invoke(app, ["codex", "run", "--help"])
     output = result.output
 
-    assert "--ephemeral" in output
+    assert "--session-mode" in output
     assert "--codex-profile" in output
+    assert "--ephemeral" not in output
     assert "--codex-ephemeral" not in output
 
 
@@ -3922,7 +3909,7 @@ def test_pi_run_dry_run_with_configured_session_dir_does_not_require_session_fla
     assert result.exit_code == 0
     payload = json.loads(result.stdout)
     argv = payload["command"]["argv"]
-    assert payload["summary"]["session_mode"] == "persistent"
+    assert payload["summary"]["session_mode"] == "native"
     assert "--session-dir" in argv
     assert "/tmp/pi-sessions" in argv
     assert "--no-session" not in argv
@@ -4014,7 +4001,7 @@ def test_pi_interactive_default_does_not_emit_no_session(
     assert "--no-session" not in payload["command"]["argv"]
 
 
-def test_pi_interactive_respects_explicit_no_session(
+def test_pi_interactive_rejects_removed_no_session_option(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -4025,19 +4012,15 @@ def test_pi_interactive_respects_explicit_no_session(
     result = runner.invoke(
         app,
         [
-            "--output",
-            "json",
             "pi",
             "interactive",
-            "--dry-run",
             "--no-session",
             "throwaway",
         ],
     )
 
-    assert result.exit_code == 0
-    payload = json.loads(result.stdout)
-    assert payload["command"]["argv"] == ["pi", "--no-session", "throwaway"]
+    assert result.exit_code != 0
+    assert "No such option" in result.output
 
 
 def test_pi_list_models_dry_run_builds_search_command(

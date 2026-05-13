@@ -51,7 +51,7 @@ pytest -q
 ```python
 from harnessbridge import HarnessClient, RunStatus
 
-client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
 result = client.run("Run tests and fix the first failure.", timeout=300)
 
 if result.status is RunStatus.SUCCEEDED:
@@ -171,7 +171,7 @@ Use the typed Python API:
 ```python
 from harnessbridge import HarnessClient
 
-client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
 result = client.run("Run tests and fix the first failure.", timeout=600)
 result.raise_for_status()
 print(result.best_text)
@@ -217,7 +217,7 @@ codex = "review"
 model = "openai/gpt-5.1"
 provider = "openai"
 thinking = "high"
-session_mode = "transient"
+session_mode = "harnessbridge"
 disable_extensions = true
 timeout = 300
 

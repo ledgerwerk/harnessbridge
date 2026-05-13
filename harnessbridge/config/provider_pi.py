@@ -28,7 +28,7 @@ from harnessbridge.errors import LaunchError
 from harnessbridge.model_refs import resolve_model_ref as _resolve_model_ref
 
 _PI_STRING_KEYS = ("provider", "variant", "thinking", "session_dir", "resume")
-_PI_BOOL_KEYS = ("no_tools", "no_session", "continue_last", "offline")
+_PI_BOOL_KEYS = ("no_tools", "continue_last", "offline")
 _PI_STRING_LIST_KEYS = ("tools",)
 
 
@@ -45,6 +45,11 @@ def validate_pi_config_section(
         raise LaunchError(f"Config section must be a table in {source}")
     if not config:
         return
+    if "no_session" in config:
+        raise LaunchError(
+            f"Config key 'no_session' is no longer supported in {source}. "
+            "Use session_mode = \"harnessbridge\" or \"native\"."
+        )
     for key in _PI_STRING_KEYS:
         _require_optional_string(config, key, source=source)
     for key in _PI_BOOL_KEYS:
@@ -188,13 +193,7 @@ def build_pi_runtime_config(
         getter=_optional_bool,
         default=None,
     )
-    resolved_no_session = resolve_provider_value(
-        explicit_value=no_session,
-        selected_harness_config=selected_harness_config,
-        key="no_session",
-        getter=_optional_bool,
-        default=None,
-    )
+    resolved_no_session = no_session
     session_requested = bool(
         resolved_continue_last
         or resolved_resume is not None
@@ -206,8 +205,7 @@ def build_pi_runtime_config(
         raise LaunchError("PI options --pi-continue and --pi-resume conflict.")
     if resolved_no_session and session_requested:
         raise LaunchError(
-            "PI session options require --session, --session-mode persistent, "
-            "or configured no_session=false."
+            'PI session options require session_mode = "native".'
         )
     if resolved_no_tools and resolved_tools:
         raise LaunchError("PI options --no-tools and --tool conflict.")

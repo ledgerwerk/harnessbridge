@@ -38,7 +38,7 @@ def write_run_session_ledger(
     prompt_hash = result.prompt_hash or ""
     session_id = new_harnessbridge_session_id(result.started_at, prompt_hash)
     run_path = session_file_path(session_id, result.started_at)
-    store_usage = result.resolved_session_mode == "transient"
+    store_usage = result.resolved_session_mode == "harnessbridge"
     rows = _build_rows(
         result,
         session_id=session_id,

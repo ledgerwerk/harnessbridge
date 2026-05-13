@@ -155,7 +155,7 @@ profile files.
    provider = "openai"
    thinking = "high"
     tools = ["shell"]
-    session_mode = "transient"
+    session_mode = "harnessbridge"
     disable_extensions = true
     timeout = 300
     collect_events = true
@@ -189,7 +189,7 @@ profile files.
    add_dirs = ["../shared"]
    allow_urls = ["github.com"]
    deny_tools = ["browser"]
-   session_mode = "persistent"
+   session_mode = "native"
 
 Introspection commands:
 
@@ -219,7 +219,7 @@ See ``examples/python/basic_run.py``.
        harness="pi",
        cwd=".",
        model="openai/gpt-5.1",
-       session_mode="transient",
+       session_mode="harnessbridge",
    )
 
    try:
@@ -283,7 +283,7 @@ See ``examples/python/stream_events.py``.
        cwd=".",
        model="github-copilot/gpt-5-mini",
        agent_name="build",
-       session_mode="transient",
+        session_mode="harnessbridge",
        disable_extensions=True,
        collect_events=True,
    )
@@ -308,7 +308,7 @@ Store normalized ``RunResult`` payloads without importing internals.
    from pathlib import Path
    from harnessbridge import HarnessClient, result_from_dict
 
-   client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+   client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
    result = client.run("Summarize the public API surface.", timeout=300)
 
    path = Path(".hbridge/result.json")
@@ -331,10 +331,10 @@ The same Python API returns the same ``RunResult`` shape across all harnesses.
    PROMPT = "Inspect the repo and list the three highest-impact docs improvements."
 
    clients = [
-       HarnessClient(harness="pi", cwd=".", session_mode="transient"),
-       HarnessClient(harness="codex", cwd=".", session_mode="transient"),
-       HarnessClient(harness="opencode", cwd=".", session_mode="transient"),
-       HarnessClient(harness="copilot", cwd=".", session_mode="transient"),
+       HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge"),
+       HarnessClient(harness="codex", cwd=".", session_mode="harnessbridge"),
+       HarnessClient(harness="opencode", cwd=".", session_mode="harnessbridge"),
+       HarnessClient(harness="copilot", cwd=".", session_mode="harnessbridge"),
    ]
 
    results: list[RunResult] = []
@@ -366,8 +366,8 @@ See ``examples/python/benchmark_matrix.py``.
            ),
        ],
        harnesses=[
-           HarnessClient(harness="pi", cwd=".", session_mode="transient"),
-           HarnessClient(harness="codex", cwd=".", session_mode="transient"),
+           HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge"),
+           HarnessClient(harness="codex", cwd=".", session_mode="harnessbridge"),
        ],
        setups=[SetupProfile(id="extensions-off", disable_extensions=True)],
    )
@@ -396,7 +396,7 @@ stable runtime API contract.
 Operational notes:
 
 - safe defaults keep extensions disabled and Pi tools off unless ``--allow-tools``
-- transient mode also sets ``pi_no_session=true`` by default
+- ``session_mode="harnessbridge"`` keeps Pi in harnessbridge-owned mode by default
 - ``--dry-run`` uses ``HarnessClient.preview()`` instead of launching Pi
 - usage and cost grow with each extra turn
 
@@ -410,7 +410,7 @@ See ``examples/python/coding_window.py``.
    from datetime import timedelta
    from harnessbridge import CodingWindow, HarnessClient
 
-   client = HarnessClient(harness="opencode", cwd=".", session_mode="persistent")
+   client = HarnessClient(harness="opencode", cwd=".", session_mode="native")
 
    with CodingWindow(client, duration=timedelta(minutes=20), title="docs-refresh") as window:
        first = window.run("Review README.md and identify missing examples.")
@@ -428,7 +428,7 @@ Session management
 
    from harnessbridge import HarnessClient, UnsupportedCapabilityError
 
-   client = HarnessClient(harness="opencode", cwd=".", session_mode="persistent")
+   client = HarnessClient(harness="opencode", cwd=".", session_mode="native")
 
    try:
        for session in client.sessions.list_sessions():

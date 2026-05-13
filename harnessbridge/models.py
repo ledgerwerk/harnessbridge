@@ -12,7 +12,7 @@ from harnessbridge.events import NormalizedEvent, normalize_event
 CaptureStrategy = Literal["full", "tail", "off"]
 CompletionMode = Literal["process_exit", "terminal_event", "hybrid"]
 StructuredOutputMode = Literal["none", "json-lines", "json-object", "event-stream"]
-SessionMode = Literal["transient", "persistent"]
+SessionMode = Literal["harnessbridge", "native"]
 
 
 class RunStatus(str, Enum):

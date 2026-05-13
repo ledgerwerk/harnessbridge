@@ -8,7 +8,7 @@ def main() -> int:
         harness="pi",
         cwd=".",
         model="openai/gpt-5.1",
-        session_mode="transient",
+        session_mode="harnessbridge",
     )
 
     try:

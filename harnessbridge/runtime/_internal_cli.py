@@ -1013,7 +1013,7 @@ def runtime_config_from_result(result: RunResult) -> RuntimeConfig:
         model=result.resolved_model,
         agent_name=result.resolved_agent_name,
         variant=result.resolved_variant,
-        session_mode=result.resolved_session_mode or "transient",
+        session_mode=result.resolved_session_mode or "harnessbridge",
         cwd=result.cwd,
         timeout=None,
         done_file=result.done_file,

@@ -49,7 +49,6 @@ from harnessbridge.cli.cli_param_defs import (
     CodexAddDirsOpt,
     CodexConfigOverridesOpt,
     CodexDangerouslyBypassOpt,
-    CodexEphemeralOpt,
     CodexProfileOpt,
     CodexSandboxOpt,
     CollectEventsOpt,
@@ -77,7 +76,6 @@ from harnessbridge.cli.cli_param_defs import (
     ModelOpt,
     OutputModeOpt,
     PiContinueOpt,
-    PiNoSessionOpt,
     PiNoToolsOpt,
     PiOfflineOpt,
     PiProviderOpt,
@@ -170,11 +168,11 @@ app = typer.Typer(
 sessions_app = typer.Typer(add_completion=False, help="Inspect harnessbridge sessions.")
 opencode_app = typer.Typer(add_completion=False, help="OpenCode-specific commands.")
 opencode_sessions_app = typer.Typer(
-    add_completion=False, help="Manage persistent OpenCode sessions."
+    add_completion=False, help="Manage native OpenCode sessions."
 )
 copilot_app = typer.Typer(add_completion=False, help="Copilot-specific commands.")
 copilot_sessions_app = typer.Typer(
-    add_completion=False, help="Manage persistent Copilot sessions."
+    add_completion=False, help="Manage native Copilot sessions."
 )
 codex_app = typer.Typer(add_completion=False, help="Codex-specific commands.")
 pi_app = typer.Typer(add_completion=False, help="PI-specific commands.")
@@ -772,7 +770,6 @@ def pi_run_command(
     thinking: PiThinkingOpt = None,
     tools: PiToolsOpt = None,
     no_tools: PiNoToolsOpt = None,
-    no_session: PiNoSessionOpt = None,
     session_dir: PiSessionDirOpt = None,
     pi_continue: PiContinueOpt = None,
     pi_resume: PiResumeOpt = None,
@@ -843,7 +840,6 @@ def pi_run_command(
         thinking=thinking,
         tools=tools,
         no_tools=no_tools,
-        no_session=no_session,
         session_dir=str(session_dir) if session_dir is not None else None,
         continue_last=pi_continue,
         resume=pi_resume,
@@ -877,7 +873,6 @@ def pi_interactive_command(
     thinking: PiThinkingOpt = None,
     tools: PiToolsOpt = None,
     no_tools: PiNoToolsOpt = None,
-    no_session: PiNoSessionOpt = None,
     session_dir: PiSessionDirOpt = None,
     pi_continue: PiContinueOpt = None,
     pi_resume: PiResumeOpt = None,
@@ -915,7 +910,6 @@ def pi_interactive_command(
             thinking=thinking,
             tools=tuple(tools) if tools is not None else None,
             no_tools=no_tools,
-            no_session=no_session,
             session_dir=str(session_dir) if session_dir is not None else None,
             continue_last=pi_continue,
             resume=pi_resume,
@@ -1062,7 +1056,6 @@ def codex_run_command(
     run_output_command: RunOutputCommandOpt = False,
     yes: YesOpt = False,
     dry_run: DryRunOpt = False,
-    codex_ephemeral: CodexEphemeralOpt = None,
     codex_sandbox: CodexSandboxOpt = None,
     codex_profile: CodexProfileOpt = None,
     codex_add_dirs: CodexAddDirsOpt = None,
@@ -1119,7 +1112,6 @@ def codex_run_command(
         dry_run=dry_run,
     )
     provider = CodexRunCliValues(
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1311,8 +1303,8 @@ def main(
         typer.Option(
             "--session-mode",
             help=(
-                "Preferred shared session lifecycle control: transient leaves no "
-                "session behind, persistent keeps or reuses session state."
+                "Session accounting owner: harnessbridge records one-shot "
+                "session usage, native leaves accounting to the underlying harness."
             ),
             hidden=True,
         ),
@@ -1323,17 +1315,6 @@ def main(
             "--title",
             help="Optional provider session title or"
             " harnessbridge-managed session label.",
-            hidden=True,
-        ),
-    ] = None,
-    codex_ephemeral: Annotated[
-        bool | None,
-        typer.Option(
-            "--codex-ephemeral/--no-codex-ephemeral",
-            help=(
-                "Deprecated compatibility override for Codex ephemeral mode. "
-                "Prefer --session-mode."
-            ),
             hidden=True,
         ),
     ] = None,
@@ -1544,17 +1525,6 @@ def main(
         typer.Option(
             "--pi-no-tools/--no-pi-no-tools",
             help="Enable or disable PI built-in tools.",
-            hidden=True,
-        ),
-    ] = None,
-    pi_no_session: Annotated[
-        bool | None,
-        typer.Option(
-            "--pi-no-session/--pi-session",
-            help=(
-                "Deprecated compatibility override for PI session persistence. "
-                "Prefer --session-mode."
-            ),
             hidden=True,
         ),
     ] = None,
@@ -1910,7 +1880,6 @@ def main(
         session_mode=session_mode,
         disable_extensions=disable_extensions,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=list(codex_add_dirs) if codex_add_dirs else None,
@@ -1939,7 +1908,6 @@ def main(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,

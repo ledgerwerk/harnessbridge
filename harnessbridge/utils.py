@@ -243,7 +243,7 @@ def _session_cleanup_from_payload(value: Any) -> SessionCleanup | None:
     if not isinstance(value, dict):
         return None
     mode = value.get("mode")
-    if mode not in {"transient", "persistent"}:
+    if mode not in {"harnessbridge", "native"}:
         return None
     warning = value.get("warning")
     return SessionCleanup(

@@ -35,7 +35,9 @@ from harnessbridge.runtime._internal_supervisor import (
     run_once,
     run_stream,
 )
-from harnessbridge.runtime.supervisor_sessions import cleanup_transient_session
+from harnessbridge.runtime.supervisor_sessions import (
+    cleanup_native_session_for_harnessbridge_mode,
+)
 
 _SUP_MOD = "harnessbridge.runtime._internal_supervisor"
 
@@ -358,7 +360,7 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
             "model": None,
             "agent_name": None,
             "variant": None,
-            "session_mode": "transient",
+            "session_mode": "harnessbridge",
             "cwd": None,
             "timeout": None,
             "done_file": None,
@@ -2775,7 +2777,8 @@ def test_run_once_ignores_copilot_metadata_write_failures(
     assert result.session_id == "session-123"
 
 
-def test_cleanup_transient_session_deletes_opencode_session() -> None:
+def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
+) -> None:
     deleted: list[str] = []
     prepared = type(
         "Prepared",
@@ -2786,9 +2789,9 @@ def test_cleanup_transient_session_deletes_opencode_session() -> None:
         },
     )()
 
-    cleanup = cleanup_transient_session(
+    cleanup = cleanup_native_session_for_harnessbridge_mode(
         selected_harness="opencode",
-        session_mode="transient",
+        session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
@@ -2800,13 +2803,14 @@ def test_cleanup_transient_session_deletes_opencode_session() -> None:
     assert deleted == ["ses_123"]
     assert cleanup == SessionCleanup(
         requested=True,
-        mode="transient",
+        mode="harnessbridge",
         performed=True,
         deleted=True,
     )
 
 
-def test_cleanup_transient_session_warns_when_opencode_delete_fails() -> None:
+def test_cleanup_native_session_for_harnessbridge_mode_warns_when_opencode_delete_fails(
+) -> None:
     prepared = type(
         "Prepared",
         (),
@@ -2819,9 +2823,9 @@ def test_cleanup_transient_session_warns_when_opencode_delete_fails() -> None:
     def fail_delete(session_id: str) -> None:
         raise LaunchError(session_id)
 
-    cleanup = cleanup_transient_session(
+    cleanup = cleanup_native_session_for_harnessbridge_mode(
         selected_harness="opencode",
-        session_mode="transient",
+        session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
@@ -2837,7 +2841,9 @@ def test_cleanup_transient_session_warns_when_opencode_delete_fails() -> None:
     assert "ses_123" in cleanup.warning
 
 
-def test_cleanup_transient_session_derives_copilot_home(tmp_path: Path) -> None:
+def test_cleanup_native_session_for_harnessbridge_mode_derives_copilot_home(
+    tmp_path: Path,
+) -> None:
     deleted: list[tuple[str, str]] = []
     prepared = type(
         "Prepared",
@@ -2848,9 +2854,9 @@ def test_cleanup_transient_session_derives_copilot_home(tmp_path: Path) -> None:
         },
     )()
 
-    cleanup = cleanup_transient_session(
+    cleanup = cleanup_native_session_for_harnessbridge_mode(
         selected_harness="copilot",
-        session_mode="transient",
+        session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="session-123",
         default_copilot_home=lambda root: root / "harnesses" / "copilot",
@@ -2865,7 +2871,7 @@ def test_cleanup_transient_session_derives_copilot_home(tmp_path: Path) -> None:
     assert cleanup.deleted is True
 
 
-def test_cleanup_transient_session_skips_persistent_runs() -> None:
+def test_cleanup_native_session_for_harnessbridge_mode_skips_native_runs() -> None:
     deleted: list[str] = []
     prepared = type(
         "Prepared",
@@ -2876,9 +2882,9 @@ def test_cleanup_transient_session_skips_persistent_runs() -> None:
         },
     )()
 
-    cleanup = cleanup_transient_session(
+    cleanup = cleanup_native_session_for_harnessbridge_mode(
         selected_harness="opencode",
-        session_mode="persistent",
+        session_mode="native",
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
@@ -2890,7 +2896,7 @@ def test_cleanup_transient_session_skips_persistent_runs() -> None:
     assert deleted == []
     assert cleanup == SessionCleanup(
         requested=False,
-        mode="persistent",
+        mode="native",
         performed=False,
         deleted=False,
     )
@@ -2924,12 +2930,12 @@ def test_run_once_runs_copilot_cleanup_after_metadata_persistence(
         ),
     )
     monkeypatch.setattr(
-        f"{_SUP_MOD}._cleanup_transient_session",
+        f"{_SUP_MOD}._cleanup_native_session_for_harnessbridge_mode",
         lambda **kwargs: (
             call_order.append("cleanup")
             or SessionCleanup(
                 requested=True,
-                mode="transient",
+                mode="harnessbridge",
                 performed=True,
                 deleted=True,
             )
@@ -2955,10 +2961,10 @@ def test_run_once_appends_session_cleanup_warning(
     monkeypatch.setattr(f"{_SUP_MOD}.get_harness", lambda agent: FakeHarness())
     monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
-        f"{_SUP_MOD}._cleanup_transient_session",
+        f"{_SUP_MOD}._cleanup_native_session_for_harnessbridge_mode",
         lambda **kwargs: SessionCleanup(
             requested=True,
-            mode="transient",
+            mode="harnessbridge",
             performed=True,
             deleted=False,
             warning="cleanup failed",

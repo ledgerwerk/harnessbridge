@@ -519,7 +519,7 @@ def test_resolve_runtime_context_uses_copilot_provider_precedence_from_profile(
     assert resolved.extensions.copilot.allow_urls == ("github.com",)
 
 
-def test_resolve_runtime_context_uses_codex_ephemeral_precedence_from_profile(
+def test_resolve_runtime_context_rejects_codex_ephemeral_config(
     tmp_path: Path,
 ) -> None:
     config_file, _ = _write_profiled_config(
@@ -532,20 +532,14 @@ def test_resolve_runtime_context_uses_codex_ephemeral_precedence_from_profile(
         """,
     )
 
-    resolved_from_config = resolve_runtime_context(
-        harness="codex",
-        config_file=str(config_file),
-    )
-    resolved_explicit = resolve_runtime_context(
-        harness="codex",
-        codex_ephemeral=False,
-        config_file=str(config_file),
-    )
-
-    assert resolved_from_config.extensions.codex is not None
-    assert resolved_from_config.extensions.codex.ephemeral is True
-    assert resolved_explicit.extensions.codex is not None
-    assert resolved_explicit.extensions.codex.ephemeral is False
+    with pytest.raises(
+        LaunchError,
+        match="Config key 'ephemeral' is no longer supported",
+    ):
+        resolve_runtime_context(
+            harness="codex",
+            config_file=str(config_file),
+        )
 
 
 def test_resolve_runtime_context_codex_profile_explicit() -> None:
@@ -621,7 +615,7 @@ def test_resolve_runtime_context_uses_shared_session_mode_precedence_from_profil
         profile="review",
         profile_body="""
         [harness.codex]
-        session_mode = "transient"
+        session_mode = "harnessbridge"
         """,
     )
 
@@ -631,19 +625,19 @@ def test_resolve_runtime_context_uses_shared_session_mode_precedence_from_profil
     )
     resolved_explicit = resolve_runtime_context(
         harness="codex",
-        session_mode="persistent",
+        session_mode="native",
         config_file=str(config_file),
     )
 
-    assert resolved_from_config.runtime_config.session_mode == "transient"
+    assert resolved_from_config.runtime_config.session_mode == "harnessbridge"
     assert resolved_from_config.extensions.codex is not None
     assert resolved_from_config.extensions.codex.ephemeral is True
-    assert resolved_explicit.runtime_config.session_mode == "persistent"
+    assert resolved_explicit.runtime_config.session_mode == "native"
     assert resolved_explicit.extensions.codex is not None
     assert resolved_explicit.extensions.codex.ephemeral is False
 
 
-def test_resolve_runtime_context_maps_pi_legacy_no_session_from_profile(
+def test_resolve_runtime_context_rejects_pi_no_session_config(
     tmp_path: Path,
 ) -> None:
     config_file, _ = _write_profiled_config(
@@ -656,14 +650,14 @@ def test_resolve_runtime_context_maps_pi_legacy_no_session_from_profile(
         """,
     )
 
-    resolved = resolve_runtime_context(
-        harness="pi",
-        config_file=str(config_file),
-    )
-
-    assert resolved.runtime_config.session_mode == "transient"
-    assert resolved.extensions.pi is not None
-    assert resolved.extensions.pi.no_session is True
+    with pytest.raises(
+        LaunchError,
+        match="Config key 'no_session' is no longer supported",
+    ):
+        resolve_runtime_context(
+            harness="pi",
+            config_file=str(config_file),
+        )
 
 
 def test_resolve_runtime_context_canonicalizes_pi_provider_model_from_profile(
@@ -704,11 +698,48 @@ def test_resolve_runtime_context_uses_pi_continue_precedence_from_cli() -> None:
     resolved = resolve_runtime_context(
         harness="pi",
         pi_continue=True,
-        pi_no_session=False,
     )
 
+    assert resolved.runtime_config.session_mode == "native"
     assert resolved.extensions.pi is not None
     assert resolved.extensions.pi.continue_last is True
+
+
+def test_resolve_runtime_context_rejects_harnessbridge_with_pi_native_selector(
+) -> None:
+    with pytest.raises(
+        LaunchError,
+        match='Native session options require session_mode = "native"',
+    ):
+        resolve_runtime_context(
+            harness="pi",
+            session_mode="harnessbridge",
+            pi_resume="session-1",
+        )
+
+
+def test_resolve_runtime_context_infers_native_from_copilot_resume_selector() -> None:
+    resolved = resolve_runtime_context(
+        harness="copilot",
+        copilot_resume="session-1",
+    )
+
+    assert resolved.runtime_config.session_mode == "native"
+    assert resolved.extensions.copilot is not None
+    assert resolved.extensions.copilot.resume == "session-1"
+
+
+def test_resolve_runtime_context_rejects_harnessbridge_with_copilot_native_selector(
+) -> None:
+    with pytest.raises(
+        LaunchError,
+        match='Native session options require session_mode = "native"',
+    ):
+        resolve_runtime_context(
+            harness="copilot",
+            session_mode="harnessbridge",
+            copilot_continue=True,
+        )
 
 
 def test_prepare_pi_interactive_command_uses_configured_session_dir(
@@ -743,7 +774,6 @@ def test_prepare_pi_interactive_command_uses_configured_session_dir(
         thinking=None,
         tools=None,
         no_tools=None,
-        no_session=None,
         session_dir=None,
         continue_last=None,
         resume=None,

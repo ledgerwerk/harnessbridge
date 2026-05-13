@@ -352,9 +352,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--session-mode",
-        choices=("transient", "persistent"),
-        default="transient",
-        help="Harness session mode. Default: transient.",
+        choices=("harnessbridge", "native"),
+        default="harnessbridge",
+        help="Harness session mode. Default: harnessbridge.",
     )
     parser.add_argument(
         "--allow-tools",
@@ -493,7 +493,7 @@ def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, obj
         "pi_provider": role.provider,
         "pi_thinking": role.thinking,
         "pi_no_tools": not args.allow_tools,
-        "pi_no_session": args.session_mode == "transient",
+        "session_mode": args.session_mode,
     }
     if args.disable_extensions is not None:
         overrides["disable_extensions"] = args.disable_extensions
@@ -593,14 +593,13 @@ def format_settings_table(
         if args.disable_extensions
         else "enabled"
     )
-    no_session = "true" if args.session_mode == "transient" else "false"
     return [
         (
             "| Role | Harness | Profile | Model override | Stance | "
             "Provider override | Thinking override | Tools | Extensions | "
-            "Session mode | pi_no_session |"
+            "Session mode |"
         ),
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         (
             f"| {positive.label} | pi | "
             f"{markdown_escape_table_cell(positive.config_profile)} | "
@@ -608,7 +607,7 @@ def format_settings_table(
             f"{positive.stance} | "
             f"{markdown_escape_table_cell(positive.provider)} | "
             f"{markdown_escape_table_cell(positive.thinking)} | {tools_mode} | "
-            f"{extensions_mode} | {args.session_mode} | {no_session} |"
+            f"{extensions_mode} | {args.session_mode} |"
         ),
         (
             f"| {negative.label} | pi | "
@@ -617,7 +616,7 @@ def format_settings_table(
             f"{negative.stance} | "
             f"{markdown_escape_table_cell(negative.provider)} | "
             f"{markdown_escape_table_cell(negative.thinking)} | {tools_mode} | "
-            f"{extensions_mode} | {args.session_mode} | {no_session} |"
+            f"{extensions_mode} | {args.session_mode} |"
         ),
     ]
 
@@ -648,7 +647,7 @@ def render_preview_markdown(
             "> Safe defaults: tools are disabled unless `--allow-tools`; "
             "extension discovery inherits the selected profile/config unless "
             "`--disable-extensions` or `--allow-extensions` is passed; "
-            "`pi_no_session=true` when `--session-mode transient`."
+            "`--session-mode harnessbridge` by default."
         ),
         "",
         "## Settings",
@@ -696,7 +695,7 @@ def render_run_markdown(
             "> Safe defaults: tools are disabled unless `--allow-tools`; "
             "extension discovery inherits the selected profile/config unless "
             "`--disable-extensions` or `--allow-extensions` is passed; "
-            "`pi_no_session=true` when `--session-mode transient`."
+            "`--session-mode harnessbridge` by default."
         ),
         "",
         "## Settings",

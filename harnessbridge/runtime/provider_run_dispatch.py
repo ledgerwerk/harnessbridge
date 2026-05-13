@@ -70,7 +70,6 @@ class CommonRunCliValues:
 
 @dataclass(slots=True, frozen=True)
 class CodexRunCliValues:
-    codex_ephemeral: bool | None
     codex_sandbox: str | None = None
     codex_profile: str | None = None
     codex_add_dirs: list[str] | None = None
@@ -109,7 +108,6 @@ class PiRunCliValues:
     thinking: str | None
     tools: list[str] | None
     no_tools: bool | None
-    no_session: bool | None
     session_dir: str | None
     continue_last: bool | None
     resume: str | None
@@ -195,7 +193,6 @@ def merge_provider_cli_values(
     if isinstance(provider_values, CodexRunCliValues):
         return merge_cli_options(
             options,
-            codex_ephemeral=provider_values.codex_ephemeral,
             codex_sandbox=provider_values.codex_sandbox,
             codex_profile=provider_values.codex_profile,
             codex_add_dirs=provider_values.codex_add_dirs,
@@ -240,7 +237,6 @@ def merge_provider_cli_values(
         pi_thinking=provider_values.thinking,
         pi_tools=provider_values.tools,
         pi_no_tools=provider_values.no_tools,
-        pi_no_session=provider_values.no_session,
         pi_session_dir=provider_values.session_dir,
         pi_continue=provider_values.continue_last,
         pi_resume=provider_values.resume,

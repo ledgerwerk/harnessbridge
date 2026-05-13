@@ -111,7 +111,7 @@ def _fully_populated_result() -> RunResult:
     result.session_title = "Fix tests"
     result.session_cleanup = SessionCleanup(
         requested=True,
-        mode="transient",
+        mode="harnessbridge",
         performed=True,
         deleted=False,
         warning="cleanup warning",
@@ -157,7 +157,7 @@ def _fully_populated_result() -> RunResult:
     result.resolved_model = "gpt-5"
     result.resolved_agent_name = "review"
     result.resolved_variant = "high"
-    result.resolved_session_mode = "persistent"
+    result.resolved_session_mode = "native"
     result.resolved_prompt_template_file = "/tmp/project/prompt.md"
     result.resolved_config_files = ["/tmp/project/config.toml"]
     result.resolved_primary_config_root = "/tmp/project"
@@ -209,8 +209,8 @@ def _sample_preview(*, prompt: str, **kwargs: object) -> PreviewResult:
         ),
         resolved_session_mode=(
             resolved_session_mode
-            if resolved_session_mode in {"transient", "persistent"}
-            else "transient"
+            if resolved_session_mode in {"harnessbridge", "native"}
+            else "harnessbridge"
         ),
         run_cwd=None,
         resolved_done_file=None,
@@ -267,7 +267,7 @@ def test_run_result_serialization_helpers() -> None:
     result.output_preview = "done"
     result.session_cleanup = SessionCleanup(
         requested=True,
-        mode="transient",
+        mode="harnessbridge",
         performed=True,
         deleted=True,
     )
@@ -277,7 +277,7 @@ def test_run_result_serialization_helpers() -> None:
     assert payload["output_preview"] == "done"
     assert payload["session_cleanup"] == {
         "requested": True,
-        "mode": "transient",
+        "mode": "harnessbridge",
         "performed": True,
         "deleted": True,
         "warning": None,
@@ -286,7 +286,7 @@ def test_run_result_serialization_helpers() -> None:
     json_payload = json.loads(result.to_json(sort_keys=True))
     assert json_payload["harness"] == "codex"
     assert json_payload["output_preview"] == "done"
-    assert json_payload["session_cleanup"]["mode"] == "transient"
+    assert json_payload["session_cleanup"]["mode"] == "harnessbridge"
 
 
 def test_run_result_to_dict_keys_are_stable() -> None:
@@ -304,7 +304,7 @@ def test_public_result_from_dict_round_trip_contract() -> None:
     assert restored.status == RunStatus.SUCCEEDED
     assert restored.prompt_preview == result.prompt_preview
     assert restored.output_preview == result.output_preview
-    assert restored.resolved_session_mode == "persistent"
+    assert restored.resolved_session_mode == "native"
     assert restored.session_cleanup is not None
     assert restored.session_cleanup.warning == "cleanup warning"
     assert restored.usage is not None

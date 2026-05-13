@@ -9,7 +9,7 @@ def main() -> int:
         cwd=".",
         model="github-copilot/gpt-5-mini",
         agent_name="build",
-        session_mode="transient",
+        session_mode="harnessbridge",
         disable_extensions=True,
         opencode_auto_title=True,
         opencode_title_prefix="hb-demo",

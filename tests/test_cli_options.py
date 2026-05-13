@@ -31,10 +31,9 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         agent_name="build",
         variant="high",
         config_profile="review",
-        session_mode="persistent",
+        session_mode="native",
         disable_extensions=True,
         title="title",
-        codex_ephemeral=None,
         copilot_permission_preset="allow-all",
         copilot_add_dirs=["/tmp/work"],
         copilot_allow_all_paths=True,
@@ -56,7 +55,6 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
         pi_thinking=None,
         pi_tools=None,
         pi_no_tools=None,
-        pi_no_session=None,
         pi_session_dir=None,
         pi_continue=None,
         pi_resume=None,
@@ -110,7 +108,7 @@ def test_cli_options_from_callback_normalizes_lists_and_filter() -> None:
     assert event_filter_set(options) == frozenset({"turn.completed", "turn.started"})
     assert effective_live_view(options) == "events"
     assert options.config_profile == "review"
-    assert options.session_mode == "persistent"
+    assert options.session_mode == "native"
     assert options.disable_extensions is True
     assert options.run_output_command is True
     assert options.yes is True
@@ -190,10 +188,9 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
         model=None,
         agent_name=None,
         variant=None,
-        session_mode="transient",
+        session_mode="harnessbridge",
         disable_extensions=None,
         title=None,
-        codex_ephemeral=True,
         copilot_permission_preset=None,
         copilot_add_dirs=None,
         copilot_allow_all_paths=None,
@@ -215,7 +212,6 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
         pi_thinking=None,
         pi_tools=None,
         pi_no_tools=None,
-        pi_no_session=None,
         pi_session_dir=None,
         pi_continue=None,
         pi_resume=None,
@@ -262,5 +258,4 @@ def test_present_live_forces_live_output_and_presentation_view() -> None:
 
     assert options.live_output is True
     assert effective_live_view(options) == "presentation"
-    assert options.codex_ephemeral is True
-    assert options.session_mode == "transient"
+    assert options.session_mode == "harnessbridge"

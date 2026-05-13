@@ -18,7 +18,7 @@ from harnessbridge.config import (
 from harnessbridge.errors import HarnessNotInstalledError, LaunchError
 from harnessbridge.models import SessionMode
 
-_PI_SESSION_KEYS = frozenset({"no_session", "session_dir", "continue_last", "resume"})
+_PI_SESSION_KEYS = frozenset({"session_dir", "continue_last", "resume"})
 _ENV_SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
 
 
@@ -48,7 +48,6 @@ def prepare_pi_interactive_command(
     thinking: str | None,
     tools: tuple[str, ...] | None,
     no_tools: bool | None,
-    no_session: bool | None,
     session_dir: str | None,
     continue_last: bool | None,
     resume: str | None,
@@ -66,7 +65,6 @@ def prepare_pi_interactive_command(
         pi_thinking=thinking,
         pi_tools=tools,
         pi_no_tools=no_tools,
-        pi_no_session=no_session,
         pi_session_dir=session_dir,
         pi_continue=continue_last,
         pi_resume=resume,
@@ -78,7 +76,6 @@ def prepare_pi_interactive_command(
     extensions = _interactive_extensions(
         runtime_context,
         session_mode=session_mode,
-        no_session=no_session,
         session_dir=session_dir,
         continue_last=continue_last,
         resume=resume,
@@ -269,7 +266,6 @@ def _interactive_extensions(
     runtime_context: ResolvedRuntimeContext,
     *,
     session_mode: SessionMode | None,
-    no_session: bool | None,
     session_dir: str | None,
     continue_last: bool | None,
     resume: str | None,
@@ -280,7 +276,7 @@ def _interactive_extensions(
         return extensions
     if any(
         value is not None
-        for value in (session_mode, no_session, session_dir, continue_last, resume)
+        for value in (session_mode, session_dir, continue_last, resume)
     ):
         return extensions
     if _config_has_pi_session_settings(runtime_context):

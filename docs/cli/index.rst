@@ -165,7 +165,7 @@ Common run options
     Select the harnessbridge config profile loaded from ``profiles/<name>.toml``.
 
 ``--session-mode MODE``
-    One of ``transient`` (default) or ``persistent``.
+    One of ``harnessbridge`` (default) or ``native``.
 
 ``--thread PATH``
     Load prior Markdown turns from ``PATH`` before the run and append the new
@@ -234,10 +234,10 @@ Session management
 ------------------
 
 ``hbridge opencode sessions list``
-    List persistent OpenCode sessions.
+    List native OpenCode sessions.
 
 ``hbridge copilot sessions list``
-    List persistent Copilot sessions.
+    List native Copilot sessions.
 
 
 Config commands
@@ -281,7 +281,7 @@ resolved command and environment:
 
    hbridge opencode run --dry-run --model github-copilot/gpt-5-mini "Fix tests"
    hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
-   hbridge codex run --dry-run --ephemeral "Fix tests"
+   hbridge codex run --dry-run --session-mode harnessbridge "Fix tests"
    hbridge copilot run --dry-run --permission-preset allow-all-tools "Fix tests"
 
 The output includes command argv/display, cwd, config/value sources, harness and

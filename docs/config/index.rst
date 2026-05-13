@@ -59,7 +59,7 @@ Example configuration
    [harness.pi]
    provider = "openai"
    tools = ["shell", "web"]
-   session_mode = "transient"
+   session_mode = "harnessbridge"
 
    # profiles/local.toml
    [harness.custom]
@@ -88,10 +88,10 @@ in profile files instead.
     Global harnessbridge-owned session ledger settings. Supported keys are
     ``enabled``, ``store_prompts``, and ``store_assistant_text``. Harnessbridge
     writes the generic JSONL session ledger under ``~/.harnessbridge/sessions``.
-    Usage rows are written only for transient runs; persistent runs may still
-    write session, message, and result rows, but token usage is intentionally
-    omitted because the native persistent harness session remains the source of
-    truth.
+    Usage rows are written only for harnessbridge-owned runs; native runs may
+    still write session, message, and result rows, but token usage is
+    intentionally omitted because the native harness session remains the source
+    of truth.
 
 
 Profile file key reference
@@ -141,7 +141,7 @@ Common keys supported under ``[harness.<name>]`` inside profile files:
    * - ``json``
      - Prefer JSON output mode in CLI.
    * - ``session_mode``
-     - ``transient`` or ``persistent``.
+     - ``harnessbridge`` or ``native``.
    * - ``env``
      - Additional environment variables for child processes.
    * - ``env_policy``

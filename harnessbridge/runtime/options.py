@@ -47,7 +47,6 @@ class CaptureOptions:
 
 @dataclass(slots=True, frozen=True)
 class ProviderRunOptions:
-    codex_ephemeral: bool | None
     codex_sandbox: str | None
     codex_profile: str | None
     codex_add_dirs: tuple[str, ...] | None
@@ -74,7 +73,6 @@ class ProviderRunOptions:
     pi_thinking: str | None
     pi_tools: tuple[str, ...] | None
     pi_no_tools: bool | None
-    pi_no_session: bool | None
     pi_session_dir: str | None
     pi_continue: bool | None
     pi_resume: str | None
@@ -128,7 +126,6 @@ def run_options_from_cli(
             collect_events=collect_events,
         ),
         provider=ProviderRunOptions(
-            codex_ephemeral=options.codex_ephemeral,
             codex_sandbox=options.codex_sandbox,
             codex_profile=options.codex_profile,
             codex_add_dirs=options.codex_add_dirs,
@@ -157,7 +154,6 @@ def run_options_from_cli(
             pi_thinking=options.pi_thinking,
             pi_tools=options.pi_tools,
             pi_no_tools=options.pi_no_tools,
-            pi_no_session=options.pi_no_session,
             pi_session_dir=options.pi_session_dir,
             pi_continue=options.pi_continue,
             pi_resume=options.pi_resume,
@@ -202,7 +198,6 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "session_mode": options.selection.session_mode,
         "disable_extensions": options.selection.disable_extensions,
         "title": options.selection.title,
-        "codex_ephemeral": options.provider.codex_ephemeral,
         "codex_sandbox": options.provider.codex_sandbox,
         "codex_profile": options.provider.codex_profile,
         "codex_add_dirs": options.provider.codex_add_dirs,
@@ -231,7 +226,6 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "pi_thinking": options.provider.pi_thinking,
         "pi_tools": options.provider.pi_tools,
         "pi_no_tools": options.provider.pi_no_tools,
-        "pi_no_session": options.provider.pi_no_session,
         "pi_session_dir": options.provider.pi_session_dir,
         "pi_continue": options.provider.pi_continue,
         "pi_resume": options.provider.pi_resume,

@@ -165,7 +165,7 @@ from harnessbridge.runtime.supervisor_results import (
     launch_error_result as _launch_error_result,
 )
 from harnessbridge.runtime.supervisor_sessions import (
-    cleanup_transient_session as _cleanup_transient_session_impl,
+    cleanup_native_session_for_harnessbridge_mode,
 )
 from harnessbridge.runtime.supervisor_sessions import (
     persist_copilot_session_metadata as _persist_copilot_session_metadata_impl,
@@ -277,7 +277,6 @@ def _execute_run(  # noqa: C901
     thread_join_timeout_seconds: float | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -304,7 +303,6 @@ def _execute_run(  # noqa: C901
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -497,7 +495,6 @@ def _execute_run(  # noqa: C901
             collect_events=collect_events,
             env=env,
             title=title,
-            codex_ephemeral=codex_ephemeral,
             copilot_permission_preset=copilot_permission_preset,
             copilot_add_dirs=copilot_add_dirs,
             copilot_allow_all_paths=copilot_allow_all_paths,
@@ -519,7 +516,6 @@ def _execute_run(  # noqa: C901
             pi_thinking=pi_thinking,
             pi_tools=pi_tools,
             pi_no_tools=pi_no_tools,
-            pi_no_session=pi_no_session,
             pi_session_dir=pi_session_dir,
             pi_continue=pi_continue,
             pi_resume=pi_resume,
@@ -621,7 +617,7 @@ def _execute_run(  # noqa: C901
                 resolved_session_mode=(
                     runtime_config.session_mode
                     if runtime_config is not None
-                    else (session_mode or "transient")
+                    else (session_mode or "harnessbridge")
                 ),
                 resolved_prompt_template_file=resolved_prompt_template_file,
                 prompt_preview=_prompt_preview(final_prompt),
@@ -969,7 +965,7 @@ def _execute_run(  # noqa: C901
         resolved_session_title=resolved_session_title,
         registered_run_id=registered_run_id,
     )
-    session_cleanup = _cleanup_transient_session(
+    session_cleanup = _cleanup_native_session_for_harnessbridge_mode(
         selected_harness=selected_harness,
         session_mode=runtime_config.session_mode,
         prepared=prepared,
@@ -1178,7 +1174,6 @@ def run_once(
     thread_join_timeout_seconds: float | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -1205,7 +1200,6 @@ def run_once(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -1250,7 +1244,6 @@ def run_once(
         thread_join_timeout_seconds=thread_join_timeout_seconds,
         env=env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1277,7 +1270,6 @@ def run_once(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -1330,7 +1322,6 @@ def run_stream(
     thread_join_timeout_seconds: float | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -1357,7 +1348,6 @@ def run_stream(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -1398,7 +1388,6 @@ def run_stream(
         thread_join_timeout_seconds=thread_join_timeout_seconds,
         env=env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1425,7 +1414,6 @@ def run_stream(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -1474,7 +1462,6 @@ def prepare_run(
     collect_events: bool | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -1501,7 +1488,6 @@ def prepare_run(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -1534,7 +1520,6 @@ def prepare_run(
         collect_events=collect_events,
         env=env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1561,7 +1546,6 @@ def prepare_run(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -1651,7 +1635,6 @@ def prepare_run(
         collect_events=collect_events,
         env=env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1678,7 +1661,6 @@ def prepare_run(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -1809,7 +1791,6 @@ def _overlay_command_runtime_context(
     collect_events: bool | None,
     env: dict[str, str] | None,
     title: str | None,
-    codex_ephemeral: bool | None,
     codex_sandbox: str | None,
     codex_profile: str | None,
     codex_add_dirs: tuple[str, ...] | None,
@@ -1837,7 +1818,6 @@ def _overlay_command_runtime_context(
     pi_tools: tuple[str, ...] | None,
     custom_profile: str | None,
     pi_no_tools: bool | None,
-    pi_no_session: bool | None,
     pi_session_dir: str | None,
     pi_continue: bool | None,
     pi_resume: str | None,
@@ -1891,7 +1871,6 @@ def _overlay_command_runtime_context(
         collect_events=runtime_config.collect_events,
         env=runtime_config.env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -1918,7 +1897,6 @@ def _overlay_command_runtime_context(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -2146,7 +2124,6 @@ def build_preview(
     collect_events: bool | None = None,
     env: dict[str, str] | None = None,
     title: str | None = None,
-    codex_ephemeral: bool | None = None,
     codex_sandbox: str | None = None,
     codex_profile: str | None = None,
     codex_add_dirs: tuple[str, ...] | None = None,
@@ -2173,7 +2150,6 @@ def build_preview(
     pi_thinking: str | None = None,
     pi_tools: tuple[str, ...] | None = None,
     pi_no_tools: bool | None = None,
-    pi_no_session: bool | None = None,
     pi_session_dir: str | None = None,
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
@@ -2211,7 +2187,6 @@ def build_preview(
         collect_events=collect_events,
         env=env,
         title=title,
-        codex_ephemeral=codex_ephemeral,
         codex_sandbox=codex_sandbox,
         codex_profile=codex_profile,
         codex_add_dirs=codex_add_dirs,
@@ -2238,7 +2213,6 @@ def build_preview(
         pi_thinking=pi_thinking,
         pi_tools=pi_tools,
         pi_no_tools=pi_no_tools,
-        pi_no_session=pi_no_session,
         pi_session_dir=pi_session_dir,
         pi_continue=pi_continue,
         pi_resume=pi_resume,
@@ -2287,14 +2261,14 @@ def _persist_copilot_session_metadata(
     )
 
 
-def _cleanup_transient_session(
+def _cleanup_native_session_for_harnessbridge_mode(
     *,
     selected_harness: str,
     session_mode: SessionMode,
     prepared: PreparedRun,
     resolved_session_id: str | None,
 ) -> SessionCleanup:
-    return _cleanup_transient_session_impl(
+    return cleanup_native_session_for_harnessbridge_mode(
         selected_harness=selected_harness,
         session_mode=session_mode,
         prepared=prepared,

@@ -43,7 +43,6 @@ class Runner:
     thread_join_timeout_seconds: float | None = None
     env: dict[str, str] | None = None
     title: str | None = None
-    codex_ephemeral: bool | None = None
     codex_sandbox: str | None = None
     codex_profile: str | None = None
     codex_add_dirs: tuple[str, ...] | None = None
@@ -70,7 +69,6 @@ class Runner:
     pi_thinking: str | None = None
     pi_tools: tuple[str, ...] | None = None
     pi_no_tools: bool | None = None
-    pi_no_session: bool | None = None
     pi_session_dir: str | None = None
     pi_continue: bool | None = None
     pi_resume: str | None = None
@@ -177,7 +175,6 @@ class Runner:
             "thread_join_timeout_seconds": self.thread_join_timeout_seconds,
             "env": self.env,
             "title": self.title,
-            "codex_ephemeral": self.codex_ephemeral,
             "codex_sandbox": self.codex_sandbox,
             "codex_profile": self.codex_profile,
             "codex_add_dirs": self.codex_add_dirs,
@@ -208,7 +205,6 @@ class Runner:
             "pi_thinking": self.pi_thinking,
             "pi_tools": self.pi_tools,
             "pi_no_tools": self.pi_no_tools,
-            "pi_no_session": self.pi_no_session,
             "pi_session_dir": self.pi_session_dir,
             "pi_continue": self.pi_continue,
             "pi_resume": self.pi_resume,

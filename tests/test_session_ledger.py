@@ -33,7 +33,7 @@ def _sample_result() -> RunResult:
         resolved_model="gpt-5",
         resolved_agent_name="review",
         resolved_variant="high",
-        resolved_session_mode="transient",
+        resolved_session_mode="harnessbridge",
         resolved_config_files=["/tmp/project/.harnessbridge/config.toml"],
         resolved_primary_config_root="/tmp/project/.harnessbridge",
         prompt_hash="abc12345deadbeef",
@@ -50,7 +50,7 @@ def _sample_result() -> RunResult:
     )
 
 
-def test_write_run_session_ledger_writes_usage_for_transient_runs(
+def test_write_run_session_ledger_writes_usage_for_harnessbridge_runs(
     monkeypatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(tmp_path))
@@ -94,13 +94,13 @@ def test_write_run_session_ledger_writes_usage_for_transient_runs(
     assert index_rows[-1]["has_usage"] is True
 
 
-def test_write_run_session_ledger_omits_usage_for_persistent_runs(
+def test_write_run_session_ledger_omits_usage_for_native_runs(
     monkeypatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(tmp_path))
 
     ref = write_run_session_ledger(
-        replace(_sample_result(), resolved_session_mode="persistent"),
+        replace(_sample_result(), resolved_session_mode="native"),
         store_prompts=True,
         store_assistant_text=True,
     )

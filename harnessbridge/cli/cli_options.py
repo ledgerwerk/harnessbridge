@@ -41,7 +41,6 @@ class CLIOptions:
     session_mode: SessionMode | None
     disable_extensions: bool | None
     title: str | None
-    codex_ephemeral: bool | None
     codex_sandbox: str | None
     codex_profile: str | None
     codex_add_dirs: tuple[str, ...] | None
@@ -68,7 +67,6 @@ class CLIOptions:
     pi_thinking: str | None
     pi_tools: tuple[str, ...] | None
     pi_no_tools: bool | None
-    pi_no_session: bool | None
     pi_session_dir: str | None
     pi_continue: bool | None
     pi_resume: str | None
@@ -126,7 +124,6 @@ class CLIOptions:
             session_mode=None,
             disable_extensions=None,
             title=None,
-            codex_ephemeral=None,
             codex_sandbox=None,
             codex_profile=None,
             codex_add_dirs=None,
@@ -153,7 +150,6 @@ class CLIOptions:
             pi_thinking=None,
             pi_tools=None,
             pi_no_tools=None,
-            pi_no_session=None,
             pi_session_dir=None,
             pi_continue=None,
             pi_resume=None,
@@ -213,7 +209,6 @@ class CLIOptions:
         session_mode: SessionMode | None,
         disable_extensions: bool | None,
         title: str | None,
-        codex_ephemeral: bool | None,
         copilot_permission_preset: str | None,
         copilot_add_dirs: list[str] | None,
         copilot_allow_all_paths: bool | None,
@@ -240,7 +235,6 @@ class CLIOptions:
         pi_thinking: str | None,
         pi_tools: list[str] | None,
         pi_no_tools: bool | None,
-        pi_no_session: bool | None,
         pi_session_dir: Path | None,
         pi_continue: bool | None,
         pi_resume: str | None,
@@ -299,7 +293,6 @@ class CLIOptions:
             session_mode=session_mode,
             disable_extensions=disable_extensions,
             title=title,
-            codex_ephemeral=codex_ephemeral,
             copilot_permission_preset=copilot_permission_preset,
             copilot_add_dirs=tuple(copilot_add_dirs) if copilot_add_dirs else None,
             copilot_allow_all_paths=copilot_allow_all_paths,
@@ -332,7 +325,6 @@ class CLIOptions:
             pi_thinking=pi_thinking,
             pi_tools=tuple(pi_tools) if pi_tools else None,
             pi_no_tools=pi_no_tools,
-            pi_no_session=pi_no_session,
             pi_session_dir=_path_text(pi_session_dir),
             pi_continue=pi_continue,
             pi_resume=pi_resume,
@@ -433,7 +425,6 @@ class CLIOptions:
             "session_mode": self.session_mode,
             "disable_extensions": self.disable_extensions,
             "title": self.title,
-            "codex_ephemeral": self.codex_ephemeral,
             "copilot_permission_preset": self.copilot_permission_preset,
             "copilot_add_dirs": self.copilot_add_dirs,
             "copilot_allow_all_paths": self.copilot_allow_all_paths,
@@ -464,7 +455,6 @@ class CLIOptions:
             "pi_thinking": self.pi_thinking,
             "pi_tools": self.pi_tools,
             "pi_no_tools": self.pi_no_tools,
-            "pi_no_session": self.pi_no_session,
             "pi_session_dir": self.pi_session_dir,
             "pi_continue": self.pi_continue,
             "pi_resume": self.pi_resume,
@@ -497,7 +487,6 @@ class _CommonKwargs(TypedDict):
     session_mode: SessionMode | None
     disable_extensions: bool | None
     title: str | None
-    codex_ephemeral: bool | None
     codex_sandbox: str | None
     codex_profile: str | None
     codex_add_dirs: tuple[str, ...] | None
@@ -524,7 +513,6 @@ class _CommonKwargs(TypedDict):
     pi_thinking: str | None
     pi_tools: tuple[str, ...] | None
     pi_no_tools: bool | None
-    pi_no_session: bool | None
     pi_session_dir: str | None
     pi_continue: bool | None
     pi_resume: str | None

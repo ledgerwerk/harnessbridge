@@ -28,15 +28,15 @@ A ``HarnessClient`` is lightweight and stateless between calls. Construct it onc
 Session management
 ------------------
 
-Access persistent session listing and deletion through the ``sessions`` property.
+Access native session listing and deletion through the ``sessions`` property.
 The ``SessionManager`` exposes ``list_sessions()``, ``get()``, ``delete()``, and
-``clear_transient()``.
+``clear_harnessbridge_owned()``.
 
 .. code-block:: python
 
    from harnessbridge import HarnessClient, UnsupportedCapabilityError
 
-   client = HarnessClient(harness="opencode", cwd=".", session_mode="persistent")
+   client = HarnessClient(harness="opencode", cwd=".", session_mode="native")
 
    try:
        for session in client.sessions.list_sessions():
@@ -49,7 +49,7 @@ The ``SessionManager`` exposes ``list_sessions()``, ``get()``, ``delete()``, and
 
 .. note::
 
-   Use ``list_sessions()`` (not ``list()``), and ``clear_transient()`` (not
+   Use ``list_sessions()`` (not ``list()``), and ``clear_harnessbridge_owned()`` (not
    ``cleanup()``).  These are the stable public method names on ``SessionManager``.
 
 
@@ -66,7 +66,7 @@ internal modules:
 
    from harnessbridge import HarnessClient, result_from_dict
 
-   client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+   client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
    result = client.run("Summarize the public API surface.", timeout=300)
 
    path = Path(".hbridge/result.json")

@@ -83,7 +83,7 @@ The simplest way to use harnessbridge programmatically is through
 
    from harnessbridge import HarnessClient
 
-   client = HarnessClient(harness="pi", cwd=".", session_mode="transient")
+   client = HarnessClient(harness="pi", cwd=".", session_mode="harnessbridge")
    result = client.run("Run tests and fix the first failure.", timeout=600)
    result.raise_for_status()
    print(result.best_text)
