@@ -187,7 +187,6 @@ def _fully_populated_result() -> RunResult:
         id="hb_20260416T000000Z_abc123",
         path="/tmp/project/.harnessbridge/sessions/runs/2026/04/16/hb_20260416T000000Z_abc123.jsonl",
         index_path="/tmp/project/.harnessbridge/sessions/index.jsonl",
-        toktrail_path="/tmp/project/.harnessbridge/toktrail/harnessbridge/2026/04/16/hb_20260416T000000Z_abc123.jsonl",
     )
     return result
 

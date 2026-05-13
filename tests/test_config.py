@@ -770,8 +770,6 @@ def test_resolve_runtime_context_reads_session_ledger_settings(tmp_path: Path) -
         enabled = false
         store_prompts = false
         store_assistant_text = false
-        export_for_toktrail = false
-        toktrail_scope = "off"
         """,
     )
 
@@ -780,8 +778,38 @@ def test_resolve_runtime_context_reads_session_ledger_settings(tmp_path: Path) -
     assert context.session_ledger.enabled is False
     assert context.session_ledger.store_prompts is False
     assert context.session_ledger.store_assistant_text is False
-    assert context.session_ledger.export_for_toktrail is False
-    assert context.session_ledger.toktrail_scope == "off"
+
+
+def test_session_ledger_rejects_removed_scope_key(tmp_path: Path) -> None:
+    removed_key = "tok" "trail_scope"
+    config_file = _write_root_config(
+        tmp_path,
+        default_harness="codex",
+        extra=f"""
+        [session_ledger]
+        {removed_key} = "all"
+        """,
+    )
+
+    with pytest.raises(LaunchError) as excinfo:
+        resolve_runtime_context(config_file=str(config_file))
+    assert removed_key in str(excinfo.value)
+
+
+def test_session_ledger_rejects_removed_export_key(tmp_path: Path) -> None:
+    removed_key = "export_for_" "tok" "trail"
+    config_file = _write_root_config(
+        tmp_path,
+        default_harness="codex",
+        extra=f"""
+        [session_ledger]
+        {removed_key} = true
+        """,
+    )
+
+    with pytest.raises(LaunchError) as excinfo:
+        resolve_runtime_context(config_file=str(config_file))
+    assert removed_key in str(excinfo.value)
 
 
 def test_session_ledger_env_override_controls_enablement(

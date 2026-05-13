@@ -89,7 +89,6 @@ class HarnessbridgeSessionRef:
     id: str
     path: str
     index_path: str | None = None
-    toktrail_path: str | None = None
 
 
 @dataclass(slots=True)

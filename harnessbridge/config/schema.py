@@ -73,7 +73,6 @@ _BOOL_KEYS = ("collect_events", "json", "disable_extensions")
 _SESSION_MODE_KEYS = ("session_mode",)
 _DEFAULT_PROFILE_KEY = "default_profile"
 _SESSION_LEDGER_KEY = "session_ledger"
-_SESSION_LEDGER_SCOPE_VALUES = frozenset({"transient", "all", "off"})
 _FORBIDDEN_TOP_LEVEL_RUNTIME_KEYS = (
     "model",
     "agent_name",
@@ -233,23 +232,16 @@ def _validate_session_ledger_table(data: dict[str, Any], config_path: Path) -> N
             f"Config section [{_SESSION_LEDGER_KEY}] must be a table in {config_path}."
         )
     source = f"{config_path} [session_ledger]"
-    for key in (
-        "enabled",
-        "store_prompts",
-        "store_assistant_text",
-        "export_for_toktrail",
-    ):
+    allowed = {"enabled", "store_assistant_text", "store_prompts"}
+    for key in section:
+        if key not in allowed:
+            raise LaunchError(
+                f"Unknown config key '{key}' in {source}. Supported keys: "
+                + ", ".join(sorted(allowed))
+                + "."
+            )
+    for key in allowed:
         _require_optional_bool(section, key, source=source)
-    _require_optional_string(section, "toktrail_scope", source=source)
-    toktrail_scope = section.get("toktrail_scope")
-    if (
-        isinstance(toktrail_scope, str)
-        and toktrail_scope not in _SESSION_LEDGER_SCOPE_VALUES
-    ):
-        allowed = ", ".join(sorted(_SESSION_LEDGER_SCOPE_VALUES))
-        raise LaunchError(
-            f"Config key 'toktrail_scope' in {source} must be one of: {allowed}."
-        )
 
 
 def validate_base_config_data(data: dict[str, Any], config_path: Path) -> None:

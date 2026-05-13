@@ -35,7 +35,6 @@ Example configuration
 
    [session_ledger]
    store_prompts = false
-   toktrail_scope = "all"
 
    [default_profile]
    opencode = "readonly"
@@ -87,9 +86,12 @@ in profile files instead.
 
 ``[session_ledger]``
     Global harnessbridge-owned session ledger settings. Supported keys are
-    ``enabled``, ``store_prompts``, ``store_assistant_text``,
-    ``export_for_toktrail``, and ``toktrail_scope`` (``transient``, ``all``,
-    or ``off``).
+    ``enabled``, ``store_prompts``, and ``store_assistant_text``. Harnessbridge
+    writes the generic JSONL session ledger under ``~/.harnessbridge/sessions``.
+    Usage rows are written only for transient runs; persistent runs may still
+    write session, message, and result rows, but token usage is intentionally
+    omitted because the native persistent harness session remains the source of
+    truth.
 
 
 Profile file key reference

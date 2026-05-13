@@ -33,8 +33,8 @@ Global commands
     Clean up stale sessions and artifacts.
 
 ``hbridge sessions path``
-    Show the harnessbridge home, session run directory, session index, and
-    toktrail export paths. Use ``--json`` for machine-readable output.
+    Show the harnessbridge home, session run directory, and session index.
+    Use ``--json`` for machine-readable output.
 
 
 Harness-specific run commands

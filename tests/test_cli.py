@@ -4452,7 +4452,6 @@ def test_sessions_path_reports_harnessbridge_paths_in_json(tmp_path: Path) -> No
     assert payload["sessions"] == str(home / "sessions")
     assert payload["runs"] == str(home / "sessions" / "runs")
     assert payload["index"] == str(home / "sessions" / "index.jsonl")
-    assert payload["toktrail_export"] == str(home / "toktrail" / "harnessbridge")
 
 
 def test_config_show_json_includes_session_ledger_settings(tmp_path: Path) -> None:
@@ -4467,7 +4466,7 @@ def test_config_show_json_includes_session_ledger_settings(tmp_path: Path) -> No
     )
     config_file.write_text(
         config_file.read_text(encoding="utf-8")
-        + '\n[session_ledger]\nstore_prompts = false\ntoktrail_scope = "all"\n',
+        + "\n[session_ledger]\nstore_prompts = false\n",
         encoding="utf-8",
     )
 
@@ -4482,6 +4481,4 @@ def test_config_show_json_includes_session_ledger_settings(tmp_path: Path) -> No
         "enabled": True,
         "store_prompts": False,
         "store_assistant_text": True,
-        "export_for_toktrail": True,
-        "toktrail_scope": "all",
     }

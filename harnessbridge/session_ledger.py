@@ -1,17 +1,12 @@
 from __future__ import annotations
 
 import json
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from harnessbridge.models import HarnessbridgeSessionRef, RunResult
-from harnessbridge.paths import (
-    session_index_path,
-    session_runs_dir,
-    toktrail_export_dir,
-)
+from harnessbridge.paths import session_index_path, session_runs_dir
 from harnessbridge.versioning import get_version
 
 _SCHEMA = "harnessbridge.session.v1"
@@ -39,37 +34,29 @@ def write_run_session_ledger(
     *,
     store_prompts: bool,
     store_assistant_text: bool,
-    export_for_toktrail: bool,
 ) -> HarnessbridgeSessionRef:
     prompt_hash = result.prompt_hash or ""
     session_id = new_harnessbridge_session_id(result.started_at, prompt_hash)
     run_path = session_file_path(session_id, result.started_at)
+    store_usage = result.resolved_session_mode == "transient"
     rows = _build_rows(
         result,
         session_id=session_id,
         store_prompts=store_prompts,
         store_assistant_text=store_assistant_text,
+        store_usage=store_usage,
     )
     _write_jsonl_atomic(run_path, rows)
     index_path_value = _append_index_row(
         session_id=session_id,
         run_path=run_path,
         result=result,
-        export_for_toktrail=export_for_toktrail,
-    )
-    toktrail_path_value = _export_toktrail_copy(
-        run_path,
-        session_id=session_id,
-        started_at=result.started_at,
-        enabled=export_for_toktrail,
+        has_usage=store_usage and result.usage is not None,
     )
     return HarnessbridgeSessionRef(
         id=session_id,
         path=str(run_path),
         index_path=str(index_path_value) if index_path_value is not None else None,
-        toktrail_path=(
-            str(toktrail_path_value) if toktrail_path_value is not None else None
-        ),
     )
 
 
@@ -79,6 +66,7 @@ def _build_rows(
     session_id: str,
     store_prompts: bool,
     store_assistant_text: bool,
+    store_usage: bool,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = [_session_row(result, session_id=session_id)]
     if store_prompts and result.prompt:
@@ -100,9 +88,10 @@ def _build_rows(
     )
     if assistant_row is not None:
         rows.append(assistant_row)
-    usage_row = _usage_row(result, session_id=session_id)
-    if usage_row is not None:
-        rows.append(usage_row)
+    if store_usage:
+        usage_row = _usage_row(result, session_id=session_id)
+        if usage_row is not None:
+            rows.append(usage_row)
     rows.append(_result_row(result, session_id=session_id))
     return rows
 
@@ -252,7 +241,7 @@ def _append_index_row(
     session_id: str,
     run_path: Path,
     result: RunResult,
-    export_for_toktrail: bool,
+    has_usage: bool,
 ) -> Path | None:
     index_path = session_index_path()
     index_path.parent.mkdir(parents=True, exist_ok=True)
@@ -266,8 +255,7 @@ def _append_index_row(
         "status": result.status.value,
         "started_at": result.started_at.isoformat(),
         "finished_at": result.finished_at.isoformat(),
-        "has_usage": result.usage is not None,
-        "exported_for_toktrail": export_for_toktrail,
+        "has_usage": has_usage,
     }
     try:
         with index_path.open("a", encoding="utf-8") as handle:
@@ -276,33 +264,6 @@ def _append_index_row(
     except OSError:
         return None
     return index_path
-
-
-def _export_toktrail_copy(
-    run_path: Path,
-    *,
-    session_id: str,
-    started_at: datetime,
-    enabled: bool,
-) -> Path | None:
-    if not enabled:
-        return None
-    started = started_at.astimezone(timezone.utc)
-    export_path = (
-        toktrail_export_dir()
-        / started.strftime("%Y")
-        / started.strftime("%m")
-        / started.strftime("%d")
-        / f"{session_id}.jsonl"
-    )
-    export_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        shutil.copyfile(run_path, export_path)
-    except OSError:
-        return None
-    return export_path
-
-
 def _provider_name(result: RunResult) -> str | None:
     metadata = result.provider_metadata or {}
     for key in ("resolved_provider", "selected_provider", "provider"):

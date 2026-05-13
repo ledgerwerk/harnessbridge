@@ -11,7 +11,6 @@ from harnessbridge.paths import (
     session_index_path,
     session_runs_dir,
     sessions_dir,
-    toktrail_export_dir,
 )
 
 
@@ -25,9 +24,6 @@ def test_harnessbridge_home_defaults_to_dot_harnessbridge(monkeypatch) -> None:
     assert session_runs_dir() == Path("~/.harnessbridge/sessions/runs").expanduser()
     assert session_index_path() == Path(
         "~/.harnessbridge/sessions/index.jsonl"
-    ).expanduser()
-    assert toktrail_export_dir() == Path(
-        "~/.harnessbridge/toktrail/harnessbridge"
     ).expanduser()
 
 

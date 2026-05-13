@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
@@ -13,9 +13,6 @@ from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.models import CaptureStrategy, SessionMode
 
 EnvPolicy = str
-
-
-SessionLedgerScope = Literal["transient", "all", "off"]
 
 
 @dataclass(slots=True, frozen=True)
@@ -51,8 +48,6 @@ class SessionLedgerConfig:
     enabled: bool = True
     store_prompts: bool = True
     store_assistant_text: bool = True
-    export_for_toktrail: bool = True
-    toktrail_scope: SessionLedgerScope = "transient"
 
 
 @dataclass(slots=True, frozen=True)

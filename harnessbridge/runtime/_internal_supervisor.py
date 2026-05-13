@@ -1049,16 +1049,11 @@ def _execute_run(  # noqa: C901
     )
     result = _with_result_text_metadata(result)
     if prepared.session_ledger_config.enabled:
-        export_for_toktrail = _should_export_for_toktrail(
-            session_ledger=prepared.session_ledger_config,
-            session_mode=result.resolved_session_mode,
-        )
         try:
             session_ref = write_run_session_ledger(
                 result,
                 store_prompts=prepared.session_ledger_config.store_prompts,
                 store_assistant_text=prepared.session_ledger_config.store_assistant_text,
-                export_for_toktrail=export_for_toktrail,
             )
         except OSError as exc:
             warnings = [
@@ -1070,10 +1065,6 @@ def _execute_run(  # noqa: C901
             warnings = list(result.runtime_warnings or [])
             if session_ref.index_path is None:
                 warnings.append("failed to append harnessbridge session index")
-            if export_for_toktrail and session_ref.toktrail_path is None:
-                warnings.append(
-                    "failed to export harnessbridge session ledger for toktrail"
-                )
             result = replace(
                 result,
                 runtime_warnings=warnings or None,
@@ -1119,20 +1110,6 @@ def _with_result_text_metadata(result: RunResult) -> RunResult:
         result,
         output_preview=output_preview or None,
     )
-
-
-def _should_export_for_toktrail(
-    *,
-    session_ledger: SessionLedgerConfig,
-    session_mode: SessionMode | None,
-) -> bool:
-    if not session_ledger.export_for_toktrail:
-        return False
-    if session_ledger.toktrail_scope == "off":
-        return False
-    if session_ledger.toktrail_scope == "all":
-        return True
-    return session_mode == "transient"
 
 
 def _compact_preview(text: str, *, limit: int = 120) -> str:

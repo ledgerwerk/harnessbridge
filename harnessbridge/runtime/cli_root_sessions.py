@@ -12,7 +12,6 @@ from harnessbridge.paths import (
     session_index_path,
     session_runs_dir,
     sessions_dir,
-    toktrail_export_dir,
 )
 
 
@@ -28,7 +27,6 @@ def harnessbridge_sessions_path(
         "sessions": str(sessions_dir()),
         "runs": str(session_runs_dir()),
         "index": str(session_index_path()),
-        "toktrail_export": str(toktrail_export_dir()),
     }
     if utility_json_requested(options):
         typer.echo(json.dumps(payload))
@@ -37,7 +35,6 @@ def harnessbridge_sessions_path(
     typer.echo(f"sessions: {display_path(payload['sessions'])}")
     typer.echo(f"runs: {display_path(payload['runs'])}")
     typer.echo(f"index: {display_path(payload['index'])}")
-    typer.echo(f"toktrail_export: {display_path(payload['toktrail_export'])}")
 
 
 def opencode_sessions_list(

@@ -39,10 +39,6 @@ def session_index_path() -> Path:
     return sessions_dir() / "index.jsonl"
 
 
-def toktrail_export_dir() -> Path:
-    return harnessbridge_home() / "toktrail" / "harnessbridge"
-
-
 def display_path(path: str | Path) -> str:
     resolved = Path(path).expanduser()
     home = Path.home()

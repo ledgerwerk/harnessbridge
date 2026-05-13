@@ -976,7 +976,6 @@ def test_build_dry_run_payload_includes_session_ledger_config(
                 "",
                 "[session_ledger]",
                 "store_prompts = false",
-                'toktrail_scope = "all"',
             ]
         ),
         encoding="utf-8",
@@ -993,8 +992,6 @@ def test_build_dry_run_payload_includes_session_ledger_config(
         "enabled": True,
         "store_prompts": False,
         "store_assistant_text": True,
-        "export_for_toktrail": True,
-        "toktrail_scope": "all",
     }
 
 
@@ -1174,7 +1171,6 @@ def test_run_once_attaches_harnessbridge_session_and_nonfatal_ledger_warnings(
             id="hb_20260513T160000Z_abc12345",
             path="/tmp/hb.jsonl",
             index_path=None,
-            toktrail_path=None,
         ),
     )
 
@@ -1183,10 +1179,7 @@ def test_run_once_attaches_harnessbridge_session_and_nonfatal_ledger_warnings(
     assert result.status == RunStatus.SUCCEEDED
     assert result.harnessbridge_session is not None
     assert result.harnessbridge_session.id == "hb_20260513T160000Z_abc12345"
-    assert result.runtime_warnings == [
-        "failed to append harnessbridge session index",
-        "failed to export harnessbridge session ledger for toktrail",
-    ]
+    assert result.runtime_warnings == ["failed to append harnessbridge session index"]
 
 
 def test_run_once_treats_ledger_write_failure_as_runtime_warning(

@@ -205,7 +205,6 @@ default_harness = "pi"
 
 [session_ledger]
 store_prompts = false
-toktrail_scope = "all"
 
 [default_profile]
 pi = "readonly"

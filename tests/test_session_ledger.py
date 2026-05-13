@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def _sample_result() -> RunResult:
     )
 
 
-def test_write_run_session_ledger_writes_rows_index_and_toktrail_copy(
+def test_write_run_session_ledger_writes_usage_for_transient_runs(
     monkeypatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(tmp_path))
@@ -58,14 +59,12 @@ def test_write_run_session_ledger_writes_rows_index_and_toktrail_copy(
         _sample_result(),
         store_prompts=True,
         store_assistant_text=True,
-        export_for_toktrail=True,
     )
 
     run_path = Path(ref.path)
     assert run_path.exists()
     assert run_path.relative_to(tmp_path / "sessions" / "runs")
     assert Path(ref.index_path or "").exists()
-    assert Path(ref.toktrail_path or "").exists()
 
     rows = [
         json.loads(line)
@@ -92,10 +91,39 @@ def test_write_run_session_ledger_writes_rows_index_and_toktrail_copy(
         if line.strip()
     ]
     assert index_rows[-1]["id"] == ref.id
-    assert index_rows[-1]["exported_for_toktrail"] is True
-    assert Path(ref.toktrail_path or "").read_text(
-        encoding="utf-8"
-    ) == run_path.read_text(encoding="utf-8")
+    assert index_rows[-1]["has_usage"] is True
+
+
+def test_write_run_session_ledger_omits_usage_for_persistent_runs(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(tmp_path))
+
+    ref = write_run_session_ledger(
+        replace(_sample_result(), resolved_session_mode="persistent"),
+        store_prompts=True,
+        store_assistant_text=True,
+    )
+
+    rows = [
+        json.loads(line)
+        for line in Path(ref.path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [row["type"] for row in rows] == [
+        "session",
+        "user_message",
+        "assistant_message",
+        "result",
+    ]
+    assert all(row["type"] != "usage" for row in rows)
+
+    index_rows = [
+        json.loads(line)
+        for line in Path(ref.index_path or "").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert index_rows[-1]["has_usage"] is False
 
 
 def test_write_run_session_ledger_can_skip_prompt_and_assistant_rows(
@@ -107,7 +135,6 @@ def test_write_run_session_ledger_can_skip_prompt_and_assistant_rows(
         _sample_result(),
         store_prompts=False,
         store_assistant_text=False,
-        export_for_toktrail=False,
     )
 
     rows = [
@@ -116,4 +143,3 @@ def test_write_run_session_ledger_can_skip_prompt_and_assistant_rows(
         if line.strip()
     ]
     assert [row["type"] for row in rows] == ["session", "usage", "result"]
-    assert ref.toktrail_path is None

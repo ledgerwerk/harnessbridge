@@ -263,12 +263,10 @@ def _session_ref_from_payload(value: Any) -> HarnessbridgeSessionRef | None:
     if not isinstance(session_id, str) or not isinstance(path, str):
         return None
     index_path = value.get("index_path")
-    toktrail_path = value.get("toktrail_path")
     return HarnessbridgeSessionRef(
         id=session_id,
         path=path,
         index_path=index_path if isinstance(index_path, str) else None,
-        toktrail_path=toktrail_path if isinstance(toktrail_path, str) else None,
     )
 
 
