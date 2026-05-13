@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from textwrap import dedent
-
 from harnessbridge import HarnessClient, HarnessError, PreviewResult, RunResult
 
 
@@ -32,8 +32,10 @@ class DebateTurn:
 
     @property
     def status_text(self) -> str:
+        if self.error:
+            return "launch_error"
         if self.result is not None:
-            return self.result.status.value
+            return result_status_text(self.result)
         return "launch_error"
 
     @property
@@ -58,13 +60,32 @@ class DebateTurn:
 
     @property
     def body_text(self) -> str:
-        if self.result is not None and self.result.best_text:
-            return self.result.best_text.strip()
         if self.error:
-            return self.error.strip()
+            return f"_Launch failed:_ {self.error.strip()}"
         if self.result is not None:
-            return self.result.summary_line
-        return "No output captured."
+            semantic_error = result_error_text(self.result)
+            if semantic_error is not None:
+                return f"_Turn failed:_ {semantic_error}"
+            assistant_text = result_assistant_text(self.result)
+            if assistant_text is not None:
+                return assistant_text
+            return (
+                "_No assistant answer captured. "
+                f"Runtime summary: {self.result.summary_line}_"
+            )
+        return "_No output captured._"
+
+    @property
+    def failed(self) -> bool:
+        if self.error:
+            return True
+        if self.result is None:
+            return True
+        if result_error_text(self.result) is not None:
+            return True
+        if not self.result.ok:
+            return True
+        return result_assistant_text(self.result) is None
 
 
 @dataclass(slots=True)
@@ -84,6 +105,194 @@ class PreviewTurn:
         if self.preview is not None:
             return self.preview.command_display
         return self.error or "Preview failed."
+
+
+MAX_TRANSCRIPT_TURN_CHARS = 6_000
+
+
+def clean_text(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def markdown_escape_table_cell(value: object) -> str:
+    text = clean_text(value) or "-"
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def truncate_text(text: str, max_chars: int = MAX_TRANSCRIPT_TURN_CHARS) -> str:
+    if len(text) <= max_chars:
+        return text
+    omitted = len(text) - max_chars
+    return (
+        f"{text[:max_chars].rstrip()}\n\n"
+        f"_[truncated {omitted} chars for debate context]_"
+    )
+
+
+def content_text(content: object) -> str | None:
+    if isinstance(content, str):
+        return clean_text(content)
+    if not isinstance(content, list):
+        return None
+    parts: list[str] = []
+    for item in content:
+        if isinstance(item, str):
+            text = clean_text(item)
+        elif isinstance(item, dict):
+            text = clean_text(item.get("text"))
+        else:
+            text = None
+        if text is not None:
+            parts.append(text)
+    return "\n".join(parts) if parts else None
+
+
+def message_text(message: object, *, role: str | None = None) -> str | None:
+    if not isinstance(message, dict):
+        return None
+    if role is not None and message.get("role") != role:
+        return None
+    return content_text(message.get("content"))
+
+
+def event_payloads_from_stdout(stdout: str | None) -> list[dict[str, object]]:
+    if not stdout:
+        return []
+    payloads: list[dict[str, object]] = []
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            payloads.append(value)
+    return payloads
+
+
+def result_event_payloads(result: RunResult) -> list[dict[str, object]]:
+    payloads: list[dict[str, object]] = []
+    if result.events:
+        for event in result.events:
+            if isinstance(event.event, dict):
+                payloads.append(dict(event.event))
+    if isinstance(result.terminal_event, dict):
+        payloads.append(dict(result.terminal_event))
+    payloads.extend(event_payloads_from_stdout(result.stdout))
+    return payloads
+
+
+def message_error_text(message: object) -> str | None:
+    if not isinstance(message, dict):
+        return None
+    stop_reason = clean_text(message.get("stopReason"))
+    error_message = clean_text(message.get("errorMessage")) or clean_text(
+        message.get("error")
+    )
+    if stop_reason != "error" and error_message is None:
+        return None
+    provider = clean_text(message.get("provider"))
+    model = clean_text(message.get("model"))
+    source = "/".join(part for part in (provider, model) if part)
+    detail = error_message or "assistant stopped with stopReason=error"
+    if source:
+        return f"Pi provider error from {source}: {detail}"
+    return f"Pi provider error: {detail}"
+
+
+def payload_error_text(payload: dict[str, object]) -> str | None:
+    direct_error = clean_text(payload.get("errorMessage")) or clean_text(
+        payload.get("error")
+    )
+    if direct_error is not None:
+        return f"Pi event error: {direct_error}"
+    error = message_error_text(payload.get("message"))
+    if error is not None:
+        return error
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for message in reversed(messages):
+            error = message_error_text(message)
+            if error is not None:
+                return error
+    return None
+
+
+def result_error_text(result: RunResult) -> str | None:
+    for payload in result_event_payloads(result):
+        error = payload_error_text(payload)
+        if error is not None:
+            return error
+    if not result.ok:
+        return result.summary_line
+    return None
+
+
+def stdout_looks_like_json_event_stream(stdout: str | None) -> bool:
+    if not stdout:
+        return False
+    nonempty = [line for line in stdout.splitlines() if line.strip()]
+    if not nonempty:
+        return False
+    parsed = 0
+    for line in nonempty[:5]:
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict) and isinstance(value.get("type"), str):
+            parsed += 1
+    return parsed > 0
+
+
+def payload_assistant_text(payload: dict[str, object]) -> str | None:
+    text = message_text(payload.get("message"), role="assistant")
+    if text is not None:
+        return text
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for message in reversed(messages):
+            text = message_text(message, role="assistant")
+            if text is not None:
+                return text
+    return None
+
+
+def result_assistant_text(result: RunResult) -> str | None:
+    final_message = clean_text(result.final_message)
+    if final_message is not None:
+        return final_message
+    for payload in reversed(result_event_payloads(result)):
+        text = payload_assistant_text(payload)
+        if text is not None:
+            return text
+    frames = result.assistant_frames or []
+    for frame in reversed(frames):
+        if frame.is_final:
+            text = clean_text(frame.text)
+            if text is not None:
+                return text
+    for frame in reversed(frames):
+        text = clean_text(frame.text)
+        if text is not None:
+            return text
+    if result.stdout and not stdout_looks_like_json_event_stream(result.stdout):
+        return clean_text(result.stdout)
+    return None
+
+
+def result_status_text(result: RunResult) -> str:
+    if result_error_text(result) is not None:
+        return "failed"
+    if not result.ok:
+        return result.status.value
+    if result_assistant_text(result) is None:
+        return "no_answer"
+    return result.status.value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -166,6 +375,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help=(
+            "Continue later debate turns after a failed turn. By default the "
+            "example stops before contaminated prompts are sent."
+        ),
+    )
+    parser.add_argument(
         "--out",
         type=Path,
         required=True,
@@ -203,6 +420,9 @@ def build_synthesis_prompt(topic: str, transcript: str) -> str:
         f"""\
         You are the synthesis writer.
         Use the transcript below to write a markdown conclusion for a coding agent.
+        Use only the cleaned role arguments and explicit failure notes in the
+        transcript.
+        Do not quote raw runtime event JSON.
         Separate:
         - decision
         - reasons for
@@ -232,7 +452,7 @@ def build_transcript_context(turns: list[DebateTurn]) -> str:
                         f"{turn.role.label} {turn.role.stance}"
                     ),
                     f"Status: {turn.status_text}",
-                    turn.body_text,
+                    truncate_text(turn.body_text),
                 ]
             )
         )
@@ -254,6 +474,7 @@ def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, obj
     return {
         "timeout": args.timeout,
         "disable_extensions": True,
+        "collect_events": True,
         "collect_usage": args.collect_usage,
         "pi_provider": role.provider,
         "pi_thinking": role.thinking,
@@ -356,13 +577,17 @@ def format_settings_table(
         ),
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         (
-            f"| {positive.label} | pi | {positive.model or '-'} | {positive.stance} | "
-            f"{positive.provider or '-'} | {positive.thinking or '-'} | {tools_mode} | "
+            f"| {positive.label} | pi | {markdown_escape_table_cell(positive.model)} | "
+            f"{positive.stance} | "
+            f"{markdown_escape_table_cell(positive.provider)} | "
+            f"{markdown_escape_table_cell(positive.thinking)} | {tools_mode} | "
             f"{args.session_mode} | {no_session} |"
         ),
         (
-            f"| {negative.label} | pi | {negative.model or '-'} | {negative.stance} | "
-            f"{negative.provider or '-'} | {negative.thinking or '-'} | {tools_mode} | "
+            f"| {negative.label} | pi | {markdown_escape_table_cell(negative.model)} | "
+            f"{negative.stance} | "
+            f"{markdown_escape_table_cell(negative.provider)} | "
+            f"{markdown_escape_table_cell(negative.thinking)} | {tools_mode} | "
             f"{args.session_mode} | {no_session} |"
         ),
     ]
@@ -456,10 +681,17 @@ def render_run_markdown(
             ]
         )
     lines.extend(["## Final conclusion", ""])
-    if synthesis is not None and synthesis.best_text:
-        lines.extend([synthesis.best_text.strip(), ""])
+    if synthesis is not None:
+        semantic_error = result_error_text(synthesis)
+        assistant_text = result_assistant_text(synthesis)
+        if semantic_error is not None:
+            lines.extend([f"_Synthesis failed:_ {semantic_error}", ""])
+        elif assistant_text is not None:
+            lines.extend([assistant_text, ""])
+        else:
+            lines.extend(["_No synthesis output captured._", ""])
     elif synthesis_error:
-        lines.extend([f"_Synthesis failed:_ {synthesis_error}", ""])
+        lines.extend([f"_Synthesis skipped or failed:_ {synthesis_error}", ""])
     else:
         lines.extend(["_No synthesis output captured._", ""])
     lines.extend(
@@ -476,7 +708,7 @@ def render_run_markdown(
             f"{turn.duration_text} | {turn.usage_text} |"
         )
     synthesis_status = (
-        synthesis.status.value if synthesis is not None else "launch_error"
+        result_status_text(synthesis) if synthesis is not None else "launch_error"
     )
     synthesis_duration = (
         f"{synthesis.duration_seconds:.1f}s" if synthesis is not None else "n/a"
@@ -491,10 +723,8 @@ def render_run_markdown(
         ).usage_text
         synthesis_usage = usage
     lines.append(
-        
-            f"| Final synthesis | {synthesis_status} | {synthesis_duration} | "
-            f"{synthesis_usage} |"
-        
+        f"| Final synthesis | {synthesis_status} | {synthesis_duration} | "
+        f"{synthesis_usage} |"
     )
     return "\n".join(lines).rstrip() + "\n"
 
@@ -557,29 +787,43 @@ def main() -> int:
 
     turns: list[DebateTurn] = []
     roles = [positive, negative]
+    stop_after_failure = False
     for round_index in range(1, args.rounds + 1):
         for role in roles:
-            turns.append(
-                run_turn(
-                    round_index=round_index,
-                    role=role,
-                    topic=args.topic,
-                    turns=turns,
-                    args=args,
-                )
+            turn = run_turn(
+                round_index=round_index,
+                role=role,
+                topic=args.topic,
+                turns=turns,
+                args=args,
             )
+            turns.append(turn)
+            if turn.failed and not args.continue_on_error:
+                stop_after_failure = True
+                break
+        if stop_after_failure:
+            break
 
-    synthesis_prompt = build_synthesis_prompt(
-        args.topic, build_transcript_context(turns)
-    )
     synthesis: RunResult | None = None
     synthesis_error: str | None = None
-    try:
-        synthesis = positive.client.run(
-            synthesis_prompt, **build_overrides(args, positive)
+    if stop_after_failure:
+        failed_turn = turns[-1]
+        synthesis_error = (
+            "Skipped final synthesis because "
+            f"round {failed_turn.round_index} {failed_turn.role.label} "
+            "failed. Re-run after fixing the provider/configuration, or pass "
+            "--continue-on-error to force a best-effort transcript."
         )
-    except HarnessError as exc:
-        synthesis_error = str(exc)
+    else:
+        synthesis_prompt = build_synthesis_prompt(
+            args.topic, build_transcript_context(turns)
+        )
+        try:
+            synthesis = positive.client.run(
+                synthesis_prompt, **build_overrides(args, positive)
+            )
+        except HarnessError as exc:
+            synthesis_error = str(exc)
 
     write_output(
         args.out,
