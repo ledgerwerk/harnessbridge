@@ -46,7 +46,7 @@ def validate_codex_config_section(
     if "ephemeral" in config:
         raise LaunchError(
             f"Config key 'ephemeral' is no longer supported in {source}. "
-            "Use session_mode = \"harnessbridge\" or \"native\"."
+            'Use session_mode = "harnessbridge" or "native".'
         )
     for key in _CODEX_BOOL_KEYS:
         _require_optional_bool(config, key, source=source)

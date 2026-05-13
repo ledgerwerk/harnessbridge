@@ -165,7 +165,10 @@ class PiHarness(BaseHarness):
         self,
         event: RuntimeEventPayload,
     ) -> RunStatus | None:
-        if event.get("type") in {"agent_end", "turn_end"}:
+        event_type = event.get("type")
+        if event_type == "agent_end":
+            return RunStatus.SUCCEEDED
+        if event_type == "turn_end" and _pi_turn_end_is_terminal(event):
             return RunStatus.SUCCEEDED
         return None
 
@@ -220,3 +223,32 @@ def _json_file_has_content(path: Path) -> bool:
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return True
     return bool(payload)
+
+
+def _pi_turn_end_is_terminal(event: RuntimeEventPayload) -> bool:
+    message = event.get("message")
+    if isinstance(message, dict):
+        stop_reason = message.get("stopReason")
+        if isinstance(stop_reason, str):
+            normalized_stop_reason = stop_reason.replace("_", "").lower()
+            if normalized_stop_reason in {"tooluse", "toolcall"}:
+                return False
+        if _pi_message_contains_tool_call(message):
+            return False
+    return True
+
+
+def _pi_message_contains_tool_call(message: dict[str, object]) -> bool:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return False
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+        if (
+            isinstance(block_type, str)
+            and block_type.replace("_", "").lower() == "toolcall"
+        ):
+            return True
+    return False

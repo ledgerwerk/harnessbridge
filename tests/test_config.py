@@ -20,9 +20,7 @@ from harnessbridge.runtime.pi_utility import prepare_pi_interactive_command
 
 
 @pytest.fixture(autouse=True)
-def _isolate_config_discovery(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def _isolate_config_discovery(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     global_root = tmp_path / "global-config"
     monkeypatch.setenv(HARNESSBRIDGE_HOME_ENV, str(global_root))
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG_ROOT", global_root)
@@ -705,8 +703,9 @@ def test_resolve_runtime_context_uses_pi_continue_precedence_from_cli() -> None:
     assert resolved.extensions.pi.continue_last is True
 
 
-def test_resolve_runtime_context_rejects_harnessbridge_with_pi_native_selector(
-) -> None:
+def test_resolve_runtime_context_rejects_harnessbridge_with_pi_native_selector() -> (
+    None
+):
     with pytest.raises(
         LaunchError,
         match='Native session options require session_mode = "native"',
@@ -729,8 +728,7 @@ def test_resolve_runtime_context_infers_native_from_copilot_resume_selector() ->
     assert resolved.extensions.copilot.resume == "session-1"
 
 
-def test_resolve_runtime_context_rejects_harnessbridge_with_copilot_native_selector(
-) -> None:
+def test_resolve_ctx_rejects_hbridge_with_copilot_native_selector() -> None:
     with pytest.raises(
         LaunchError,
         match='Native session options require session_mode = "native"',
@@ -811,7 +809,7 @@ def test_resolve_runtime_context_reads_session_ledger_settings(tmp_path: Path) -
 
 
 def test_session_ledger_rejects_removed_scope_key(tmp_path: Path) -> None:
-    removed_key = "tok" "trail_scope"
+    removed_key = "toktrail_scope"
     config_file = _write_root_config(
         tmp_path,
         default_harness="codex",
@@ -827,7 +825,7 @@ def test_session_ledger_rejects_removed_scope_key(tmp_path: Path) -> None:
 
 
 def test_session_ledger_rejects_removed_export_key(tmp_path: Path) -> None:
-    removed_key = "export_for_" "tok" "trail"
+    removed_key = "export_for_toktrail"
     config_file = _write_root_config(
         tmp_path,
         default_harness="codex",

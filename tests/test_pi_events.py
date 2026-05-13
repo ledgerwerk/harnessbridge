@@ -70,6 +70,26 @@ def test_extract_pi_assistant_frame_from_message_end() -> None:
     assert frame.text == "All tests passed."
 
 
+def test_extract_pi_assistant_frame_from_agent_end_messages() -> None:
+    payload = {
+        "type": "agent_end",
+        "messages": [
+            {"role": "user", "content": [{"type": "text", "text": "run tests"}]},
+            {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "All tests passed."}],
+            },
+        ],
+    }
+
+    frame = extract_pi_assistant_frame(payload)
+
+    assert frame is not None
+    assert frame.is_partial is False
+    assert frame.is_final is True
+    assert frame.text == "All tests passed."
+
+
 def test_extract_pi_usage_from_terminal_payload() -> None:
     payload = {
         "type": "turn_end",

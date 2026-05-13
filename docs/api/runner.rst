@@ -9,4 +9,3 @@ provider-specific defaults in one place.
 .. autoclass:: Runner
    :members: run, stream, prepare, preview
    :special-members: __init__
-

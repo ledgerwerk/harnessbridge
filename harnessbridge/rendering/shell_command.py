@@ -18,9 +18,10 @@ def extract_shell_command(text: str | None) -> str:
     if fenced_blocks:
         if len(fenced_blocks) != 1:
             raise ValueError("Expected exactly one shell command block.")
-        if stripped[: fenced_blocks[0].start()].strip() or stripped[
-            fenced_blocks[0].end() :
-        ].strip():
+        if (
+            stripped[: fenced_blocks[0].start()].strip()
+            or stripped[fenced_blocks[0].end() :].strip()
+        ):
             raise ValueError(
                 "Shell command output must contain only one command block."
             )

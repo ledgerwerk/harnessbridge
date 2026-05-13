@@ -83,4 +83,3 @@ For plugin packages, include tests that:
 1. assert entry point discovery resolves your adapter,
 2. verify command construction for representative options,
 3. verify terminal event classification and run status mapping.
-

@@ -420,6 +420,8 @@ def build_role_prompt(role: DebateRole, topic: str, transcript: str) -> str:
         You are {role.label}. Your stance is {role.stance}.
         {role_instruction}
         Be concise and specific.
+        End with a visible assistant text answer. If you use tools, do not stop
+        after the tool call; summarize what you learned and write the argument.
         Do not write the final conclusion yet.
 
         Original topic:

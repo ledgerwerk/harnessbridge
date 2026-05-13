@@ -190,7 +190,6 @@ class StructuredFakeHarness(FakeHarness):
         if event_type == "turn.completed":
             return RunStatus.SUCCEEDED
 
-
         if event_type in {"turn.failed", "error"}:
             return RunStatus.FAILED
         return None
@@ -397,6 +396,7 @@ def _resolved_runtime_context(**runtime_overrides: Any) -> object:
         },
     )()
 
+
 def test_build_child_env_applies_policy(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
     profiles_dir = tmp_path / "profiles"
@@ -432,6 +432,7 @@ env = { OPENAI_API_KEY = "configured", NORMAL = "visible" }
     assert "OTHER" not in child_env
     assert "DROP_ME" not in child_env
     assert "OPENAI_API_KEY" not in child_env
+
 
 @pytest.fixture
 def fake_harness(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -972,7 +973,7 @@ def test_build_dry_run_payload_includes_session_ledger_config(
 ) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        '\n'.join(
+        "\n".join(
             [
                 'default_harness = "codex"',
                 "",
@@ -2777,8 +2778,9 @@ def test_run_once_ignores_copilot_metadata_write_failures(
     assert result.session_id == "session-123"
 
 
-def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
-) -> None:
+def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session() -> (
+    None
+):
     deleted: list[str] = []
     prepared = type(
         "Prepared",
@@ -2809,8 +2811,7 @@ def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
     )
 
 
-def test_cleanup_native_session_for_harnessbridge_mode_warns_when_opencode_delete_fails(
-) -> None:
+def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail() -> None:
     prepared = type(
         "Prepared",
         (),

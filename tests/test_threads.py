@@ -47,8 +47,9 @@ def test_load_thread_context_tails_long_files(tmp_path: Path) -> None:
     assert context.text.endswith("ghij")
 
 
-def test_build_thread_prompt_leaves_prompt_unchanged_for_missing_or_empty_context(
-) -> None:
+def test_build_thread_prompt_leaves_prompt_unchanged_for_missing_or_empty_context() -> (
+    None
+):
     prompt = "fix it"
 
     assert build_thread_prompt(prompt, None) == prompt

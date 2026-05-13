@@ -83,6 +83,8 @@ def _shared_explicit(
     if explicit_session_mode is None:
         return None, None
     return explicit_session_mode, ResolvedValueSource(origin="cli")
+
+
 def _resolve_layer(
     *,
     harness: str | None,

@@ -727,7 +727,7 @@ def _render_effective_env_summary(
 
 
 def _render_argv(value: object) -> str:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+    if not isinstance(value, Sequence) or isinstance(value, str | bytes):
         return ""
     return " ".join(str(item) for item in value)
 

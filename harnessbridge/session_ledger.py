@@ -264,6 +264,8 @@ def _append_index_row(
     except OSError:
         return None
     return index_path
+
+
 def _provider_name(result: RunResult) -> str | None:
     metadata = result.provider_metadata or {}
     for key in ("resolved_provider", "selected_provider", "provider"):

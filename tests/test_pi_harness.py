@@ -320,6 +320,48 @@ def test_pi_classifies_agent_end_as_success() -> None:
     assert harness.classify_terminal_event({"type": "agent_end"}) == RunStatus.SUCCEEDED
 
 
+def test_pi_does_not_classify_tool_use_turn_end_as_terminal() -> None:
+    harness = PiHarness()
+
+    assert (
+        harness.classify_terminal_event(
+            {
+                "type": "turn_end",
+                "message": {
+                    "role": "assistant",
+                    "stopReason": "toolUse",
+                    "content": [
+                        {
+                            "type": "toolCall",
+                            "name": "bash",
+                            "arguments": {"command": "pytest -q"},
+                        }
+                    ],
+                },
+            }
+        )
+        is None
+    )
+
+
+def test_pi_classifies_final_text_turn_end_as_success() -> None:
+    harness = PiHarness()
+
+    assert (
+        harness.classify_terminal_event(
+            {
+                "type": "turn_end",
+                "message": {
+                    "role": "assistant",
+                    "stopReason": "stop",
+                    "content": [{"type": "text", "text": "done"}],
+                },
+            }
+        )
+        == RunStatus.SUCCEEDED
+    )
+
+
 def test_pi_config_env_uses_primary_root(tmp_path) -> None:
     harness_root = tmp_path / "harnesses" / "pi"
     harness_root.mkdir(parents=True)

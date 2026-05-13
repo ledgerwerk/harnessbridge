@@ -1242,6 +1242,7 @@ def custom_run_command(
         dry_run_with_options=_dry_run_with_options,
     )
 
+
 @app.callback()
 def main(
     ctx: typer.Context,

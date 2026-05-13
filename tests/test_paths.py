@@ -22,9 +22,10 @@ def test_harnessbridge_home_defaults_to_dot_harnessbridge(monkeypatch) -> None:
     assert commands_dir() == Path("~/.harnessbridge/commands").expanduser()
     assert sessions_dir() == Path("~/.harnessbridge/sessions").expanduser()
     assert session_runs_dir() == Path("~/.harnessbridge/sessions/runs").expanduser()
-    assert session_index_path() == Path(
-        "~/.harnessbridge/sessions/index.jsonl"
-    ).expanduser()
+    assert (
+        session_index_path()
+        == Path("~/.harnessbridge/sessions/index.jsonl").expanduser()
+    )
 
 
 def test_harnessbridge_home_honors_environment_override(

@@ -75,7 +75,6 @@ class CustomHarness(BaseHarness):
             "availability_arg": config.availability_arg,
         }
 
-
     def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]:
         del primary_config_root
         return {}

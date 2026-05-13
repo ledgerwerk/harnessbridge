@@ -146,8 +146,6 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
 )
 
 
-
-
 def _with_common_extensions(
     extensions: HarnessExtensions,
     *,
@@ -298,9 +296,7 @@ def _resolve_pi_extensions(
     if extensions.pi is not None:
         runtime_config = replace(
             runtime_config,
-            session_mode=(
-                "harnessbridge" if extensions.pi.no_session else "native"
-            ),
+            session_mode=("harnessbridge" if extensions.pi.no_session else "native"),
         )
     if extensions.pi is not None and extensions.pi.variant is not None:
         if extensions.pi.model_thinking is not None:
@@ -342,6 +338,8 @@ _PROVIDER_RESOLVERS: dict[
     "opencode": _resolve_opencode_extensions,
     "pi": _resolve_pi_extensions,
 }
+
+
 def _resolved_bool(section: dict[str, Any], key: str, default: bool) -> bool:
     value = _optional_bool(section, key)
     return default if value is None else value
@@ -660,9 +658,7 @@ def resolve_runtime_context(
         selected_harness=selected_harness,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
-        continue_last=(
-            pi_continue if selected_harness == "pi" else copilot_continue
-        ),
+        continue_last=(pi_continue if selected_harness == "pi" else copilot_continue),
         resume=pi_resume if selected_harness == "pi" else copilot_resume,
         session_dir=pi_session_dir if selected_harness == "pi" else None,
     )

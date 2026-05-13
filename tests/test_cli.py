@@ -2993,8 +2993,7 @@ def test_human_output_renders_usage_without_collect_usage_flag(
     assert "collect_usage" not in captured
     assert "Usage:" not in result.stdout
     assert (
-        "token usage: total=4,960 input=177 (+4,736 cached) output=47"
-        in result.stdout
+        "token usage: total=4,960 input=177 (+4,736 cached) output=47" in result.stdout
     )
 
 
@@ -4341,9 +4340,10 @@ def test_dry_run_json_defaults_to_structured_transport_for_builtins(
     assert "--mode json" in json.loads(pi_result.output)["command"]["display"]
     assert "--json" in json.loads(codex_result.output)["command"]["display"]
     assert "--format json" in json.loads(opencode_result.output)["command"]["display"]
-    assert "--output-format json" in json.loads(copilot_result.output)["command"][
-        "display"
-    ]
+    assert (
+        "--output-format json"
+        in json.loads(copilot_result.output)["command"]["display"]
+    )
 
 
 def test_pi_dry_run_json_includes_thread_metadata_without_creating_file(
@@ -4405,8 +4405,7 @@ def test_dry_run_human_shows_thread_summary(monkeypatch, tmp_path: Path) -> None
 
     assert result.exit_code == 0, result.output
     assert (
-        f"Thread: {thread_file.resolve()} (loaded 4 chars), truncated"
-        in result.output
+        f"Thread: {thread_file.resolve()} (loaded 4 chars), truncated" in result.output
     )
 
 

@@ -48,7 +48,7 @@ def validate_pi_config_section(
     if "no_session" in config:
         raise LaunchError(
             f"Config key 'no_session' is no longer supported in {source}. "
-            "Use session_mode = \"harnessbridge\" or \"native\"."
+            'Use session_mode = "harnessbridge" or "native".'
         )
     for key in _PI_STRING_KEYS:
         _require_optional_string(config, key, source=source)
@@ -204,9 +204,7 @@ def build_pi_runtime_config(
     if resolved_continue_last and resolved_resume is not None:
         raise LaunchError("PI options --pi-continue and --pi-resume conflict.")
     if resolved_no_session and session_requested:
-        raise LaunchError(
-            'PI session options require session_mode = "native".'
-        )
+        raise LaunchError('PI session options require session_mode = "native".')
     if resolved_no_tools and resolved_tools:
         raise LaunchError("PI options --no-tools and --tool conflict.")
     return PiRuntimeConfig(

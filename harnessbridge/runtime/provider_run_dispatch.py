@@ -113,9 +113,11 @@ class PiRunCliValues:
     resume: str | None
     offline: bool | None
 
+
 @dataclass(slots=True, frozen=True)
 class CustomRunCliValues:
     profile: str | None
+
 
 ProviderRunCliValues = (
     CodexRunCliValues

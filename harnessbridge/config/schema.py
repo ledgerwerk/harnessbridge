@@ -254,9 +254,7 @@ def validate_base_config_data(data: dict[str, Any], config_path: Path) -> None:
                 f"Config key 'harness' is no longer supported at top level in "
                 f"{config_path}. Use 'default_harness' instead."
             )
-        raise LaunchError(
-            _ROOT_HARNESS_SECTION_ERROR.format(config_path=config_path)
-        )
+        raise LaunchError(_ROOT_HARNESS_SECTION_ERROR.format(config_path=config_path))
     _validate_removed_sections(data, config_path)
     _validate_session_ledger_table(data, config_path)
 

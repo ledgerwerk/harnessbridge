@@ -131,12 +131,7 @@ def _thread_header(created_at: str) -> str:
         {"schema": _THREAD_HEADER_SCHEMA, "created_at": created_at},
         separators=(",", ":"),
     )
-    return (
-        "# harnessbridge thread\n\n"
-        "```hbridge-thread\n"
-        f"{header}\n"
-        "```"
-    )
+    return "# harnessbridge thread\n\n" "```hbridge-thread\n" f"{header}\n" "```"
 
 
 def _thread_turn_block(

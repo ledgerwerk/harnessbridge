@@ -165,6 +165,8 @@ def extract_pi_assistant_frame(payload: dict[str, object]) -> AssistantFrame | N
     if event_type in {"turn_end", "agent_end"}:
         text = _assistant_message_text(payload.get("message"))
         if text is None:
+            text = _assistant_text_from_messages(payload.get("messages"))
+        if text is None:
             return None
         return AssistantFrame(
             source_event_type=event_type,
@@ -359,6 +361,16 @@ def _extract_command_from_object(value: object) -> str | None:
             command = _extract_command_from_object(item)
             if command is not None:
                 return command
+    return None
+
+
+def _assistant_text_from_messages(value: object) -> str | None:
+    if not isinstance(value, list):
+        return None
+    for message in reversed(value):
+        text = _assistant_message_text(message)
+        if text is not None:
+            return text
     return None
 
 

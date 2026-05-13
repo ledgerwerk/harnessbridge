@@ -17,13 +17,13 @@ Tools such as Bernstein can use harnessbridge underneath as a process/runtime la
 
 ## Supported harnesses
 
-| Harness | Command | Structured output | Sessions | Usage | Notes |
-| --- | --- | --- | --- | --- | --- |
-| OpenCode | `hbridge opencode run` | yes | yes | best-effort | supports title and plugin controls |
-| Copilot | `hbridge copilot run` | yes | yes | best-effort | supports permission presets and URL/tool allow/deny |
-| Codex | `hbridge codex run` | yes | no generic session API | best-effort | supports sandbox/profile/add-dir/config overrides |
-| Pi | `hbridge pi run` | yes | yes | yes | supports provider/thinking/tools |
-| Custom | `hbridge custom run <profile>` | configurable | no | no | declarative argv-based wrapper for local CLI agents |
+| Harness  | Command                        | Structured output | Sessions               | Usage       | Notes                                               |
+| -------- | ------------------------------ | ----------------- | ---------------------- | ----------- | --------------------------------------------------- |
+| OpenCode | `hbridge opencode run`         | yes               | yes                    | best-effort | supports title and plugin controls                  |
+| Copilot  | `hbridge copilot run`          | yes               | yes                    | best-effort | supports permission presets and URL/tool allow/deny |
+| Codex    | `hbridge codex run`            | yes               | no generic session API | best-effort | supports sandbox/profile/add-dir/config overrides   |
+| Pi       | `hbridge pi run`               | yes               | yes                    | yes         | supports provider/thinking/tools                    |
+| Custom   | `hbridge custom run <profile>` | configurable      | no                     | no          | declarative argv-based wrapper for local CLI agents |
 
 ## Install
 

@@ -220,9 +220,7 @@ def config_profiles_command(
     try:
         profiles = discover_profiles(
             config_file=(
-                str(options.config_file)
-                if options.config_file is not None
-                else None
+                str(options.config_file) if options.config_file is not None else None
             )
         )
     except HarnessError as exc:
@@ -279,8 +277,7 @@ def config_init_command(
         bool,
         typer.Option(
             "--global",
-            help="Scaffold the default global config root under"
-            " ~/.harnessbridge.",
+            help="Scaffold the default global config root under" " ~/.harnessbridge.",
         ),
     ] = False,
     project: Annotated[
@@ -585,7 +582,7 @@ def _config_doctor_error_payload(message: str) -> dict[str, Any]:
         or "Native session options require" in message
     ):
         message = (
-            '[harness.pi] session options such as session_dir, resume, or '
+            "[harness.pi] session options such as session_dir, resume, or "
             'continue_last require session_mode = "native".'
         )
     return {

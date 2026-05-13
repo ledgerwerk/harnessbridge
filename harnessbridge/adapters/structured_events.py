@@ -226,17 +226,20 @@ def _generic_token_usage(payload: dict[str, Any]) -> TokenUsage | None:
 
 
 def _usage_is_empty(usage: TokenUsage) -> bool:
-    return all(
-        value is None
-        for value in (
-            usage.input_tokens,
-            usage.output_tokens,
-            usage.reasoning_tokens,
-            usage.cache_read_tokens,
-            usage.cache_write_tokens,
-            usage.total_tokens,
+    return (
+        all(
+            value is None
+            for value in (
+                usage.input_tokens,
+                usage.output_tokens,
+                usage.reasoning_tokens,
+                usage.cache_read_tokens,
+                usage.cache_write_tokens,
+                usage.total_tokens,
+            )
         )
-    ) and usage.cost is None
+        and usage.cost is None
+    )
 
 
 def _sum_present_tokens(*values: int | None) -> int | None:

@@ -18,4 +18,3 @@ Release checklist:
 - GitHub release notes written
 
 The repository root ``RELEASE.md`` tracks the same list in checkbox form.
-

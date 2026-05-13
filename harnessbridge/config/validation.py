@@ -56,8 +56,6 @@ def optional_string_list(data: dict[str, Any], key: str) -> tuple[str, ...] | No
     return tuple(normalized)
 
 
-
-
 def optional_capture_strategy(
     data: dict[str, Any],
     key: str,
@@ -79,9 +77,7 @@ def optional_session_mode(
         return None
     if value in {"harnessbridge", "native"}:
         return cast(SessionMode, value)
-    raise LaunchError(
-        f"Config key {key!r} must be one of: harnessbridge, native."
-    )
+    raise LaunchError(f"Config key {key!r} must be one of: harnessbridge, native.")
 
 
 def optional_string_table(data: dict[str, Any], key: str) -> dict[str, str] | None:
@@ -154,6 +150,7 @@ def require_optional_env_policy(data: dict[str, Any], key: str, *, source: str) 
     raise LaunchError(
         f"Config key {key!r} must be one of inherit, clean, allowlist in {source}"
     )
+
 
 def require_optional_capture_strategy(
     data: dict[str, Any],

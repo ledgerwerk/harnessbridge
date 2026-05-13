@@ -85,9 +85,8 @@ def load_merged_config(
         selected_profile=selected_profile,
         profile_layers=tuple(profile_layers),
     )
-    if (
-        selected_harness is not None
-        and not _profile_defines_harness(merged.data, selected_harness)
+    if selected_harness is not None and not _profile_defines_harness(
+        merged.data, selected_harness
     ):
         raise LaunchError(
             f"Config profile {selected_profile!r} does not define "
@@ -205,13 +204,7 @@ def discover_profiles(
         merged = merge_config_layers(layers, primary_root=None)
         harnesses = merged.data.get("harness")
         supported_harnesses = (
-            tuple(
-                sorted(
-                    name
-                    for name in harnesses
-                    if isinstance(name, str)
-                )
-            )
+            tuple(sorted(name for name in harnesses if isinstance(name, str)))
             if isinstance(harnesses, dict)
             else ()
         )

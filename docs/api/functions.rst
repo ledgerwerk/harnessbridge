@@ -14,4 +14,3 @@ Top-level helper functions are useful for simple one-shot scripts.
 .. autofunction:: build_preview
 
 .. autofunction:: result_from_dict
-
