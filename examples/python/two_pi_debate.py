@@ -361,6 +361,27 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow Pi tool use instead of the safe no-tools default.",
     )
+    extension_group = parser.add_mutually_exclusive_group()
+    extension_group.add_argument(
+        "--disable-extensions",
+        dest="disable_extensions",
+        action="store_true",
+        default=None,
+        help=(
+            "Disable Pi extension discovery for this example run. By default the "
+            "example inherits the selected profile/config value."
+        ),
+    )
+    extension_group.add_argument(
+        "--allow-extensions",
+        dest="disable_extensions",
+        action="store_false",
+        help=(
+            "Force Pi extension discovery on, overriding a profile/config value "
+            "that disables extensions. Useful when provider auth is supplied by "
+            "a Pi extension."
+        ),
+    )
     parser.add_argument(
         "--collect-usage",
         action=argparse.BooleanOptionalAction,
@@ -472,9 +493,8 @@ def preview_placeholder_transcript() -> str:
 
 
 def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, object]:
-    return {
+    overrides: dict[str, object] = {
         "timeout": args.timeout,
-        "disable_extensions": True,
         "collect_events": True,
         "collect_usage": args.collect_usage,
         "pi_provider": role.provider,
@@ -482,6 +502,9 @@ def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, obj
         "pi_no_tools": not args.allow_tools,
         "pi_no_session": args.session_mode == "transient",
     }
+    if args.disable_extensions is not None:
+        overrides["disable_extensions"] = args.disable_extensions
+    return overrides
 
 
 def make_role(
@@ -570,28 +593,46 @@ def format_settings_table(
     args: argparse.Namespace,
 ) -> list[str]:
     tools_mode = "enabled" if args.allow_tools else "disabled"
+    extensions_mode = (
+        "profile/config"
+        if args.disable_extensions is None
+        else "disabled"
+        if args.disable_extensions
+        else "enabled"
+    )
     no_session = "true" if args.session_mode == "transient" else "false"
     return [
         (
-            "| Role | Harness | Model | Stance | Provider | Thinking | "
-            "Tools | Session mode | pi_no_session |"
+            "| Role | Harness | Profile | Model override | Stance | "
+            "Provider override | Thinking override | Tools | Extensions | "
+            "Session mode | pi_no_session |"
         ),
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         (
-            f"| {positive.label} | pi | {markdown_escape_table_cell(positive.model)} | "
+            f"| {positive.label} | pi | "
+            f"{markdown_escape_table_cell(positive.config_profile)} | "
+            f"{markdown_escape_table_cell(positive.model)} | "
             f"{positive.stance} | "
             f"{markdown_escape_table_cell(positive.provider)} | "
             f"{markdown_escape_table_cell(positive.thinking)} | {tools_mode} | "
-            f"{args.session_mode} | {no_session} |"
+            f"{extensions_mode} | {args.session_mode} | {no_session} |"
         ),
         (
-            f"| {negative.label} | pi | {markdown_escape_table_cell(negative.model)} | "
+            f"| {negative.label} | pi | "
+            f"{markdown_escape_table_cell(negative.config_profile)} | "
+            f"{markdown_escape_table_cell(negative.model)} | "
             f"{negative.stance} | "
             f"{markdown_escape_table_cell(negative.provider)} | "
             f"{markdown_escape_table_cell(negative.thinking)} | {tools_mode} | "
-            f"{args.session_mode} | {no_session} |"
+            f"{extensions_mode} | {args.session_mode} | {no_session} |"
         ),
     ]
+
+
+def result_model_text(result: RunResult | None, role: DebateRole) -> str:
+    if result is not None and result.resolved_model:
+        return result.resolved_model
+    return clean_text(role.model) or "n/a"
 
 
 def render_preview_markdown(
@@ -611,9 +652,10 @@ def render_preview_markdown(
         ),
         "",
         (
-            "> Safe defaults: `disable_extensions=true`, `pi_no_tools=true` "
-            "unless `--allow-tools`, and `pi_no_session=true` when "
-            "`--session-mode transient`."
+            "> Safe defaults: tools are disabled unless `--allow-tools`; "
+            "extension discovery inherits the selected profile/config unless "
+            "`--disable-extensions` or `--allow-extensions` is passed; "
+            "`pi_no_session=true` when `--session-mode transient`."
         ),
         "",
         "## Settings",
@@ -658,9 +700,10 @@ def render_run_markdown(
         ),
         "",
         (
-            "> Safe defaults: `disable_extensions=true`, `pi_no_tools=true` "
-            "unless `--allow-tools`, and `pi_no_session=true` when "
-            "`--session-mode transient`."
+            "> Safe defaults: tools are disabled unless `--allow-tools`; "
+            "extension discovery inherits the selected profile/config unless "
+            "`--disable-extensions` or `--allow-extensions` is passed; "
+            "`pi_no_session=true` when `--session-mode transient`."
         ),
         "",
         "## Settings",
@@ -699,13 +742,14 @@ def render_run_markdown(
         [
             "## Run metadata",
             "",
-            "| Item | Status | Duration | Usage |",
-            "| --- | --- | ---: | --- |",
+            "| Item | Status | Resolved model | Duration | Usage |",
+            "| --- | --- | --- | ---: | --- |",
         ]
     )
     for turn in turns:
         lines.append(
             f"| Round {turn.round_index} {turn.role.label} | {turn.status_text} | "
+            f"{markdown_escape_table_cell(result_model_text(turn.result, turn.role))} | "
             f"{turn.duration_text} | {turn.usage_text} |"
         )
     synthesis_status = (
@@ -724,7 +768,9 @@ def render_run_markdown(
         ).usage_text
         synthesis_usage = usage
     lines.append(
-        f"| Final synthesis | {synthesis_status} | {synthesis_duration} | "
+        f"| Final synthesis | {synthesis_status} | "
+        f"{markdown_escape_table_cell(result_model_text(synthesis, positive))} | "
+        f"{synthesis_duration} | "
         f"{synthesis_usage} |"
     )
     return "\n".join(lines).rstrip() + "\n"

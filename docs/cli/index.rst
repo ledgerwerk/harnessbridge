@@ -133,6 +133,22 @@ Use ``hbridge pi list-models`` to run PI's native model inspection command:
    hbridge pi list-models gpt
    hbridge pi list-models --provider openai gpt
 
+Use ``hbridge pi install`` to install a native PI package or extension into the
+active PI configuration used by harnessbridge:
+
+.. code-block:: bash
+
+   hbridge pi install npm:@thesethrose/pi-zai-provider
+   hbridge pi install --local npm:@thesethrose/pi-zai-provider
+
+This command forwards to ``pi install SOURCE``. It is not a supervised
+harnessbridge run, does not produce a ``RunResult``, and does not support
+transcript or artifact capture. Use ``--dry-run`` to inspect the resolved native
+command and environment.
+
+Security: third-party PI packages can execute code. Review package source before
+installing.
+
 Common run options
 ~~~~~~~~~~~~~~~~~~
 

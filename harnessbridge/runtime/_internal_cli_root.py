@@ -144,6 +144,7 @@ from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copi
 from harnessbridge.runtime.pi_utility import (
     PreparedPiUtilityCommand,
     build_pi_utility_dry_run_payload,
+    prepare_pi_install_command,
     prepare_pi_interactive_command,
     prepare_pi_list_models_command,
     run_pi_utility_command,
@@ -198,6 +199,28 @@ PiModelSearchArg = Annotated[
     typer.Argument(help="Optional fuzzy model search term."),
 ]
 
+PiPackageSourceArg = Annotated[
+    str,
+    typer.Argument(
+        help=(
+            "Pi package source to install, e.g. npm:@scope/pkg, "
+            "git:github.com/user/repo, URL, or path."
+        ),
+    ),
+]
+
+PiPackageLocalOpt = Annotated[
+    bool,
+    typer.Option(
+        "--local",
+        "-l",
+        help=(
+            "Install into project-local .pi/settings.json instead of "
+            "global Pi settings."
+        ),
+    ),
+]
+
 _PI_UTILITY_DRY_RUN_UNSUPPORTED_OUTPUTS = frozenset(
     {"jsonl", "raw", "final-message", "shell-command", "quiet"}
 )
@@ -241,12 +264,12 @@ def _render_pi_utility_dry_run_human(payload: dict[str, Any]) -> str:
         else "utility"
     )
     command = payload.get("command")
-    command_display = (
-        command.get("display")
-        if isinstance(command, dict) and isinstance(command.get("display"), str)
-        else ""
-    )
-    lines = [f"PI {utility_name} dry-run", command_display]
+    command_display = ""
+    if isinstance(command, dict):
+        display = command.get("display")
+        if isinstance(display, str):
+            command_display = display
+    lines: list[str] = [f"PI {utility_name} dry-run", command_display]
     cwd = payload.get("cwd")
     if isinstance(cwd, str) and cwd:
         lines.extend(["", f"cwd: {cwd}"])
@@ -937,6 +960,40 @@ def pi_list_models_command(
             disable_extensions=resolved_disable_extensions,
             provider=provider,
             offline=offline,
+        )
+        if dry_run:
+            _emit_pi_utility_dry_run(prepared, options=base)
+            raise typer.Exit(code=0)
+        raise typer.Exit(run_pi_utility_command(prepared))
+    except HarnessError as exc:
+        _handle_pi_utility_error(exc, options=base)
+
+
+@pi_app.command("install")
+def pi_install_command(
+    ctx: typer.Context,
+    source: PiPackageSourceArg,
+    local: PiPackageLocalOpt = False,
+    profile: ConfigProfileOpt = None,
+    cwd: CwdOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+) -> None:
+    base = _options_from_context(ctx)
+    try:
+        _validate_pi_utility_output_mode(base, dry_run=dry_run)
+        cli_env = resolve_cli_env(
+            env_file=env_file,
+            env_items=tuple(env_items or ()),
+        )
+        prepared = prepare_pi_install_command(
+            source=source,
+            local=local,
+            config_file=str(base.config_file) if base.config_file is not None else None,
+            config_profile=profile,
+            cwd=str(cwd) if cwd is not None else None,
+            env=cli_env,
         )
         if dry_run:
             _emit_pi_utility_dry_run(prepared, options=base)

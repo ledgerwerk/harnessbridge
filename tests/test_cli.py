@@ -3904,6 +3904,21 @@ def test_pi_list_models_help_has_search_and_provider_options() -> None:
     assert "--dry-run" in result.output
 
 
+def test_pi_install_help_has_source_local_and_dry_run() -> None:
+    result = runner.invoke(app, ["pi", "install", "--help"])
+
+    assert result.exit_code == 0
+    assert "SOURCE" in result.output or "source" in result.output.lower()
+    assert "--local" in result.output
+    assert "-l" in result.output
+    assert "--dry-run" in result.output
+    assert "--provider" not in result.output
+    assert "--thinking" not in result.output
+    assert "--tool" not in result.output
+    assert "--session-dir" not in result.output
+    assert "--model" not in result.output
+
+
 def test_pi_interactive_dry_run_builds_native_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -4000,6 +4015,68 @@ def test_pi_list_models_dry_run_builds_search_command(
     assert payload["command"]["argv"] == ["pi", "--list-models", "gpt"]
 
 
+def test_pi_install_dry_run_builds_install_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "install",
+            "--dry-run",
+            "npm:@thesethrose/pi-zai-provider",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "pi_utility_dry_run"
+    assert payload["summary"] == {"harness": "pi", "utility": "install"}
+    assert payload["command"]["argv"] == [
+        "pi",
+        "install",
+        "npm:@thesethrose/pi-zai-provider",
+    ]
+
+
+def test_pi_install_local_dry_run_builds_project_local_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "install",
+            "--dry-run",
+            "--local",
+            "npm:@foo/bar",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["command"]["argv"] == [
+        "pi",
+        "install",
+        "npm:@foo/bar",
+        "-l",
+    ]
+
+
 def test_pi_interactive_runs_with_inherited_stdio(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -4021,6 +4098,98 @@ def test_pi_interactive_runs_with_inherited_stdio(
 
     assert result.exit_code == 0
     assert captured["argv"] == ["pi", "/login"]
+
+
+def test_pi_install_runs_with_inherited_stdio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run(argv, *, cwd=None, env=None):
+        captured["argv"] = argv
+        captured["cwd"] = cwd
+        captured["env"] = env
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+    monkeypatch.setattr("harnessbridge.runtime.pi_utility.subprocess.run", fake_run)
+
+    result = runner.invoke(app, ["pi", "install", "npm:@foo/bar"])
+
+    assert result.exit_code == 0
+    assert captured["argv"] == ["pi", "install", "npm:@foo/bar"]
+
+
+def test_pi_install_dry_run_targets_active_harness_config_dir(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+    config_file = _write_cli_profiled_config(
+        tmp_path,
+        harness="pi",
+        profile="readonly",
+        profile_body="""
+        [harness.pi]
+        timeout = 300
+        """,
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "pi",
+            "install",
+            "--dry-run",
+            "npm:@foo/bar",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["environment"]["overlay"]["PI_CODING_AGENT_DIR"] == str(
+        tmp_path / "harnesses" / "pi"
+    )
+
+
+def test_pi_install_env_can_override_target_dir(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        lambda self: True,
+    )
+    custom_dir = tmp_path / "custom-pi-agent"
+
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "pi",
+            "install",
+            "--dry-run",
+            "--env",
+            f"PI_CODING_AGENT_DIR={custom_dir}",
+            "npm:@foo/bar",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["environment"]["overlay"]["PI_CODING_AGENT_DIR"] == str(custom_dir)
+    assert payload["environment"]["effective"]["PI_CODING_AGENT_DIR"] == str(custom_dir)
 
 
 def test_build_dry_run_payload_environment_precedence(monkeypatch) -> None:

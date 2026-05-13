@@ -131,6 +131,37 @@ def prepare_pi_list_models_command(
     )
 
 
+def prepare_pi_install_command(
+    *,
+    source: str,
+    local: bool,
+    config_file: str | None,
+    config_profile: str | None,
+    cwd: str | None,
+    env: dict[str, str] | None,
+) -> PreparedPiUtilityCommand:
+    runtime_context = resolve_runtime_context(
+        harness="pi",
+        cwd=cwd,
+        env=env,
+        config_profile=config_profile,
+        config_file=config_file,
+    )
+    harness = _require_pi_harness()
+    return _prepare_pi_utility_command(
+        utility_name="install",
+        runtime_context=runtime_context,
+        harness=harness,
+        extensions=runtime_context.extensions,
+        argv=harness.build_install_command(
+            source,
+            local=local,
+            extensions=runtime_context.extensions,
+        ),
+        harness_env=_pi_install_harness_env(runtime_context),
+    )
+
+
 def build_pi_utility_dry_run_payload(
     prepared: PreparedPiUtilityCommand,
 ) -> dict[str, object]:
@@ -191,9 +222,12 @@ def _prepare_pi_utility_command(
     harness: PiHarness,
     extensions: HarnessExtensions,
     argv: list[str],
+    harness_env: dict[str, str] | None = None,
 ) -> PreparedPiUtilityCommand:
-    harness_env = harness.config_env(
-        primary_config_root=runtime_context.primary_config_root
+    resolved_harness_env = (
+        harness_env
+        if harness_env is not None
+        else harness.config_env(primary_config_root=runtime_context.primary_config_root)
     )
     provider_env = harness.runtime_env(extensions=extensions)
     return PreparedPiUtilityCommand(
@@ -201,10 +235,23 @@ def _prepare_pi_utility_command(
         argv=argv,
         command_display=shlex.join(argv),
         cwd=runtime_context.runtime_config.cwd,
-        env=_build_child_env(runtime_context, harness_env, provider_env),
-        env_overlay=_build_env_overlay(runtime_context, harness_env, provider_env),
+        env=_build_child_env(runtime_context, resolved_harness_env, provider_env),
+        env_overlay=_build_env_overlay(
+            runtime_context,
+            resolved_harness_env,
+            provider_env,
+        ),
         runtime_context=runtime_context,
     )
+
+
+def _pi_install_harness_env(
+    runtime_context: ResolvedRuntimeContext,
+) -> dict[str, str]:
+    if runtime_context.primary_config_root is None:
+        return {}
+    harness_root = runtime_context.primary_config_root / "harnesses" / "pi"
+    return {"PI_CODING_AGENT_DIR": str(harness_root)}
 
 
 def _require_pi_harness() -> PiHarness:

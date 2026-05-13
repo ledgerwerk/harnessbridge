@@ -256,6 +256,34 @@ def test_pi_build_list_models_command_supports_provider() -> None:
     ]
 
 
+def test_pi_build_install_command_supports_npm_source() -> None:
+    harness = PiHarness()
+
+    assert harness.build_install_command("npm:@thesethrose/pi-zai-provider") == [
+        "pi",
+        "install",
+        "npm:@thesethrose/pi-zai-provider",
+    ]
+
+
+def test_pi_build_install_command_supports_project_local_flag() -> None:
+    harness = PiHarness()
+
+    assert harness.build_install_command("npm:@foo/bar", local=True) == [
+        "pi",
+        "install",
+        "npm:@foo/bar",
+        "-l",
+    ]
+
+
+def test_pi_build_install_command_rejects_blank_source() -> None:
+    harness = PiHarness()
+
+    with pytest.raises(LaunchError, match="install source"):
+        harness.build_install_command("   ")
+
+
 def test_pi_capabilities() -> None:
     capabilities = PiHarness().capabilities()
 

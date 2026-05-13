@@ -125,6 +125,24 @@ class PiHarness(BaseHarness):
             command.append(search)
         return command
 
+    def build_install_command(
+        self,
+        source: str,
+        *,
+        local: bool = False,
+        agent_name: str | None = None,
+        extensions: HarnessExtensions | None = None,
+    ) -> list[str]:
+        del extensions
+        self.require_no_agent_name(agent_name)
+        normalized_source = str(source).strip()
+        if not normalized_source:
+            raise LaunchError("PI install source must not be empty.")
+        command = [self.executable, "install", normalized_source]
+        if local:
+            command.append("-l")
+        return command
+
     def supports_structured_output(self) -> bool:
         return True
 

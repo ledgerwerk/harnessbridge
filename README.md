@@ -112,6 +112,7 @@ hbridge opencode run --disable-extensions "Fix tests"
 hbridge codex run --sandbox workspace-write "Fix tests"
 hbridge copilot run --permission-preset allow-all-tools "Fix tests"
 
+hbridge pi install npm:@thesethrose/pi-zai-provider
 hbridge pi interactive /login
 hbridge pi interactive "Read package.json" "What dependencies do we have?"
 hbridge pi list-models gpt
@@ -130,6 +131,16 @@ hbridge pi run --dry-run --provider openai --thinking high --tool shell --output
 ```
 
 > **Security note:** Dry-run output can include resolved environment values and provider settings. Redact secrets before sharing logs.
+
+Install a Pi package or extension through the native Pi package manager:
+
+```bash
+hbridge pi install npm:@thesethrose/pi-zai-provider
+hbridge pi interactive /login zai
+hbridge pi list-models glm
+```
+
+> **Security note:** Third-party Pi packages can execute code. Review package source before installing.
 
 Run with live progress and replayable artifacts:
 
