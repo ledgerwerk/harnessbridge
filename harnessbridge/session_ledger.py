@@ -112,6 +112,7 @@ def _session_row(result: RunResult, *, session_id: str) -> dict[str, Any]:
         "agent": result.resolved_agent_name,
         "variant": result.resolved_variant,
         "provider": _provider_name(result),
+        "metadata": result.metadata,
         "harnessbridge": {
             "version": get_version(),
             "command": list(result.command),
@@ -196,6 +197,7 @@ def _usage_row(result: RunResult, *, session_id: str) -> dict[str, Any] | None:
         },
         "usage_source": result.usage_source,
         "usage_raw": result.usage_raw,
+        "metadata": result.metadata,
         "dedup_key": f"harnessbridge:{session_id}:usage_0001",
     }
 
@@ -223,6 +225,7 @@ def _result_row(result: RunResult, *, session_id: str) -> dict[str, Any]:
         "stdout_truncated": result.stdout_truncated,
         "stderr_truncated": result.stderr_truncated,
         "native_session_cleanup": cleanup_payload,
+        "metadata": result.metadata,
     }
 
 

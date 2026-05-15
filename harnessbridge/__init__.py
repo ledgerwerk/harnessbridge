@@ -27,7 +27,15 @@ from harnessbridge.models import (
     TokenCost,
     TokenUsage,
 )
-from harnessbridge.requests import CapturePolicy, RunRequest, SessionPolicy
+from harnessbridge.requests import (
+    CapturePolicy,
+    ExtensionPolicy,
+    HarnessRunSpec,
+    RunRequest,
+    SessionPolicy,
+    ToolPolicy,
+    runtime_kwargs_from_spec,
+)
 from harnessbridge.runtime.contracts import (
     build_preview,
     prepare_run,
@@ -46,7 +54,9 @@ __all__ = [
     "BenchmarkMatrix",
     "CapturePolicy",
     "CodingWindow",
+    "ExtensionPolicy",
     "HarnessCapabilities",
+    "HarnessRunSpec",
     "CaptureStrategy",
     "HarnessClient",
     "HarnessbridgeSessionRef",
@@ -71,12 +81,14 @@ __all__ = [
     "StructuredOutputMode",
     "TokenCost",
     "TokenUsage",
+    "ToolPolicy",
     "UnsupportedCapabilityError",
     "UnsupportedHarnessError",
     "WindowResult",
     "build_preview",
     "prepare_run",
     "result_from_dict",
+    "runtime_kwargs_from_spec",
     "run_once",
     "run_stream",
 ]

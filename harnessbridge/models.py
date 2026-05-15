@@ -65,6 +65,33 @@ class TokenUsage:
     total_tokens: int | None = None
     cost: TokenCost | None = None
 
+    @property
+    def prompt_tokens(self) -> int | None:
+        return self.input_tokens
+
+    @property
+    def completion_tokens(self) -> int | None:
+        return self.output_tokens
+
+    @property
+    def cost_usd(self) -> float | None:
+        if self.cost is None:
+            return None
+        return self.cost.total
+
+    def to_prompt_completion_dict(self) -> dict[str, object]:
+        return {
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+            "cache_read_tokens": self.cache_read_tokens,
+            "cache_write_tokens": self.cache_write_tokens,
+            "total_tokens": self.total_tokens,
+            "cost_usd": self.cost_usd,
+            "prompt_tokens_reported": self.prompt_tokens is not None,
+            "completion_tokens_reported": self.completion_tokens is not None,
+        }
+
 
 @dataclass(slots=True, frozen=True)
 class AssistantFrame:
@@ -123,6 +150,7 @@ class RunResult:
     session_title: str | None = None
     session_cleanup: SessionCleanup | None = None
     provider_metadata: dict[str, object] | None = None
+    metadata: dict[str, object] | None = None
     terminal_event: RuntimeEventPayload | None = None
     assistant_frames: list[AssistantFrame] | None = None
     usage: TokenUsage | None = None
@@ -194,6 +222,14 @@ class RunResult:
         )
 
     @property
+    def failure_message(self) -> str | None:
+        if self.ok:
+            return None
+        if self.best_text is not None:
+            return f"{self.summary_line}: {self.best_text.rstrip()}"
+        return self.summary_line
+
+    @property
     def normalized_terminal_event(self) -> NormalizedEvent | None:
         return normalize_event(
             cast(dict[str, object] | None, self.terminal_event),
@@ -228,9 +264,7 @@ class RunResult:
             return self
         from harnessbridge.errors import HarnessError
 
-        message = self.summary_line
-        if self.best_text is not None:
-            message = f"{message}: {self.best_text.rstrip()}"
+        message = self.failure_message or self.summary_line
         raise HarnessError(message)
 
 

@@ -29,6 +29,7 @@ def launch_error_result(
     stdout_transcript_path: str | None = None,
     stderr_transcript_path: str | None = None,
     event_transcript_path: str | None = None,
+    metadata: dict[str, object] | None = None,
     read_roots: list[str] | None = None,
     write_roots: list[str] | None = None,
 ) -> RunResult:
@@ -50,6 +51,7 @@ def launch_error_result(
         stderr=str(error),
         done_file=done_file,
         final_message=None,
+        metadata=metadata,
         terminal_event=None,
         event_count=0,
         stdout_bytes=0,

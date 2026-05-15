@@ -128,6 +128,9 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
             session_title=data.get("session_title"),
             session_cleanup=session_cleanup,
             provider_metadata=data.get("provider_metadata"),
+            metadata=(
+                data.get("metadata") if isinstance(data.get("metadata"), dict) else None
+            ),
             terminal_event=data.get("terminal_event"),
             assistant_frames=assistant_frames,
             usage=usage,

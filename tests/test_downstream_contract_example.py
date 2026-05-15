@@ -62,6 +62,12 @@ def test_downstream_can_type_usage_without_internal_imports(
         or isinstance(usage.total_tokens, int)
     )
     assert usage is None or usage.cost is None or isinstance(usage.cost.total, float)
+    assert usage is None or usage.prompt_tokens is None or isinstance(
+        usage.prompt_tokens, int
+    )
+    assert usage is None or usage.completion_tokens is None or isinstance(
+        usage.completion_tokens, int
+    )
 
 
 def test_downstream_can_configure_runner_without_internal_imports() -> None:

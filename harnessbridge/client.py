@@ -13,7 +13,7 @@ from harnessbridge.models import (
     RunStreamItem,
     SessionMode,
 )
-from harnessbridge.requests import RunRequest
+from harnessbridge.requests import HarnessRunSpec, RunRequest, runtime_kwargs_from_spec
 from harnessbridge.runtime._internal_supervisor import (
     build_preview,
     run_once,
@@ -40,6 +40,29 @@ class HarnessClient:
     _session_manager: SessionManager | None = field(
         default=None, init=False, repr=False
     )
+    _spec_runtime_overrides: dict[str, Any] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    @classmethod
+    def from_spec(cls, spec: HarnessRunSpec) -> HarnessClient:
+        mapped = runtime_kwargs_from_spec(spec)
+        init_kwargs: dict[str, Any] = {}
+        for key in (
+            "harness",
+            "cwd",
+            "session_mode",
+            "model",
+            "variant",
+            "agent_name",
+            "timeout",
+            "config_profile",
+        ):
+            if key in mapped:
+                init_kwargs[key] = mapped.pop(key)
+        client = cls(**init_kwargs)
+        object.__setattr__(client, "_spec_runtime_overrides", mapped)
+        return client
 
     def run(
         self,
@@ -53,7 +76,7 @@ class HarnessClient:
             overrides["thread_file"] = thread_file
         if thread_max_chars is not None:
             overrides["thread_max_chars"] = thread_max_chars
-        kwargs = self._build_kwargs(prompt, overrides)
+        kwargs = self._build_kwargs(prompt, overrides, include_metadata=True)
         return run_once(**kwargs)
 
     def stream(
@@ -68,7 +91,7 @@ class HarnessClient:
             overrides["thread_file"] = thread_file
         if thread_max_chars is not None:
             overrides["thread_max_chars"] = thread_max_chars
-        kwargs = self._build_kwargs(prompt, overrides)
+        kwargs = self._build_kwargs(prompt, overrides, include_metadata=True)
         return run_stream(**kwargs)
 
     def preview(
@@ -83,7 +106,7 @@ class HarnessClient:
             overrides["thread_file"] = thread_file
         if thread_max_chars is not None:
             overrides["thread_max_chars"] = thread_max_chars
-        kwargs = self._build_kwargs(prompt, overrides)
+        kwargs = self._build_kwargs(prompt, overrides, include_metadata=False)
         return build_preview(**kwargs)
 
     @property
@@ -100,6 +123,8 @@ class HarnessClient:
         self,
         prompt: str | RunRequest,
         overrides: dict[str, Any],
+        *,
+        include_metadata: bool,
     ) -> dict[str, Any]:
         if isinstance(prompt, RunRequest):
             request = prompt
@@ -122,6 +147,9 @@ class HarnessClient:
             "env": self.env,
             "config_profile": self.config_profile,
         }
+        kwargs.update(self._spec_runtime_overrides)
+        if not include_metadata:
+            kwargs.pop("metadata", None)
 
         if request is not None:
             if request.session is not None:
@@ -149,6 +177,10 @@ class HarnessClient:
                 roots = tuple(str(path) for path in request.workspace_roots)
                 kwargs["read_roots"] = roots
                 kwargs["write_roots"] = roots
+            if include_metadata and request.metadata:
+                kwargs["metadata"] = dict(request.metadata)
 
         kwargs.update(overrides)
+        if not include_metadata:
+            kwargs.pop("metadata", None)
         return kwargs

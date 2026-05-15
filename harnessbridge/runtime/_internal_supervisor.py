@@ -321,6 +321,7 @@ def _execute_run(  # noqa: C901
     on_stdout_line: Callable[[str], None] | None = None,
     on_stderr_line: Callable[[str], None] | None = None,
     on_event: Callable[[RuntimeEventPayload, str], None] | None = None,
+    metadata: dict[str, object] | None = None,
 ) -> Iterator[RunStreamItem]:
     started_at = datetime.now(timezone.utc)
     selected_harness = harness or "unknown"
@@ -351,6 +352,7 @@ def _execute_run(  # noqa: C901
         final_prompt=final_prompt,
         run_cwd=run_cwd,
     )
+    request_metadata = dict(metadata) if metadata else None
     prompt_hash_value = _prompt_hash(execution_context.final_prompt)
     resolved_session_id: str | None = None
     resolved_session_title: str | None = None
@@ -631,6 +633,7 @@ def _execute_run(  # noqa: C901
                 stderr_transcript_path=stderr_transcript_path,
                 event_transcript_path=event_transcript_path,
                 prompt_hash=prompt_hash_value,
+                metadata=request_metadata,
                 read_roots=(
                     list(prepared.resolved_read_roots)
                     if prepared is not None and prepared.resolved_read_roots
@@ -738,6 +741,7 @@ def _execute_run(  # noqa: C901
                     stderr_transcript_path=stderr_transcript_path,
                     event_transcript_path=event_transcript_path,
                     prompt_hash=prompt_hash_value,
+                    metadata=request_metadata,
                     read_roots=(
                         list(prepared.resolved_read_roots)
                         if prepared is not None and prepared.resolved_read_roots
@@ -801,6 +805,7 @@ def _execute_run(  # noqa: C901
                 stderr_transcript_path=stderr_transcript_path,
                 event_transcript_path=event_transcript_path,
                 prompt_hash=prompt_hash_value,
+                metadata=request_metadata,
                 read_roots=(
                     list(prepared.resolved_read_roots)
                     if prepared is not None and prepared.resolved_read_roots
@@ -1003,6 +1008,7 @@ def _execute_run(  # noqa: C901
         session_title=resolved_session_title,
         session_cleanup=session_cleanup,
         provider_metadata=provider_metadata_payload,
+        metadata=request_metadata,
         terminal_event=collected.terminal_event,
         assistant_frames=collected.assistant_frames,
         usage=collected.usage,
@@ -1218,6 +1224,7 @@ def run_once(
     on_stdout_line: Callable[[str], None] | None = None,
     on_stderr_line: Callable[[str], None] | None = None,
     on_event: Callable[[RuntimeEventPayload, str], None] | None = None,
+    metadata: dict[str, object] | None = None,
 ) -> RunResult:
     final_result: RunResult | None = None
     for item in _execute_run(
@@ -1288,6 +1295,7 @@ def run_once(
         on_stdout_line=on_stdout_line,
         on_stderr_line=on_stderr_line,
         on_event=on_event,
+        metadata=metadata,
     ):
         if item.kind == "result" and item.result is not None:
             final_result = item.result
@@ -1363,6 +1371,7 @@ def run_stream(
     stderr_transcript_path: str | None = None,
     event_transcript_path: str | None = None,
     live_output: bool = False,
+    metadata: dict[str, object] | None = None,
 ) -> Iterator[RunStreamItem]:
     yield from _execute_run(
         prompt=prompt,
@@ -1429,6 +1438,7 @@ def run_stream(
         stderr_transcript_path=stderr_transcript_path,
         event_transcript_path=event_transcript_path,
         live_output=live_output,
+        metadata=metadata,
     )
 
 

@@ -22,7 +22,13 @@ from harnessbridge.models import (
     TokenCost,
     TokenUsage,
 )
-from harnessbridge.requests import RunRequest
+from harnessbridge.requests import (
+    ExtensionPolicy,
+    HarnessRunSpec,
+    RunRequest,
+    ToolPolicy,
+    runtime_kwargs_from_spec,
+)
 
 EXPECTED_RUN_RESULT_KEYS = [
     "harness",
@@ -44,6 +50,7 @@ EXPECTED_RUN_RESULT_KEYS = [
     "session_title",
     "session_cleanup",
     "provider_metadata",
+    "metadata",
     "terminal_event",
     "assistant_frames",
     "usage",
@@ -117,6 +124,11 @@ def _fully_populated_result() -> RunResult:
         warning="cleanup warning",
     )
     result.provider_metadata = {"provider": "github-copilot", "temperature": 0.2}
+    result.metadata = {
+        "orchestrator": "agentroom",
+        "room_id": "room-123",
+        "participant_id": "reviewer",
+    }
     result.terminal_event = {"type": "turn.completed", "message": "done"}
     result.assistant_frames = [
         AssistantFrame(
@@ -328,6 +340,7 @@ def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
         "session_title",
         "session_cleanup",
         "provider_metadata",
+        "metadata",
         "terminal_event",
         "assistant_frames",
         "usage",
@@ -412,6 +425,41 @@ def test_run_result_raise_for_status_raises_public_error() -> None:
         result.raise_for_status()
 
 
+def test_run_result_failure_message_uses_summary_when_no_output() -> None:
+    result = _sample_result()
+    result.status = RunStatus.FAILED
+    result.stdout = None
+    result.stderr = None
+    result.final_message = None
+
+    assert result.failure_message == "codex  failed  1.5s  via process_exit"
+
+
+def test_token_usage_compatibility_properties_and_export() -> None:
+    usage = TokenUsage(
+        input_tokens=11,
+        output_tokens=5,
+        reasoning_tokens=2,
+        total_tokens=18,
+        cost=TokenCost(total=0.42),
+    )
+
+    assert usage.prompt_tokens == 11
+    assert usage.completion_tokens == 5
+    assert usage.cost_usd == 0.42
+    assert usage.to_prompt_completion_dict() == {
+        "prompt_tokens": 11,
+        "completion_tokens": 5,
+        "reasoning_tokens": 2,
+        "cache_read_tokens": None,
+        "cache_write_tokens": None,
+        "total_tokens": 18,
+        "cost_usd": 0.42,
+        "prompt_tokens_reported": True,
+        "completion_tokens_reported": True,
+    }
+
+
 def test_run_result_normalized_events() -> None:
     result = _sample_result()
     timestamp = datetime(2026, 4, 16, tzinfo=timezone.utc)
@@ -484,3 +532,93 @@ def test_harness_client_rejects_run_request_session_field() -> None:
 
     with pytest.raises(LaunchError, match="RunRequest.session is reserved"):
         client.run(RunRequest(prompt="fix tests", session="session-123"))
+
+
+def test_harness_client_run_request_metadata_propagates_to_run_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(*, prompt: str, **kwargs: object) -> RunResult:
+        captured["prompt"] = prompt
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr("harnessbridge.client.run_once", fake_run_once)
+
+    client = HarnessClient(harness="pi")
+    client.run(
+        RunRequest(
+            prompt="fix tests",
+            metadata={"room_id": "room-123", "participant_id": "reviewer"},
+        )
+    )
+
+    assert captured["metadata"] == {"room_id": "room-123", "participant_id": "reviewer"}
+
+
+def test_runtime_kwargs_from_spec_maps_provider_neutral_fields() -> None:
+    mapped = runtime_kwargs_from_spec(
+        HarnessRunSpec(
+            harness="pi",
+            profile="review",
+            model="gpt-5",
+            provider="openai",
+            thinking="high",
+            allow_tools=False,
+            allow_extensions=True,
+            tool_policy=ToolPolicy(enabled=False),
+            extension_policy=ExtensionPolicy(enabled=False),
+            timeout=45,
+            cwd=Path("/tmp/work"),
+            session_mode="harnessbridge",
+            metadata={"room_id": "room-123"},
+            provider_options={"pi_offline": True},
+        )
+    )
+
+    assert mapped["harness"] == "pi"
+    assert mapped["model"] == "gpt-5"
+    assert mapped["config_profile"] == "review"
+    assert mapped["pi_provider"] == "openai"
+    assert mapped["pi_thinking"] == "high"
+    assert mapped["pi_no_tools"] is True
+    assert mapped["disable_extensions"] is True
+    assert mapped["timeout"] == 45
+    assert mapped["cwd"] == "/tmp/work"
+    assert mapped["session_mode"] == "harnessbridge"
+    assert mapped["metadata"] == {"room_id": "room-123"}
+    assert mapped["pi_offline"] is True
+
+
+def test_harness_client_from_spec_applies_mapped_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(*, prompt: str, **kwargs: object) -> RunResult:
+        captured["prompt"] = prompt
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr("harnessbridge.client.run_once", fake_run_once)
+
+    client = HarnessClient.from_spec(
+        HarnessRunSpec(
+            harness="copilot",
+            profile="strict",
+            model="gpt-5",
+            allow_extensions=False,
+            tool_policy=ToolPolicy(allow=("bash",), deny=("write",)),
+            metadata={"room_id": "room-123"},
+        )
+    )
+    client.run("fix tests")
+
+    assert captured["harness"] == "copilot"
+    assert captured["config_profile"] == "strict"
+    assert captured["copilot_permission_preset"] == "strict"
+    assert captured["disable_extensions"] is True
+    assert captured["copilot_allow_tools"] == ("bash",)
+    assert captured["copilot_deny_tools"] == ("write",)
+    assert captured["metadata"] == {"room_id": "room-123"}

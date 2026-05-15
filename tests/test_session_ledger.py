@@ -34,6 +34,7 @@ def _sample_result() -> RunResult:
         resolved_agent_name="review",
         resolved_variant="high",
         resolved_session_mode="harnessbridge",
+        metadata={"room_id": "room-123", "participant_id": "reviewer"},
         resolved_config_files=["/tmp/project/.harnessbridge/config.toml"],
         resolved_primary_config_root="/tmp/project/.harnessbridge",
         prompt_hash="abc12345deadbeef",
@@ -80,10 +81,13 @@ def test_write_run_session_ledger_writes_usage_for_harnessbridge_runs(
     ]
     assert rows[0]["schema"] == "harnessbridge.session.v1"
     assert rows[0]["id"] == ref.id
+    assert rows[0]["metadata"] == {"room_id": "room-123", "participant_id": "reviewer"}
     assert rows[1]["content"] == "fix tests"
     assert rows[2]["content"] == "done"
     assert rows[3]["tokens"]["total"] == 16
+    assert rows[3]["metadata"] == {"room_id": "room-123", "participant_id": "reviewer"}
     assert rows[4]["status"] == "succeeded"
+    assert rows[4]["metadata"] == {"room_id": "room-123", "participant_id": "reviewer"}
 
     index_rows = [
         json.loads(line)
