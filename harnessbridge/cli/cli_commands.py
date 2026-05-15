@@ -200,7 +200,7 @@ def commands_test_command(
             raise LaunchError(f"Unknown slash command '/{name}'.")
         invocation = "/" + name
         if args:
-            invocation += " " + " ".join(shlex.quote(item) for item in args)
+            invocation += " " + shlex.join(args)
         expanded = expand_slash_commands(invocation + "\n", command_files=command_files)
         payload = _expanded_payload(text=invocation, expanded=expanded)
         payload["kind"] = "command_test"

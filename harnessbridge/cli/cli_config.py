@@ -287,7 +287,7 @@ def config_init_command(
         bool,
         typer.Option(
             "--global",
-            help="Scaffold the default global config root under" " ~/.harnessbridge.",
+            help="Scaffold the default global config root under ~/.harnessbridge.",
         ),
     ] = False,
     project: Annotated[

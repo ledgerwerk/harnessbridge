@@ -130,7 +130,7 @@ def cleanup_native_session_for_harnessbridge_mode(
                 performed=True,
                 deleted=False,
                 warning=(
-                    "failed to delete OpenCode session " f"{resolved_session_id}: {exc}"
+                    f"failed to delete OpenCode session {resolved_session_id}: {exc}"
                 ),
             )
         return SessionCleanup(
@@ -164,9 +164,7 @@ def cleanup_native_session_for_harnessbridge_mode(
             mode=session_mode,
             performed=True,
             deleted=False,
-            warning=(
-                "failed to delete Copilot session " f"{resolved_session_id}: {exc}"
-            ),
+            warning=(f"failed to delete Copilot session {resolved_session_id}: {exc}"),
         )
     return SessionCleanup(
         requested=True,

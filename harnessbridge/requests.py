@@ -99,11 +99,16 @@ def _apply_provider_profile_mapping(
     kwargs: dict[str, Any],
 ) -> None:
     provider_profile = spec.provider_profile
-    if provider_profile is None and spec.profile and harness in {
-        "codex",
-        "copilot",
-        "custom",
-    }:
+    if (
+        provider_profile is None
+        and spec.profile
+        and harness
+        in {
+            "codex",
+            "copilot",
+            "custom",
+        }
+    ):
         provider_profile = spec.profile
     if not provider_profile:
         return
@@ -118,9 +123,8 @@ def _apply_provider_profile_mapping(
 def _apply_extension_policy(spec: HarnessRunSpec, *, kwargs: dict[str, Any]) -> None:
     if isinstance(spec.allow_extensions, bool):
         kwargs["disable_extensions"] = not spec.allow_extensions
-    if (
-        spec.extension_policy is not None
-        and isinstance(spec.extension_policy.enabled, bool)
+    if spec.extension_policy is not None and isinstance(
+        spec.extension_policy.enabled, bool
     ):
         kwargs["disable_extensions"] = not spec.extension_policy.enabled
 
