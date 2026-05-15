@@ -1255,6 +1255,7 @@ def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
     assert (config_root / "profiles" / "readonly.toml").exists()
     assert (config_root / "profiles" / "review.toml").exists()
     assert (config_root / "templates").is_dir()
+    assert (config_root / "prompts").is_dir()
     assert (config_root / "commands").is_dir()
     dry_run = runner.invoke(
         app,
@@ -1356,6 +1357,7 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
     assert payload["harness"]["provider_settings"]["permission_json"] == "<set>"
     assert payload["command"]["display"].startswith("opencode run")
     assert payload["prepared"]["expanded_commands"][0]["name"] == "review"
+    assert payload["prompt"]["arguments"] == []
     assert payload["prompt"]["final_text"] == "wrapped prompt"
     assert payload["prompt"]["estimated_tokens"] == 42
 
@@ -1543,6 +1545,135 @@ def test_commands_list_and_show_use_resolved_command_definitions(tmp_path) -> No
     assert "Agent: review" in show_result.stdout
     assert "Body:" in show_result.stdout
     assert "Review:" in show_result.stdout
+
+
+def test_prompts_list_and_show_use_prompt_metadata(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
+    config_file.write_text("", encoding="utf-8")
+    (prompts_dir / "coverage.md").write_text(
+        "\n".join(
+            [
+                "---",
+                "description: Increase unit test coverage",
+                "argument-hint: <count>",
+                "---",
+                "Increase coverage by adding $1 tests.",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    list_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "prompts", "list"],
+    )
+    show_result = runner.invoke(
+        app,
+        ["--config-file", str(config_file), "prompts", "show", "coverage"],
+    )
+    json_result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "prompts",
+            "show",
+            "coverage",
+        ],
+    )
+
+    assert list_result.exit_code == 0
+    assert "/coverage <count> — Increase unit test coverage" in list_result.stdout
+    assert show_result.exit_code == 0
+    assert "Description: Increase unit test coverage" in show_result.stdout
+    assert "Argument hint: <count>" in show_result.stdout
+    assert "Body:" in show_result.stdout
+    assert json_result.exit_code == 0
+    payload = json.loads(json_result.stdout)
+    assert payload["argument_hint"] == "<count>"
+    assert payload["source_kind"] == "prompt"
+
+
+def test_prompts_add_writes_project_prompt_file(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "prompts",
+            "add",
+            "coverage",
+            "--project",
+            "--description",
+            "Increase unit test coverage",
+            "--argument-hint",
+            "<count>",
+            "--body",
+            "Increase coverage by adding $1 tests.",
+        ],
+    )
+
+    prompt_path = tmp_path / ".harnessbridge" / "prompts" / "coverage.md"
+
+    assert result.exit_code == 0
+    assert prompt_path.exists()
+    assert prompt_path.read_text(encoding="utf-8") == (
+        "---\n"
+        "description: Increase unit test coverage\n"
+        "argument-hint: <count>\n"
+        "---\n"
+        "\n"
+        "Increase coverage by adding $1 tests.\n"
+    )
+
+
+def test_pi_run_dry_run_applies_top_level_prompt_args(tmp_path) -> None:
+    config_file = tmp_path / "config.toml"
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
+    config_file.write_text("", encoding="utf-8")
+    (prompts_dir / "coverage.md").write_text(
+        "\n".join(
+            [
+                "---",
+                "description: Increase unit test coverage",
+                "argument-hint: <count>",
+                "---",
+                "Increase coverage by adding $1 tests.",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "--config-file",
+            str(config_file),
+            "--output",
+            "json",
+            "pi",
+            "run",
+            "--dry-run",
+            "--arg",
+            "1",
+            "/coverage",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["prompt"]["arguments"] == ["1"]
+    assert payload["prompt"]["final_text"].startswith(
+        "Increase coverage by adding 1 tests."
+    )
+    assert payload["prepared"]["expanded_commands"][0]["args"] == ["1"]
 
 
 def test_commands_list_json_output(tmp_path) -> None:

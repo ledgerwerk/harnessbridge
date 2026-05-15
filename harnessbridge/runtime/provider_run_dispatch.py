@@ -250,6 +250,7 @@ def dispatch_provider_run(
     *,
     base: CLIOptions,
     prompt: str | None,
+    prompt_args: tuple[str, ...] = (),
     harness: str,
     common: CommonRunCliValues,
     provider: ProviderRunCliValues | None,
@@ -260,6 +261,16 @@ def dispatch_provider_run(
     options = merge_common_run_cli_values(base, harness=harness, values=common)
     options = merge_provider_cli_values(options, provider)
     if common.dry_run:
-        dry_run_with_options(options, prompt_text=prompt_text, harness=harness)
+        dry_run_with_options(
+            options,
+            prompt_text=prompt_text,
+            prompt_args=prompt_args,
+            harness=harness,
+        )
         return
-    run_prompt_with_options(options, prompt_text=prompt_text, harness=harness)
+    run_prompt_with_options(
+        options,
+        prompt_text=prompt_text,
+        prompt_args=prompt_args,
+        harness=harness,
+    )

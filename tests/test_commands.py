@@ -41,6 +41,32 @@ def test_load_command_definition_parses_restricted_frontmatter(tmp_path: Path) -
     assert definition.body == "Review these files:\n$@\n"
 
 
+def test_load_command_definition_infers_description_from_body(tmp_path: Path) -> None:
+    command_file = tmp_path / "coverage.md"
+    command_file.write_text(
+        "Increase coverage by adding $1 tests.\n",
+        encoding="utf-8",
+    )
+
+    definition = load_command_definition(command_file)
+
+    assert definition.description == "Increase coverage by adding $1 tests."
+    assert definition.body == "Increase coverage by adding $1 tests.\n"
+
+
+def test_load_command_definition_parses_argument_hint(tmp_path: Path) -> None:
+    command_file = tmp_path / "review.md"
+    command_file.write_text(
+        "---\nargument-hint: \"<PR-URL>\"\n---\nReview $1\n",
+        encoding="utf-8",
+    )
+
+    definition = load_command_definition(command_file)
+
+    assert definition.description == "Review $1"
+    assert definition.argument_hint == "<PR-URL>"
+
+
 def test_load_command_definition_rejects_unknown_frontmatter_key(
     tmp_path: Path,
 ) -> None:
@@ -95,6 +121,35 @@ def test_discover_commands_respects_layer_precedence(tmp_path: Path) -> None:
     assert definition.source_path == (explicit_root / "commands" / "test.md").resolve()
 
 
+def test_discover_prompts_directory_overrides_commands_directory(
+    tmp_path: Path,
+) -> None:
+    commands_dir = tmp_path / "commands"
+    prompts_dir = tmp_path / "prompts"
+    commands_dir.mkdir()
+    prompts_dir.mkdir()
+    (commands_dir / "review.md").write_text(
+        "---\ndescription: old\n---\nold\n",
+        encoding="utf-8",
+    )
+    (prompts_dir / "review.md").write_text(
+        "---\ndescription: new\nargument-hint: \"<path>\"\n---\nnew\n",
+        encoding="utf-8",
+    )
+    merged_config = merge_config_layers(
+        [ConfigLayer("project", tmp_path, tmp_path / "config.toml", {})],
+        primary_root=tmp_path,
+    )
+
+    definition = resolve_command("review", merged_config=merged_config)
+
+    assert definition is not None
+    assert definition.description == "new"
+    assert definition.argument_hint == "<path>"
+    assert definition.source_kind == "prompt"
+    assert definition.source_path == (prompts_dir / "review.md").resolve()
+
+
 def test_expand_slash_commands_supports_placeholders_and_escape(tmp_path: Path) -> None:
     commands_dir = tmp_path / "commands"
     commands_dir.mkdir()
@@ -135,6 +190,66 @@ def test_expand_slash_commands_supports_placeholders_and_escape(tmp_path: Path) 
     assert expanded.invocations[0].args == ("one.py", "two.py")
 
 
+def test_expand_slash_commands_supports_argument_slices(tmp_path: Path) -> None:
+    command_file = tmp_path / "coverage.md"
+    command_file.write_text(
+        (
+            "---\n"
+            "description: coverage\n"
+            "---\n"
+            "All: $ARGUMENTS\n"
+            "Tail: ${@:2}\n"
+            "One: ${@:2:1}\n"
+        ),
+        encoding="utf-8",
+    )
+
+    expanded = expand_slash_commands(
+        "/coverage a b c\n",
+        command_files={"coverage": command_file},
+    )
+
+    assert expanded.text == "All: a b c\nTail: b c\nOne: b\n"
+
+
+def test_expand_slash_commands_applies_external_prompt_args_to_top_level(
+    tmp_path: Path,
+) -> None:
+    command_file = tmp_path / "coverage.md"
+    command_file.write_text(
+        "---\ndescription: coverage\n---\nIncrease coverage by adding $1 tests.\n",
+        encoding="utf-8",
+    )
+
+    expanded = expand_slash_commands(
+        "/coverage\n",
+        command_files={"coverage": command_file},
+        prompt_args=("1",),
+    )
+
+    assert expanded.text == "Increase coverage by adding 1 tests.\n"
+    assert expanded.invocations[0].args == ("1",)
+
+
+def test_expand_slash_commands_prefers_inline_args_over_external_prompt_args(
+    tmp_path: Path,
+) -> None:
+    command_file = tmp_path / "coverage.md"
+    command_file.write_text(
+        "---\ndescription: coverage\n---\nIncrease coverage by adding $1 tests.\n",
+        encoding="utf-8",
+    )
+
+    expanded = expand_slash_commands(
+        "/coverage 2\n",
+        command_files={"coverage": command_file},
+        prompt_args=("1",),
+    )
+
+    assert expanded.text == "Increase coverage by adding 2 tests.\n"
+    assert expanded.invocations[0].args == ("2",)
+
+
 def test_expand_slash_commands_detects_cycles(tmp_path: Path) -> None:
     commands_dir = tmp_path / "commands"
     commands_dir.mkdir()
@@ -172,3 +287,17 @@ def test_discover_commands_rejects_invalid_filename(tmp_path: Path) -> None:
 
     with pytest.raises(LaunchError, match="Invalid command filename"):
         discover_commands(merged_config)
+
+
+def test_expand_slash_commands_rejects_invalid_argument_slice(tmp_path: Path) -> None:
+    command_file = tmp_path / "coverage.md"
+    command_file.write_text(
+        "---\ndescription: coverage\n---\nBad: ${@:0}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(LaunchError, match="Invalid argument slice placeholder"):
+        expand_slash_commands(
+            "/coverage a b c\n",
+            command_files={"coverage": command_file},
+        )

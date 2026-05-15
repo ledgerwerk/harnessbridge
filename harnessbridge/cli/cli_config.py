@@ -109,6 +109,7 @@ CONFIG_INIT_DIRS = (
     "harnesses/code",
     "harnesses/pi",
     "templates",
+    "prompts",
     "commands",
 )
 TRACE_FIELDS = (

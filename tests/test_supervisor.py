@@ -836,6 +836,32 @@ def test_prepare_run_expands_slash_commands_before_done_file_suffix(
     assert [invocation.name for invocation in prepared.expanded_commands] == ["test"]
 
 
+def test_prepare_run_applies_external_prompt_args_to_top_level_slash_commands(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
+    (prompts_dir / "coverage.md").write_text(
+        "---\ndescription: coverage\n---\nIncrease coverage by adding $1 tests.\n",
+        encoding="utf-8",
+    )
+
+    prepared = prepare_run(
+        prompt="/coverage",
+        prompt_args=("1",),
+        config_file=str(config_file),
+    )
+
+    assert prepared.prompt_after_command_expansion == (
+        "Increase coverage by adding 1 tests.\n"
+    )
+    assert prepared.prompt_args == ("1",)
+    assert prepared.expanded_commands[0].args == ("1",)
+
+
 def test_prepare_run_wraps_thread_after_command_expansion_before_done_file_suffix(
     fake_harness: None,
     tmp_path: Path,
@@ -965,6 +991,31 @@ def test_build_dry_run_payload_includes_thread_metadata(
         "included_chars": 4,
         "truncated": True,
     }
+
+
+def test_build_dry_run_payload_includes_prompt_arguments(
+    fake_harness: None,
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.toml"
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
+    config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
+    (prompts_dir / "coverage.md").write_text(
+        "---\ndescription: coverage\n---\nIncrease coverage by adding $1 tests.\n",
+        encoding="utf-8",
+    )
+
+    prepared = prepare_run(
+        harness="codex",
+        prompt="/coverage",
+        prompt_args=("1",),
+        config_file=str(config_file),
+    )
+    payload = build_dry_run_payload(prepared, original_prompt="/coverage")
+
+    assert payload["prompt"]["arguments"] == ["1"]
+    assert payload["prepared"]["expanded_commands"][0]["args"] == ["1"]
 
 
 def test_build_dry_run_payload_includes_session_ledger_config(
@@ -1392,6 +1443,7 @@ def test_build_preview_records_expanded_commands(
     assert preview.prompt_after_template == "/review harnessbridge/cli.py"
     assert preview.prompt_after_command_expansion == "Review:\nharnessbridge/cli.py\n"
     assert [invocation.name for invocation in preview.expanded_commands] == ["review"]
+    assert preview.prompt_arguments == ()
     assert preview.resolved_agent_name == "review"
 
 

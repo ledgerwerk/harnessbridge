@@ -53,6 +53,23 @@ dry-run, and a live run with artifacts.
    Redact secrets before sharing logs.
 
 
+Reusable slash prompts
+----------------------
+
+Prompt files now live under ``prompts/`` by preference, while legacy
+``commands/`` files still resolve for compatibility.
+
+.. code-block:: bash
+
+   mkdir -p ~/.harnessbridge/prompts
+   cp examples/prompts/coverage.md ~/.harnessbridge/prompts/coverage.md
+
+   hbridge prompts list
+   hbridge prompts show coverage
+   hbridge prompts test coverage 1
+   hbridge pi run --dry-run "/coverage" --arg 1
+
+
 Provider-specific CLI examples
 -------------------------------
 

@@ -13,11 +13,13 @@ if TYPE_CHECKING:
 
 _ALLOWED_FRONTMATTER_KEYS: Final = {
     "description",
+    "argument-hint",
     "harness",
     "agent",
     "model",
     "variant",
 }
+_SLICE_RE = re.compile(r"\$\{@:(?P<start>[1-9][0-9]*)(?::(?P<length>[0-9]+))?\}")
 _COMMAND_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _COMMAND_LINE_PATTERN = re.compile(
     r"^(?P<indent>[ \t]*)"
@@ -39,11 +41,13 @@ class CommandDefinition:
     name: str
     description: str
     body: str
+    argument_hint: str | None = None
     harness: str | None = None
     agent: str | None = None
     model: str | None = None
     variant: str | None = None
     source_path: Path | None = None
+    source_kind: str = "command"
 
 
 @dataclass(slots=True, frozen=True)
@@ -74,14 +78,15 @@ def discover_command_files(
 ) -> dict[str, Path]:
     discovered: dict[str, Path] = {}
     for layer in layers:
-        commands_dir = layer.root / "commands"
-        if not commands_dir.exists():
-            continue
-        if not commands_dir.is_dir():
-            raise LaunchError(f"Command root is not a directory: {commands_dir}")
-        for path in sorted(commands_dir.glob("*.md")):
-            name = validate_command_name(path.stem, source_path=path)
-            discovered[name] = path.resolve()
+        for directory_name in ("commands", "prompts"):
+            commands_dir = layer.root / directory_name
+            if not commands_dir.exists():
+                continue
+            if not commands_dir.is_dir():
+                raise LaunchError(f"Command root is not a directory: {commands_dir}")
+            for path in sorted(commands_dir.glob("*.md")):
+                name = validate_command_name(path.stem, source_path=path)
+                discovered[name] = path.resolve()
     return discovered
 
 
@@ -123,17 +128,29 @@ def load_command_definition(path: Path) -> CommandDefinition:
         raise LaunchError(
             f"Failed to read command file {resolved_path}: {exc}"
         ) from exc
-    return _parse_command_definition(name, text, source_path=resolved_path)
+    return _parse_command_definition(
+        name,
+        text,
+        source_path=resolved_path,
+        source_kind=_source_kind_for_path(resolved_path),
+    )
 
 
 def expand_slash_commands(
     text: str,
     *,
     command_files: dict[str, Path],
+    prompt_args: tuple[str, ...] = (),
     max_depth: int = 10,
 ) -> ExpandedCommandsResult:
     registry = _CommandRegistry(command_files)
-    return _expand_text(text, registry=registry, stack=(), max_depth=max_depth)
+    return _expand_text(
+        text,
+        registry=registry,
+        stack=(),
+        prompt_args=prompt_args,
+        max_depth=max_depth,
+    )
 
 
 def validate_command_name(name: str, *, source_path: Path | None = None) -> str:
@@ -191,6 +208,7 @@ def command_definition_payload(definition: CommandDefinition) -> dict[str, objec
         "name": definition.name,
         "description": definition.description,
         "body": definition.body,
+        "argument_hint": definition.argument_hint,
         "harness": definition.harness,
         "agent": definition.agent,
         "model": definition.model,
@@ -198,6 +216,7 @@ def command_definition_payload(definition: CommandDefinition) -> dict[str, objec
         "source_path": (
             str(definition.source_path) if definition.source_path is not None else None
         ),
+        "source_kind": definition.source_kind,
     }
 
 
@@ -206,13 +225,180 @@ def _parse_command_definition(
     text: str,
     *,
     source_path: Path | None,
+    source_kind: str,
 ) -> CommandDefinition:
     source_text = _display_path(source_path)
+    values, body = _parse_frontmatter(name, text, source_text=source_text)
+    description = values.get("description") or _infer_description(body)
+    if description is None:
+        raise LaunchError(f"Command '/{name}' from {source_text} is missing a body.")
+    return CommandDefinition(
+        name=name,
+        description=description,
+        body=body,
+        argument_hint=values.get("argument-hint"),
+        harness=values.get("harness"),
+        agent=values.get("agent"),
+        model=values.get("model"),
+        variant=values.get("variant"),
+        source_path=source_path,
+        source_kind=source_kind,
+    )
+
+
+def _strip_quotes(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        return value[1:-1]
+    return value
+
+
+def _expand_text(
+    text: str,
+    *,
+    registry: _CommandRegistry,
+    stack: tuple[str, ...],
+    prompt_args: tuple[str, ...],
+    max_depth: int,
+) -> ExpandedCommandsResult:
+    output: list[str] = []
+    invocations: list[CommandInvocation] = []
+    applied_runtime_overrides: dict[str, CommandRuntimeOverride] = {}
+    for line in text.splitlines(keepends=True):
+        match = _COMMAND_LINE_PATTERN.fullmatch(line)
+        if match is None:
+            output.append(line)
+            continue
+        indent = match.group("indent")
+        prefix = match.group("prefix")
+        name = match.group("name")
+        args_text = match.group("args")
+        newline = match.group("newline")
+        if prefix == "//":
+            output.append(f"{indent}/{name}{args_text}{newline}")
+            continue
+        if len(stack) >= max_depth:
+            cycle = " -> ".join([*stack, name])
+            raise LaunchError(f"Command expansion depth exceeded: {cycle}")
+        if name in stack:
+            cycle = " -> ".join([*stack, name])
+            raise LaunchError(f"Command expansion cycle detected: {cycle}")
+        definition = registry.resolve(name)
+        args = _parse_command_args(name, args_text.strip())
+        if not args and not stack and prompt_args:
+            args = list(prompt_args)
+        invocation = CommandInvocation(
+            name=name,
+            raw_line=line.rstrip("\r\n"),
+            args=tuple(args),
+            source_path=definition.source_path,
+        )
+        invocations.append(invocation)
+        _merge_runtime_overrides(
+            applied_runtime_overrides,
+            definition=definition,
+        )
+        substituted_body = _substitute_placeholders(definition.body, args)
+        nested = _expand_text(
+            substituted_body,
+            registry=registry,
+            stack=(*stack, name),
+            prompt_args=(),
+            max_depth=max_depth,
+        )
+        invocations.extend(nested.invocations)
+        for field_name, override in nested.applied_runtime_overrides.items():
+            _merge_runtime_override(
+                applied_runtime_overrides,
+                field_name,
+                override,
+            )
+        output.append(_apply_indent(nested.text, indent))
+    return ExpandedCommandsResult(
+        text="".join(output),
+        invocations=tuple(invocations),
+        applied_runtime_overrides=applied_runtime_overrides,
+    )
+
+
+def _parse_command_args(name: str, text: str) -> list[str]:
+    if not text:
+        return []
+    try:
+        return shlex.split(text)
+    except ValueError as exc:
+        raise LaunchError(
+            f"Failed to parse arguments for command '/{name}': {exc}"
+        ) from exc
+
+
+def _substitute_placeholders(body: str, args: list[str]) -> str:
+    output: list[str] = []
+    index = 0
+    all_args = " ".join(args)
+    while index < len(body):
+        current = body[index]
+        if current != "$":
+            output.append(current)
+            index += 1
+            continue
+        if body.startswith("$ARGUMENTS", index):
+            output.append(all_args)
+            index += len("$ARGUMENTS")
+            continue
+        if body.startswith("${@:", index):
+            match = _SLICE_RE.match(body, index)
+            if match is None:
+                placeholder = _invalid_slice_placeholder(body, index)
+                raise LaunchError(
+                    f"Invalid argument slice placeholder {placeholder!r}."
+                )
+            output.append(
+                _slice_args(
+                    args,
+                    start_text=match.group("start"),
+                    length_text=match.group("length"),
+                )
+            )
+            index = match.end()
+            continue
+        if index + 1 >= len(body):
+            output.append("$")
+            break
+        token = body[index + 1]
+        if token == "$":
+            output.append("$")
+            index += 2
+            continue
+        if token in {"@", "*"}:
+            output.append(all_args)
+            index += 2
+            continue
+        if token == "#":
+            output.append(str(len(args)))
+            index += 2
+            continue
+        if token.isdigit() and token != "0":
+            token_end = index + 2
+            while token_end < len(body) and body[token_end].isdigit():
+                token_end += 1
+            position = int(body[index + 1 : token_end]) - 1
+            output.append(args[position] if position < len(args) else "")
+            index = token_end
+            continue
+        output.append("$")
+        index += 1
+    return "".join(output)
+
+
+def _parse_frontmatter(
+    name: str,
+    text: str,
+    *,
+    source_text: str,
+) -> tuple[dict[str, str], str]:
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
-        raise LaunchError(
-            f"Command '/{name}' from {source_text} must start with frontmatter."
-        )
+        return {}, text
     frontmatter_end = None
     values: dict[str, str] = {}
     for index in range(1, len(lines)):
@@ -245,138 +431,41 @@ def _parse_command_definition(
         raise LaunchError(
             f"Malformed frontmatter in command '/{name}' from {source_text}."
         )
-    description = values.get("description")
-    if description is None or not description.strip():
-        raise LaunchError(
-            f"Command '/{name}' from {source_text} is missing a description."
-        )
-    body = "".join(lines[frontmatter_end + 1 :])
-    return CommandDefinition(
-        name=name,
-        description=description,
-        body=body,
-        harness=values.get("harness"),
-        agent=values.get("agent"),
-        model=values.get("model"),
-        variant=values.get("variant"),
-        source_path=source_path,
-    )
+    return values, "".join(lines[frontmatter_end + 1 :])
 
 
-def _strip_quotes(value: str) -> str:
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-        return value[1:-1]
-    return value
-
-
-def _expand_text(
-    text: str,
-    *,
-    registry: _CommandRegistry,
-    stack: tuple[str, ...],
-    max_depth: int,
-) -> ExpandedCommandsResult:
-    output: list[str] = []
-    invocations: list[CommandInvocation] = []
-    applied_runtime_overrides: dict[str, CommandRuntimeOverride] = {}
-    for line in text.splitlines(keepends=True):
-        match = _COMMAND_LINE_PATTERN.fullmatch(line)
-        if match is None:
-            output.append(line)
+def _infer_description(body: str) -> str | None:
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped:
             continue
-        indent = match.group("indent")
-        prefix = match.group("prefix")
-        name = match.group("name")
-        args_text = match.group("args")
-        newline = match.group("newline")
-        if prefix == "//":
-            output.append(f"{indent}/{name}{args_text}{newline}")
-            continue
-        if len(stack) >= max_depth:
-            cycle = " -> ".join([*stack, name])
-            raise LaunchError(f"Command expansion depth exceeded: {cycle}")
-        if name in stack:
-            cycle = " -> ".join([*stack, name])
-            raise LaunchError(f"Command expansion cycle detected: {cycle}")
-        definition = registry.resolve(name)
-        args = _parse_command_args(name, args_text.strip())
-        invocation = CommandInvocation(
-            name=name,
-            raw_line=line.rstrip("\r\n"),
-            args=tuple(args),
-            source_path=definition.source_path,
-        )
-        invocations.append(invocation)
-        _merge_runtime_overrides(
-            applied_runtime_overrides,
-            definition=definition,
-        )
-        substituted_body = _substitute_placeholders(definition.body, args)
-        nested = _expand_text(
-            substituted_body,
-            registry=registry,
-            stack=(*stack, name),
-            max_depth=max_depth,
-        )
-        invocations.extend(nested.invocations)
-        for field_name, override in nested.applied_runtime_overrides.items():
-            _merge_runtime_override(
-                applied_runtime_overrides,
-                field_name,
-                override,
-            )
-        output.append(_apply_indent(nested.text, indent))
-    return ExpandedCommandsResult(
-        text="".join(output),
-        invocations=tuple(invocations),
-        applied_runtime_overrides=applied_runtime_overrides,
-    )
+        if stripped.startswith("#"):
+            return stripped.lstrip("#").strip() or stripped
+        return stripped
+    return None
 
 
-def _parse_command_args(name: str, text: str) -> list[str]:
-    if not text:
-        return []
-    try:
-        return shlex.split(text)
-    except ValueError as exc:
-        raise LaunchError(
-            f"Failed to parse arguments for command '/{name}': {exc}"
-        ) from exc
+def _slice_args(args: list[str], *, start_text: str, length_text: str | None) -> str:
+    start = int(start_text) - 1
+    if start >= len(args):
+        return ""
+    if length_text is None:
+        selected = args[start:]
+    else:
+        length = int(length_text)
+        selected = args[start : start + length]
+    return " ".join(selected)
 
 
-def _substitute_placeholders(body: str, args: list[str]) -> str:
-    output: list[str] = []
-    index = 0
-    while index < len(body):
-        current = body[index]
-        if current != "$":
-            output.append(current)
-            index += 1
-            continue
-        if index + 1 >= len(body):
-            output.append("$")
-            break
-        token = body[index + 1]
-        if token == "$":
-            output.append("$")
-            index += 2
-            continue
-        if token in {"@", "*"}:
-            output.append(" ".join(args))
-            index += 2
-            continue
-        if token == "#":
-            output.append(str(len(args)))
-            index += 2
-            continue
-        if token.isdigit() and token != "0":
-            position = int(token) - 1
-            output.append(args[position] if position < len(args) else "")
-            index += 2
-            continue
-        output.append("$")
-        index += 1
-    return "".join(output)
+def _invalid_slice_placeholder(body: str, index: int) -> str:
+    end = body.find("}", index)
+    if end == -1:
+        return body[index:]
+    return body[index : end + 1]
+
+
+def _source_kind_for_path(path: Path) -> str:
+    return "prompt" if path.parent.name == "prompts" else "command"
 
 
 def _apply_indent(text: str, indent: str) -> str:
@@ -446,3 +535,11 @@ class _CommandRegistry:
                 raise LaunchError(f"Unknown slash command '/{name}'.")
             self._definitions[name] = load_command_definition(path)
         return self._definitions[name]
+
+
+discover_prompt_files = discover_command_files
+discover_prompts = discover_commands
+list_prompt_definitions = list_command_definitions
+resolve_prompt = resolve_command
+load_prompt_definition = load_command_definition
+expand_slash_prompts = expand_slash_commands

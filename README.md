@@ -147,6 +147,13 @@ hbridge pi interactive /login
 hbridge pi interactive "Read package.json" "What dependencies do we have?"
 hbridge pi list-models gpt
 
+hbridge prompts add coverage \
+  --description "Increase unit test coverage" \
+  --argument-hint "<count>" \
+  --body 'Increase coverage by adding $1 tests.'
+hbridge prompts list
+hbridge pi run "/coverage" --arg 1
+
 hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
 hbridge config show
 hbridge config example
@@ -174,6 +181,22 @@ provider-native sessions such as Pi `--session-dir`, `--continue`, or `--resume`
 
 > **Security note:** Thread files contain prompts, model outputs, command output summaries, and potentially sensitive repository details. Do not commit them unless they are intentionally shareable.
 
+Reusable slash prompts live in `~/.harnessbridge/prompts` or
+`./.harnessbridge/prompts`. The legacy `commands/` directory and
+`hbridge commands ...` remain available as compatibility aliases.
+
+```bash
+hbridge prompts add coverage \
+  --description "Increase unit test coverage" \
+  --argument-hint "<count>" \
+  --body 'Increase coverage by adding $1 tests.'
+
+hbridge prompts list
+hbridge prompts show coverage
+hbridge prompts test coverage 1
+hbridge pi run --dry-run "/coverage" --arg 1
+```
+
 Install a Pi package or extension through the native Pi package manager:
 
 ```bash
@@ -183,6 +206,22 @@ hbridge pi list-models glm
 ```
 
 > **Security note:** Third-party Pi packages can execute code. Review package source before installing.
+
+Reusable slash prompts live in ``~/.harnessbridge/prompts`` or
+``./.harnessbridge/prompts``. The legacy ``commands/`` directory and
+``hbridge commands ...`` remain available as compatibility aliases.
+
+```bash
+hbridge prompts add coverage \
+  --description "Increase unit test coverage" \
+  --argument-hint "<count>" \
+  --body 'Increase coverage by adding $1 tests.'
+
+hbridge prompts list
+hbridge prompts show coverage
+hbridge prompts test coverage 1
+hbridge pi run --dry-run "/coverage" --arg 1
+```
 
 Run with live progress, automatic usage parsing, and replayable artifacts:
 

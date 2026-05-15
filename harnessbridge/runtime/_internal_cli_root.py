@@ -86,6 +86,7 @@ from harnessbridge.cli.cli_param_defs import (
     PiToolsOpt,
     PresentLiveOpt,
     PromptArg,
+    PromptArgsOpt,
     PromptTemplateFileOpt,
     ReadRootsOpt,
     ResultFileOpt,
@@ -108,6 +109,7 @@ from harnessbridge.cli.cli_param_defs import (
     YesOpt,
 )
 from harnessbridge.cli.cli_preview import preview_app
+from harnessbridge.cli.cli_prompts import prompts_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
 from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
@@ -183,6 +185,7 @@ custom_app = typer.Typer(add_completion=False, help="Custom harness commands.")
 _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("config", config_app),
     ("preview", preview_app),
+    ("prompts", prompts_app),
     ("commands", commands_app),
     ("sessions", sessions_app),
     ("code", code_app),
@@ -385,6 +388,7 @@ __all__ = [
 def opencode_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
@@ -536,6 +540,7 @@ def opencode_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="opencode",
         common=common,
         provider=provider,
@@ -548,6 +553,7 @@ def opencode_run_command(
 def copilot_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     agent_name: AgentOpt = None,
@@ -711,6 +717,7 @@ def copilot_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="copilot",
         common=common,
         provider=provider,
@@ -723,6 +730,7 @@ def copilot_run_command(
 def pi_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
@@ -851,6 +859,7 @@ def pi_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="pi",
         common=common,
         provider=provider_values,
@@ -1013,6 +1022,7 @@ def pi_install_command(
 def codex_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
@@ -1126,6 +1136,7 @@ def codex_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="codex",
         common=common,
         provider=provider,
@@ -1138,6 +1149,7 @@ def codex_run_command(
 def code_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
@@ -1251,6 +1263,7 @@ def code_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="code",
         common=common,
         provider=provider,
@@ -1263,6 +1276,7 @@ def code_run_command(
 def custom_run_command(
     ctx: typer.Context,
     prompt: PromptArg = None,
+    prompt_args: PromptArgsOpt = None,
     profile: ConfigProfileOpt = None,
     model: ModelOpt = None,
     variant: VariantOpt = None,
@@ -1363,6 +1377,7 @@ def custom_run_command(
     dispatch_provider_run(
         base=_options_from_context(ctx),
         prompt=prompt,
+        prompt_args=tuple(prompt_args or ()),
         harness="custom",
         common=common,
         provider=CustomRunCliValues(profile=custom_profile),

@@ -87,6 +87,8 @@ Why this demo works:
       readonly.toml       ← shared Pi/OpenCode/Copilot defaults
       review.toml         ← Codex-focused review defaults
       local.toml          ← custom harness profile example
+  prompts/
+    coverage.md          ← reusable slash prompt with argument hint
   commands/
     review.md             ← slash command: review selected files
     fix-tests.md          ← slash command: run tests and fix the first failure
@@ -200,12 +202,14 @@ hbridge config doctor
 
 ---
 
-## Slash commands
+## Slash prompts
 
 ```bash
-hbridge commands list
-hbridge commands show review
-hbridge commands lint
+hbridge prompts list
+hbridge prompts show coverage
+hbridge prompts test coverage 1
+hbridge pi run "/coverage" --arg 1
+
+# Legacy compatibility alias
 hbridge commands expand "/review harnessbridge/client.py harnessbridge/models.py"
-hbridge pi run "/fix-tests prioritize public API tests"
 ```

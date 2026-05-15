@@ -635,3 +635,15 @@ PromptArg = Annotated[
     str | None,
     typer.Argument(help="Prompt text to execute. Omit to read stdin."),
 ]
+
+PromptArgsOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--arg",
+        help=(
+            "Argument passed to a top-level slash prompt. Repeat for "
+            "multiple arguments."
+        ),
+        rich_help_panel=RUN_PANEL,
+    ),
+]

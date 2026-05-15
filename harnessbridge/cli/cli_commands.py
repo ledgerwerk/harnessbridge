@@ -83,6 +83,8 @@ def commands_show_command(
         return
     typer.echo(f"/{definition.name}")
     typer.echo(f"Description: {definition.description}")
+    if definition.argument_hint is not None:
+        typer.echo(f"Argument hint: {definition.argument_hint}")
     if definition.source_path is not None:
         typer.echo(f"Source: {definition.source_path}")
     for label, value in (

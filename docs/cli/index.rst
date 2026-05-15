@@ -23,6 +23,9 @@ Global commands
 ``hbridge replay``
     Replay a previous run from a result file.
 
+``hbridge prompts``
+    Manage reusable slash prompts stored under ``prompts/``.
+
 ``hbridge ps``
     Show running harness processes.
 
@@ -204,6 +207,10 @@ Common run options
     Resolve the provider command/config/env and print a debug payload without
     launching the child harness process.
 
+``--arg TEXT``
+    Argument passed to a top-level slash prompt. Repeat for multiple arguments.
+    This applies before provider command construction.
+
 ``--live``
     Stream output to the terminal as the run progresses.
 
@@ -308,23 +315,34 @@ Dry-run output can include resolved environment values and provider settings.
 Redact secrets before sharing logs.
 
 
-Commands (slash commands)
--------------------------
+Prompts and legacy commands
+---------------------------
 
-``hbridge commands list``
-    List discovered slash command definitions.
+``hbridge prompts list``
+    List discovered reusable slash prompts with argument hints when present.
 
-``hbridge commands show NAME``
-    Show details for a specific slash command.
+``hbridge prompts show NAME``
+    Show details for a specific slash prompt.
 
-``hbridge commands lint [NAME]``
-    Validate slash command definitions.
+``hbridge prompts add NAME [OPTIONS]``
+    Create a prompt under ``~/.harnessbridge/prompts`` by default or
+    ``./.harnessbridge/prompts`` with ``--project``.
 
-``hbridge commands expand TEXT``
-    Expand slash commands in the given text.
+``hbridge prompts edit NAME``
+    Open the highest-precedence resolved prompt file in ``$VISUAL`` or ``$EDITOR``.
 
-``hbridge commands test NAME [ARGS] ...``
-    Test a slash command expansion.
+``hbridge prompts lint [NAME]``
+    Validate slash prompt definitions.
+
+``hbridge prompts expand TEXT``
+    Expand slash prompts in the given text.
+
+``hbridge prompts test NAME [ARGS] ...``
+    Test a slash prompt expansion.
+
+``hbridge commands ...``
+    Compatibility alias for the legacy command surface. ``commands/`` files still
+    resolve, but ``prompts/`` is the preferred location.
 
 
 CI-friendly final-message output

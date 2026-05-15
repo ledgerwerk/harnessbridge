@@ -27,6 +27,10 @@ def commands_dir() -> Path:
     return harnessbridge_home() / "commands"
 
 
+def prompts_dir() -> Path:
+    return harnessbridge_home() / "prompts"
+
+
 def sessions_dir() -> Path:
     return harnessbridge_home() / "sessions"
 

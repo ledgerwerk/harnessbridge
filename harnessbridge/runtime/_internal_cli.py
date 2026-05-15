@@ -290,12 +290,14 @@ def dry_run_with_options(
     options: CLIOptions,
     *,
     prompt_text: str,
+    prompt_args: tuple[str, ...] = (),
     harness: str | None = None,
 ) -> None:
     resolved_output_mode = requested_output_mode(options)
     try:
         prepared = prepare_run(
             prompt=prompt_text,
+            prompt_args=prompt_args,
             live_output=options.live_output,
             **options.prepare_kwargs(harness=harness),
         )
@@ -338,6 +340,7 @@ def run_prompt_with_options(
     options: CLIOptions,
     *,
     prompt_text: str,
+    prompt_args: tuple[str, ...] = (),
     harness: str | None = None,
 ) -> None:
     resolved_output_mode = requested_output_mode(options)
@@ -362,6 +365,7 @@ def run_prompt_with_options(
         preview = (
             build_preview(
                 prompt=prompt_text,
+                prompt_args=prompt_args,
                 live_output=options.live_output,
                 **options.prepare_kwargs(harness=harness),
             )
@@ -405,6 +409,7 @@ def run_prompt_with_options(
                 code=run_jsonl_prompt(
                     harness=harness,
                     prompt_text=prompt_text,
+                    prompt_args=prompt_args,
                     options=options,
                     artifacts=artifact_destinations,
                     live_renderer=live_renderer,
@@ -412,6 +417,7 @@ def run_prompt_with_options(
             )
         result = run_once(
             prompt=prompt_text,
+            prompt_args=prompt_args,
             capture_output=True,
             live_output=options.live_output,
             on_stdout_line=live_renderer.on_stdout_line if live_renderer else None,
@@ -518,6 +524,7 @@ def run_jsonl_prompt(
     *,
     harness: str | None,
     prompt_text: str,
+    prompt_args: tuple[str, ...],
     options: CLIOptions,
     artifacts: ArtifactDestinations,
     live_renderer: LiveRenderer | LivePresentationRenderer | None = None,
@@ -527,6 +534,7 @@ def run_jsonl_prompt(
     try:
         for item in run_stream(
             prompt=prompt_text,
+            prompt_args=prompt_args,
             capture_output=True,
             live_output=options.live_output,
             **options.execution_kwargs(harness=harness, artifacts=artifacts),

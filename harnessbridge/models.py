@@ -300,6 +300,7 @@ class PreviewResult:
     final_chars: int
     templated: bool
     done_file_suffix_injected: bool
+    prompt_arguments: tuple[str, ...] = ()
     prompt_tokens_estimated: int | None = None
     prompt_after_template: str | None = None
     prompt_after_command_expansion: str | None = None

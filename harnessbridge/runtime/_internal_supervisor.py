@@ -44,6 +44,7 @@ from harnessbridge.commands import (
     CommandInvocation,
     CommandRuntimeOverride,
     ExpandedCommandsResult,
+    command_invocation_payloads,
     discover_command_files,
     expand_slash_commands,
 )
@@ -234,6 +235,7 @@ class PreparedRun:
     prompt_after_template: str
     prompt_after_command_expansion: str
     expanded_commands: tuple[CommandInvocation, ...]
+    prompt_args: tuple[str, ...] = ()
     thread_file: str | None = None
     thread_exists: bool = False
     thread_original_chars: int | None = None
@@ -255,6 +257,7 @@ class RunExecutionContext:
 def _execute_run(  # noqa: C901
     prompt: str | None = None,
     *,
+    prompt_args: tuple[str, ...] | None = None,
     harness: str | None = None,
     model: str | None = None,
     agent_name: str | None = None,
@@ -470,6 +473,7 @@ def _execute_run(  # noqa: C901
         set_runtime_state(_RuntimeState.STARTING)
         prepared = prepare_run(
             prompt=prompt,
+            prompt_args=prompt_args,
             harness=harness,
             model=model,
             agent_name=agent_name,
@@ -1158,6 +1162,7 @@ def _monitor_run_until_completion(
 def run_once(
     prompt: str | None = None,
     *,
+    prompt_args: tuple[str, ...] | None = None,
     harness: str | None = None,
     model: str | None = None,
     agent_name: str | None = None,
@@ -1229,6 +1234,7 @@ def run_once(
     final_result: RunResult | None = None
     for item in _execute_run(
         prompt=prompt,
+        prompt_args=prompt_args,
         harness=harness,
         model=model,
         agent_name=agent_name,
@@ -1308,6 +1314,7 @@ def run_once(
 def run_stream(
     prompt: str | None = None,
     *,
+    prompt_args: tuple[str, ...] | None = None,
     harness: str | None = None,
     model: str | None = None,
     agent_name: str | None = None,
@@ -1375,6 +1382,7 @@ def run_stream(
 ) -> Iterator[RunStreamItem]:
     yield from _execute_run(
         prompt=prompt,
+        prompt_args=prompt_args,
         harness=harness,
         model=model,
         agent_name=agent_name,
@@ -1445,6 +1453,7 @@ def run_stream(
 def prepare_run(
     prompt: str | None = None,
     *,
+    prompt_args: tuple[str, ...] | None = None,
     harness: str | None = None,
     model: str | None = None,
     agent_name: str | None = None,
@@ -1620,6 +1629,7 @@ def prepare_run(
     command_expansion = expand_slash_commands(
         templated_prompt,
         command_files=command_files,
+        prompt_args=tuple(prompt_args or ()),
     )
     runtime_context = _overlay_command_runtime_context(
         initial_context=runtime_context,
@@ -1771,6 +1781,7 @@ def prepare_run(
         ),
         thread_prompt=thread_prompt,
         expanded_commands=command_expansion.invocations,
+        prompt_args=tuple(prompt_args or ()),
         resolved_read_roots=resolved_read_roots,
         resolved_write_roots=resolved_write_roots,
     )
@@ -2043,6 +2054,9 @@ def build_dry_run_payload(
             "final_message_path": prepared.final_message_path,
             "read_roots": list(prepared.resolved_read_roots) or None,
             "write_roots": list(prepared.resolved_write_roots) or None,
+            "expanded_commands": command_invocation_payloads(
+                prepared.expanded_commands
+            ),
         },
         "thread": (
             {
@@ -2087,6 +2101,7 @@ def build_dry_run_payload(
         },
         "prompt": {
             "original_text": original_prompt,
+            "arguments": list(prepared.prompt_args),
             "final_text": prepared.final_prompt,
             "hash": _prompt_hash(prepared.final_prompt),
             "preview": _prompt_preview(prepared.final_prompt),
@@ -2107,6 +2122,7 @@ def _display_command_path(path: Path | None) -> str:
 def build_preview(
     prompt: str | None = None,
     *,
+    prompt_args: tuple[str, ...] | None = None,
     harness: str | None = None,
     model: str | None = None,
     agent_name: str | None = None,
@@ -2172,6 +2188,7 @@ def build_preview(
 
     prepared = prepare_run(
         prompt=prompt,
+        prompt_args=prompt_args,
         harness=harness,
         model=model,
         agent_name=agent_name,
@@ -2499,6 +2516,7 @@ def _preview_from_prepared(
         final_chars=len(prepared.final_prompt),
         templated=prepared.resolved_prompt_template_file is not None,
         done_file_suffix_injected=prepared.resolved_done_file is not None,
+        prompt_arguments=prepared.prompt_args,
         prompt_tokens_estimated=_estimate_prompt_tokens(prepared.final_prompt),
         prompt_after_template=prepared.prompt_after_template,
         prompt_after_command_expansion=prepared.prompt_after_command_expansion,

@@ -74,7 +74,7 @@ def list_sessions(
     sessions: list[CopilotSession] = []
     for session_dir in sorted(
         (path for path in root.iterdir() if path.is_dir()),
-        key=lambda path: path.stat().st_mtime,
+        key=lambda path: (path.stat().st_mtime_ns, path.name),
         reverse=True,
     ):
         stat = session_dir.stat()
@@ -161,7 +161,7 @@ def newest_session_dir(
         candidates = [path for path in root.iterdir() if path.is_dir()]
     if not candidates:
         return None
-    return max(candidates, key=lambda path: path.stat().st_mtime)
+    return max(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name))
 
 
 def _session_title(session_id: str, metadata: dict[str, Any]) -> str:

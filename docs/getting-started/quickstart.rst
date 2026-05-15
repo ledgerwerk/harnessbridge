@@ -70,7 +70,27 @@ If you want reusable defaults, scaffold a project config root:
    hbridge config init --project
 
 This creates ``.harnessbridge/config.toml`` plus example
-``.harnessbridge/profiles/*.toml`` files.
+``.harnessbridge/profiles/*.toml`` files and the ``.harnessbridge/prompts/``
+scaffold.
+
+
+Reusable slash prompts
+----------------------
+
+Reusable prompts live under ``~/.harnessbridge/prompts`` or
+``./.harnessbridge/prompts``.
+
+.. code-block:: bash
+
+   hbridge prompts add coverage \
+     --project \
+     --description "Increase unit test coverage" \
+     --argument-hint "<count>" \
+     --body 'Increase coverage by adding $1 tests.'
+
+   hbridge prompts list
+   hbridge prompts test coverage 1
+   hbridge pi run "/coverage" --arg 1
 
 
 Python API quick start

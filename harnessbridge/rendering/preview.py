@@ -58,6 +58,7 @@ def render_preview_json(preview: PreviewResult) -> dict[str, Any]:
         },
         "prompt": {
             "original_text": preview.original_prompt,
+            "arguments": list(preview.prompt_arguments),
             "final_text": preview.final_prompt,
             "preview": preview.prompt_preview,
             "hash": preview.prompt_hash,

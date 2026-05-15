@@ -8,6 +8,7 @@ from harnessbridge.paths import (
     config_file,
     display_path,
     harnessbridge_home,
+    prompts_dir,
     session_index_path,
     session_runs_dir,
     sessions_dir,
@@ -20,6 +21,7 @@ def test_harnessbridge_home_defaults_to_dot_harnessbridge(monkeypatch) -> None:
     assert harnessbridge_home() == Path("~/.harnessbridge").expanduser()
     assert config_file() == Path("~/.harnessbridge/config.toml").expanduser()
     assert commands_dir() == Path("~/.harnessbridge/commands").expanduser()
+    assert prompts_dir() == Path("~/.harnessbridge/prompts").expanduser()
     assert sessions_dir() == Path("~/.harnessbridge/sessions").expanduser()
     assert session_runs_dir() == Path("~/.harnessbridge/sessions/runs").expanduser()
     assert (
@@ -36,6 +38,7 @@ def test_harnessbridge_home_honors_environment_override(
 
     assert harnessbridge_home() == home.resolve()
     assert config_file() == home.resolve() / "config.toml"
+    assert prompts_dir() == home.resolve() / "prompts"
     assert sessions_dir() == home.resolve() / "sessions"
 
 
