@@ -17,4 +17,3 @@ Release checklist:
 - Version tag created
 - GitHub release notes written
 
-The repository root ``RELEASE.md`` tracks the same list in checkbox form.

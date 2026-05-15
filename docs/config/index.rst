@@ -166,7 +166,7 @@ Provider-specific keys:
 ``[harness.copilot]``
    ``permission_preset``, ``add_dirs``, ``allow_all_paths``,
    ``allow_tools``, ``deny_tools``, ``allow_urls``, ``deny_urls``,
-   ``allow_all_urls``, ``continue``, ``resume``.
+   ``allow_all_urls``, ``continue_last``, ``resume``.
 
 ``[harness.opencode]``
    ``auto_title``, ``title_prefix``, ``disable_prune``,
@@ -174,9 +174,11 @@ Provider-specific keys:
    ``disable_default_plugins``, ``permission_json``.
 
    ``[harness.pi]``
-   ``provider``, ``thinking``, ``tools``, ``no_tools``, ``no_session``,
-   ``session_dir``, ``continue``, ``resume``, ``offline``.
+   ``provider``, ``thinking``, ``tools``, ``no_tools``,
+   ``session_dir``, ``continue_last``, ``resume``, ``offline``.
 
+Use the common ``session_mode`` key for harnessbridge-owned versus native
+session behavior. ``no_session`` is intentionally not a config key.
 
 Provider examples
 -----------------

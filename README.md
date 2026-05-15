@@ -347,11 +347,6 @@ restored = result_from_dict(payload)
 `--dry-run`, `preview`, and result artifacts can include resolved environment
 values and provider settings. Redact secrets before sharing logs.
 
-## Release maturity
-
-`harnessbridge` is currently **alpha** and iterating toward a stable `0.1.x`
-public API. Breaking changes can still occur between minor releases.
-
 ## License
 
 Apache-2.0.
@@ -361,4 +356,3 @@ Apache-2.0.
 - Docs: https://holgern.github.io/harnessbridge/
 - Changelog: https://github.com/holgern/harnessbridge/releases
 - Issues: https://github.com/holgern/harnessbridge/issues
-- Release checklist: [RELEASE.md](RELEASE.md)
