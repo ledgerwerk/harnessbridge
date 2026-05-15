@@ -62,6 +62,34 @@ else:
     print(result.best_text)
 ```
 
+## Orchestrator-facing spec flow
+
+```python
+from harnessbridge import HarnessClient, HarnessRunSpec
+
+spec = HarnessRunSpec(
+    harness="pi",
+    profile="readonly",
+    provider="openai",
+    thinking="high",
+    allow_tools=False,
+    allow_extensions=False,
+    cwd=".",
+    timeout=600,
+    session_mode="harnessbridge",
+    metadata={
+        "orchestrator": "agentroom",
+        "room_id": "qa",
+        "participant_id": "expert",
+        "turn_index": 2,
+    },
+)
+
+result = HarnessClient.run_spec(spec, "Answer the next room turn.")
+print(result.metadata)
+print(result.best_text)
+```
+
 ## Preview without executing
 
 ```python

@@ -11,12 +11,40 @@ A structured request object that can be passed to :meth:`~harnessbridge.HarnessC
 .. autoclass:: RunRequest
    :special-members: __init__
 
-.. warning::
+.. note::
 
-   ``RunRequest.session`` and ``RunRequest.metadata`` are reserved for a future
-   generic request protocol. For 0.1.x, use harness-specific resume options
-   such as ``pi_resume`` or ``copilot_resume`` via
-   :meth:`~harnessbridge.HarnessClient.run` or :class:`~harnessbridge.Runner`.
+   ``RunRequest.session`` is reserved for a future generic request protocol.
+   For 0.1.x, use harness-specific resume options such as ``pi_resume`` or
+   ``copilot_resume`` via :meth:`~harnessbridge.HarnessClient.run` or
+   :class:`~harnessbridge.Runner`.
+
+``RunRequest.metadata`` is caller-owned metadata. Harnessbridge copies it into
+``RunResult.metadata`` and session-ledger rows when ledger writing is enabled.
+Values should be JSON-serializable.
+
+
+HarnessRunSpec
+--------------
+
+Stable orchestration-facing request shape used with
+``HarnessClient.from_spec(spec)`` or ``runtime_kwargs_from_spec(spec)``.
+
+.. autoclass:: HarnessRunSpec
+   :special-members: __init__
+
+
+ToolPolicy
+----------
+
+.. autoclass:: ToolPolicy
+   :special-members: __init__
+
+
+ExtensionPolicy
+---------------
+
+.. autoclass:: ExtensionPolicy
+   :special-members: __init__
 
 
 Type aliases
@@ -29,3 +57,9 @@ Type aliases
 .. data:: SessionPolicy
 
    ``Literal["auto", "keep", "discard"]``. Whether to keep or discard the session after a run.
+
+
+Helpers
+-------
+
+.. autofunction:: runtime_kwargs_from_spec

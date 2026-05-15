@@ -64,6 +64,22 @@ class HarnessClient:
         object.__setattr__(client, "_spec_runtime_overrides", mapped)
         return client
 
+    @classmethod
+    def run_spec(cls, spec: HarnessRunSpec, prompt: str | RunRequest) -> RunResult:
+        return cls.from_spec(spec).run(prompt)
+
+    @classmethod
+    def stream_spec(
+        cls, spec: HarnessRunSpec, prompt: str | RunRequest
+    ) -> Iterator[RunStreamItem]:
+        return cls.from_spec(spec).stream(prompt)
+
+    @classmethod
+    def preview_spec(
+        cls, spec: HarnessRunSpec, prompt: str | RunRequest
+    ) -> PreviewResult:
+        return cls.from_spec(spec).preview(prompt)
+
     def run(
         self,
         prompt: str | RunRequest,

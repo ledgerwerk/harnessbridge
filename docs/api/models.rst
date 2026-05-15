@@ -11,6 +11,10 @@ RunResult
 .. autoclass:: RunResult
    :members: ok, best_text, summary_line, normalized_terminal_event, normalized_events, to_dict, to_json, raise_for_status
 
+``RunResult`` includes caller metadata (`metadata`), provider-native usage
+payload (`usage_raw`), and optional harnessbridge session ledger references
+(`harnessbridge_session`) in addition to normalized status/output fields.
+
 RunStatus
 ---------
 
@@ -21,6 +25,9 @@ TokenUsage
 ----------
 
 .. autoclass:: TokenUsage
+
+Use ``TokenUsage.to_prompt_completion_dict()`` as the compatibility bridge for
+downstream systems that store prompt/completion token names.
 
 AssistantFrame
 --------------

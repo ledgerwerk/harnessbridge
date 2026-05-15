@@ -16,14 +16,18 @@ Downstream packages should import stable runtime objects from the top-level pack
 
 ```python
 from harnessbridge import (
+    AssistantFrame,
     BenchmarkMatrix,
     CapturePolicy,
     CaptureStrategy,
     CodingWindow,
     CompletionMode,
+    ExtensionPolicy,
     HarnessCapabilities,
     HarnessClient,
     HarnessError,
+    HarnessRunSpec,
+    HarnessbridgeSessionRef,
     HarnessNotInstalledError,
     InvalidPromptError,
     LaunchError,
@@ -40,6 +44,8 @@ from harnessbridge import (
     SessionPolicy,
     SetupProfile,
     StructuredOutputMode,
+    ToolPolicy,
+    TokenCost,
     TokenUsage,
     UnsupportedCapabilityError,
     UnsupportedHarnessError,
@@ -47,6 +53,7 @@ from harnessbridge import (
     build_preview,
     prepare_run,
     result_from_dict,
+    runtime_kwargs_from_spec,
     run_once,
     run_stream,
 )
@@ -65,6 +72,8 @@ Stable top-level symbols:
 | `prepare_run`                | function         | Resolve config, prompt transformations, command, and environment without launching. |
 | `build_preview`              | function         | Return a serializable `PreviewResult` for dry-run/audit/benchmark planning.         |
 | `result_from_dict`           | function         | Rehydrate a `RunResult` from `RunResult.to_dict()` or JSON payloads.                |
+| `runtime_kwargs_from_spec`   | function         | Map `HarnessRunSpec` into runtime kwargs for `run_once`/`run_stream`/`build_preview`. |
+| `HarnessRunSpec`             | dataclass        | Stable orchestration-facing runtime spec.                                            |
 | `RunRequest`                 | dataclass        | Optional request object accepted by `HarnessClient.run`, `stream`, and `preview`.   |
 | `RunResult`                  | dataclass        | Normalized execution result object.                                                 |
 | `RunStatus`                  | enum             | Terminal status values.                                                             |
@@ -73,9 +82,13 @@ Stable top-level symbols:
 | `PreviewResult`              | dataclass        | Dry-run/preview object.                                                             |
 | `HarnessCapabilities`        | dataclass        | Harness capability metadata.                                                        |
 | `TokenUsage`                 | dataclass        | Best-effort token accounting.                                                       |
+| `TokenCost`                  | dataclass        | Best-effort token cost accounting.                                                  |
 | `AssistantFrame`             | dataclass        | Captured assistant text frame.                                                      |
 | `SessionCleanup`             | dataclass        | Session cleanup outcome details.                                                    |
+| `HarnessbridgeSessionRef`    | dataclass        | Harnessbridge-owned session ledger reference.                                       |
 | `CapturePolicy`              | literal alias    | Request capture policy values: `standard`, `minimal`, `off`.                        |
+| `ToolPolicy`                 | dataclass        | Provider-aware tool policy (`enabled`, `allow`, `deny`).                           |
+| `ExtensionPolicy`            | dataclass        | Provider-aware extension policy (`enabled`).                                        |
 | `CaptureStrategy`            | literal alias    | Runtime capture strategy values: `full`, `tail`, `off`.                             |
 | `CompletionMode`             | literal alias    | Completion mode values.                                                             |
 | `SessionMode`                | literal alias    | Session ownership values: `harnessbridge`, `native`.                                |
@@ -172,36 +185,76 @@ else:
 
 Stable constructor fields:
 
-| Field              | Type            | Meaning                                                         |
-| ------------------ | --------------- | --------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------ |
-| `harness`          | `str`           | Required harness name: `pi`, `codex`, `copilot`, or `opencode`. |
-| `cwd`              | `str            | Path                                                            | None`                                                   | Execution working directory default. |
-| `session_mode`     | `SessionMode`   | Default session ownership. Defaults to `harnessbridge`.         |
-| `env`              | `dict[str, str] | None`                                                           | Runtime environment overrides.                          |
-| `config`           | `Any`           | Reserved for future higher-level config object support.         |
-| `model`            | `str            | None`                                                           | Default model identifier.                               |
-| `variant`          | `str            | None`                                                           | Default variant/thinking preset.                        |
-| `agent_name`       | `str            | None`                                                           | Default agent/profile name where supported.             |
-| `timeout`          | `float          | None`                                                           | Default timeout in seconds.                             |
-| `thread_file`      | `str            | None`                                                           | Default harnessbridge-managed Markdown thread file.     |
-| `thread_max_chars` | `int            | None`                                                           | Default maximum thread characters to inject into a run. |
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `harness` | `str` | Required harness name: `pi`, `codex`, `copilot`, or `opencode`. |
+| `cwd` | `str \| Path \| None` | Execution working directory default. |
+| `session_mode` | `SessionMode` | Default session ownership. Defaults to `harnessbridge`. |
+| `env` | `dict[str, str] \| None` | Runtime environment overrides. |
+| `config` | `Any` | Reserved for future higher-level config object support. |
+| `model` | `str \| None` | Default model identifier. |
+| `variant` | `str \| None` | Default variant/thinking preset. |
+| `agent_name` | `str \| None` | Default agent/profile name where supported. |
+| `timeout` | `float \| None` | Default timeout in seconds. |
+| `thread_file` | `str \| None` | Default harnessbridge-managed Markdown thread file. |
+| `thread_max_chars` | `int \| None` | Default maximum thread characters to inject into a run. |
+
+Stable additive spec helpers:
+
+- `HarnessClient.from_spec(spec)` builds a client from `HarnessRunSpec`.
+- `HarnessClient.run_spec(spec, prompt)` runs a one-shot prompt through `from_spec`.
+- `HarnessClient.stream_spec(spec, prompt)` streams one run through `from_spec`.
+- `HarnessClient.preview_spec(spec, prompt)` previews one run through `from_spec`.
 
 ### RunRequest
 
 `RunRequest` is a lightweight request object for `HarnessClient` only.
 
-| Field             | Type                | Meaning                                                    |
-| ----------------- | ------------------- | ---------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| `prompt`          | `str`               | Prompt text.                                               |
-| `timeout`         | `float              | timedelta                                                  | None`                                                | Per-request timeout. `timedelta` is converted to seconds.                |
-| `session`         | `str                | None`                                                      | Reserved. Passing it currently raises `LaunchError`. |
-| `session_policy`  | `auto               | keep                                                       | discard`                                             | Maps to default, native, or harnessbridge session mode.                  |
-| `capture`         | `standard           | minimal                                                    | off`                                                 | Maps to default, `capture_strategy="tail"`, or `capture_strategy="off"`. |
-| `title`           | `str                | None`                                                      | Session/title hint.                                  |
-| `workspace_roots` | `tuple[Path, ...]`  | Sets both read and write roots when provided.              |
-| `metadata`        | `dict[str, object]` | Stored on request only. Do not assume runtime propagation. |
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `prompt` | `str` | Prompt text. |
+| `timeout` | `float \| timedelta \| None` | Per-request timeout. `timedelta` is converted to seconds. |
+| `session` | `str \| None` | Reserved. Passing it currently raises `LaunchError`. |
+| `session_policy` | ``Literal["auto", "keep", "discard"]`` | Maps to default, native, or harnessbridge session mode. |
+| `capture` | ``Literal["standard", "minimal", "off"]`` | Maps to default, `capture_strategy="tail"`, or `capture_strategy="off"`. |
+| `title` | `str \| None` | Session/title hint. |
+| `workspace_roots` | `tuple[Path, ...]` | Sets both read and write roots when provided. |
+| `metadata` | `dict[str, object]` | Caller-owned metadata propagated to `RunResult.metadata` and harnessbridge session-ledger rows when ledger writing is enabled. |
 
 Use provider-specific resume options such as `pi_resume` or `copilot_resume`; do not rely on `RunRequest.session`.
+
+### HarnessRunSpec
+
+`HarnessRunSpec` is the stable orchestration-facing request shape for downstream systems that already separate participant/runtime configuration from prompt text.
+
+Stable fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `harness` | `str` | Target harness. |
+| `profile` | `str \| None` | Generic profile selector. |
+| `provider_profile` | `str \| None` | Provider-specific profile selector override. |
+| `model` | `str \| None` | Model identifier. |
+| `provider` | `str \| None` | Provider selector where supported. |
+| `thinking` | `str \| None` | Provider thinking/effort selector where supported. |
+| `variant` | `str \| None` | Generic variant/effort selector. |
+| `agent_name` | `str \| None` | Agent/profile name where supported. |
+| `allow_tools` | `bool \| None` | Generic tool enable/disable signal. |
+| `allow_extensions` | `bool \| None` | Generic extension/plugin enable/disable signal. |
+| `tool_policy` | `ToolPolicy \| None` | Provider-aware tool policy (`enabled`, `allow`, `deny`). |
+| `extension_policy` | `ExtensionPolicy \| None` | Provider-aware extension policy (`enabled`). |
+| `cwd` | `str \| Path \| None` | Execution working directory. |
+| `timeout` | `float \| None` | Timeout in seconds. |
+| `session_mode` | `str \| None` | Session ownership mode. |
+| `title` | `str \| None` | Session title hint. |
+| `metadata` | `dict[str, object]` | Caller-owned metadata propagated to result/ledger metadata. |
+| `provider_options` | `dict[str, Any]` | Provider-specific escape hatch for additive options. |
+
+Use `HarnessClient.from_spec(spec)` or `runtime_kwargs_from_spec(spec)` to map this generic shape to runtime kwargs.
+
+`RunRequest.metadata` and `HarnessRunSpec.metadata` are caller-owned JSON-like metadata. Harnessbridge does not interpret these keys. Harnessbridge copies them into `RunResult.metadata` and session-ledger rows when session-ledger writing is enabled. Values should be JSON-serializable primitives, arrays, and objects.
+
+Downstream orchestrators should namespace custom keys or use stable keys such as `orchestrator`, `room_id`, `workflow`, `participant_id`, `turn_index`, `turn_title`, and `run_dir`. Harnessbridge does not mutate caller metadata.
 
 ### run_once
 
@@ -314,54 +367,57 @@ Stable `RunStatus` values:
 
 Stable fields:
 
-| Field                                                                       | Type                            | Notes                                            |
-| --------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- | ---------------------------------------- |
-| `harness`                                                                   | `str`                           | Resolved harness name.                           |
-| `status`                                                                    | `RunStatus`                     | Terminal status.                                 |
-| `prompt`                                                                    | `str`                           | Final prompt sent to the harness.                |
-| `cwd`                                                                       | `str                            | None`                                            | Resolved execution directory.                                   |
-| `command`                                                                   | `list[str]`                     | Exact command argv used to launch the harness.   |
-| `returncode`                                                                | `int                            | None`                                            | Process return code when available.                             |
-| `pid`                                                                       | `int                            | None`                                            | Child process id when available.                                |
-| `started_at`, `finished_at`                                                 | `datetime`                      | UTC timestamps serialized as ISO strings.        |
-| `duration_seconds`                                                          | `float`                         | Wall-clock runtime duration.                     |
-| `completion_method`                                                         | `str                            | None`                                            | How harnessbridge considered the run complete.                  |
-| `stdout`, `stderr`                                                          | `str                            | None`                                            | Captured output according to capture policy.                    |
-| `done_file`                                                                 | `str                            | None`                                            | Resolved done-file path when used.                              |
-| `final_message`                                                             | `str                            | None`                                            | Best final-message file output, when supported.                 |
-| `session_id`, `session_title`                                               | `str                            | None`                                            | Harness session identity when detected.                         |
-| `session_cleanup`                                                           | `SessionCleanup                 | None`                                            | Cleanup details for harnessbridge-owned native session cleanup. |
-| `provider_metadata`                                                         | `dict[str, object]              | None`                                            | Provider/harness metadata.                                      |
-| `terminal_event`                                                            | `RuntimeEventPayload            | None`                                            | Terminal structured event.                                      |
-| `assistant_frames`                                                          | `list[AssistantFrame]           | None`                                            | Captured assistant text frames.                                 |
-| `usage`                                                                     | `TokenUsage                     | None`                                            | Actual token usage when emitted and recognized.                 |
-| `usage_source`                                                              | `str                            | None`                                            | Event/source that provided usage.                               |
-| `events`                                                                    | `list[RunEvent]                 | None`                                            | Captured structured events when `collect_events=True`.          |
-| `event_count`                                                               | `int                            | None`                                            | Count of captured structured events.                            |
-| `stdout_bytes`, `stderr_bytes`                                              | `int                            | None`                                            | Byte counts.                                                    |
-| `runtime_warnings`                                                          | `list[str]                      | None`                                            | Non-fatal runtime warnings.                                     |
-| `stdout_truncated`, `stderr_truncated`                                      | `bool`                          | Capture truncation flags.                        |
-| `capture_strategy`                                                          | `CaptureStrategy                | None`                                            | Effective capture strategy.                                     |
-| `structured_output`                                                         | `bool`                          | Whether structured output was requested/enabled. |
-| `resolved_model`                                                            | `str                            | None`                                            | Effective model.                                                |
-| `resolved_agent_name`                                                       | `str                            | None`                                            | Effective agent name.                                           |
-| `resolved_variant`                                                          | `str                            | None`                                            | Effective variant/thinking mode.                                |
-| `resolved_session_mode`                                                     | `SessionMode                    | None`                                            | Effective session lifecycle mode.                               |
-| `resolved_prompt_template_file`                                             | `str                            | None`                                            | Effective prompt template file.                                 |
-| `resolved_config_files`                                                     | `list[str]                      | None`                                            | Config files that contributed to the run.                       |
-| `resolved_primary_config_root`                                              | `str                            | None`                                            | Primary config root.                                            |
-| `resolved_value_sources`                                                    | `dict[str, dict[str, str        | None]]                                           | None`                                                           | Source provenance for resolved settings. |
-| `prompt_hash`                                                               | `str                            | None`                                            | SHA-256 hash of final prompt.                                   |
-| `prompt_preview`                                                            | `str                            | None`                                            | Short prompt preview.                                           |
-| `output_preview`                                                            | `str                            | None`                                            | Short output preview.                                           |
-| `prompt_after_template`                                                     | `str                            | None`                                            | Prompt after template application.                              |
-| `prompt_after_command_expansion`                                            | `str                            | None`                                            | Prompt after slash-command expansion.                           |
-| `expanded_commands`                                                         | `tuple[CommandInvocation, ...]` | Expanded slash-command invocations.              |
-| `command_display`                                                           | `str                            | None`                                            | Shell-display command string.                                   |
-| `env_keys_applied`                                                          | `list[str]                      | None`                                            | Environment variable names applied, not values.                 |
-| `final_message_path_used`                                                   | `bool`                          | Whether final-message file capture was active.   |
-| `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path` | `str                            | None`                                            | Transcript paths.                                               |
-| `read_roots`, `write_roots`                                                 | `list[str]                      | None`                                            | Resolved workspace roots.                                       |
+| Field | Type | Notes |
+| --- | --- | --- |
+| `harness` | `str` | Resolved harness name. |
+| `status` | `RunStatus` | Terminal status. |
+| `prompt` | `str` | Final prompt sent to the harness. |
+| `cwd` | `str \| None` | Resolved execution directory. |
+| `command` | `list[str]` | Exact command argv used to launch the harness. |
+| `returncode` | `int \| None` | Process return code when available. |
+| `pid` | `int \| None` | Child process id when available. |
+| `started_at`, `finished_at` | `datetime` | UTC timestamps serialized as ISO strings. |
+| `duration_seconds` | `float` | Wall-clock runtime duration. |
+| `completion_method` | `str \| None` | How harnessbridge considered the run complete. |
+| `stdout`, `stderr` | `str \| None` | Captured output according to capture policy. |
+| `done_file` | `str \| None` | Resolved done-file path when used. |
+| `final_message` | `str \| None` | Best final-message file output, when supported. |
+| `session_id`, `session_title` | `str \| None` | Harness session identity when detected. |
+| `session_cleanup` | `SessionCleanup \| None` | Cleanup details for harnessbridge-owned native session cleanup. |
+| `provider_metadata` | `dict[str, object] \| None` | Provider/harness metadata. |
+| `metadata` | `dict[str, object] \| None` | Caller metadata copied from `RunRequest`/`HarnessRunSpec`. |
+| `terminal_event` | `RuntimeEventPayload \| None` | Terminal structured event. |
+| `assistant_frames` | `list[AssistantFrame] \| None` | Captured assistant text frames. |
+| `usage` | `TokenUsage \| None` | Actual token usage when emitted and recognized. |
+| `usage_raw` | `dict[str, object] \| None` | Provider-native raw usage payload, when available. |
+| `usage_source` | `str \| None` | Event/source that provided usage. |
+| `events` | `list[RunEvent] \| None` | Captured structured events when `collect_events=True`. |
+| `event_count` | `int \| None` | Count of captured structured events. |
+| `stdout_bytes`, `stderr_bytes` | `int \| None` | Byte counts. |
+| `runtime_warnings` | `list[str] \| None` | Non-fatal runtime warnings. |
+| `stdout_truncated`, `stderr_truncated` | `bool` | Capture truncation flags. |
+| `capture_strategy` | `CaptureStrategy \| None` | Effective capture strategy. |
+| `structured_output` | `bool` | Whether structured output was requested/enabled. |
+| `resolved_model` | `str \| None` | Effective model. |
+| `resolved_agent_name` | `str \| None` | Effective agent name. |
+| `resolved_variant` | `str \| None` | Effective variant/thinking mode. |
+| `resolved_session_mode` | `SessionMode \| None` | Effective session lifecycle mode. |
+| `resolved_prompt_template_file` | `str \| None` | Effective prompt template file. |
+| `resolved_config_files` | `list[str] \| None` | Config files that contributed to the run. |
+| `resolved_primary_config_root` | `str \| None` | Primary config root. |
+| `resolved_value_sources` | `dict[str, dict[str, str \| None]] \| None` | Source provenance for resolved settings. |
+| `prompt_hash` | `str \| None` | SHA-256 hash of final prompt. |
+| `prompt_preview` | `str \| None` | Short prompt preview. |
+| `output_preview` | `str \| None` | Short output preview. |
+| `prompt_after_template` | `str \| None` | Prompt after template application. |
+| `prompt_after_command_expansion` | `str \| None` | Prompt after slash-command expansion. |
+| `expanded_commands` | `tuple[CommandInvocation, ...]` | Expanded slash-command invocations. |
+| `command_display` | `str \| None` | Shell-display command string. |
+| `env_keys_applied` | `list[str] \| None` | Environment variable names applied, not values. |
+| `final_message_path_used` | `bool` | Whether final-message file capture was active. |
+| `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path` | `str \| None` | Transcript paths. |
+| `read_roots`, `write_roots` | `list[str] \| None` | Resolved workspace roots. |
+| `harnessbridge_session` | `HarnessbridgeSessionRef \| None` | Harnessbridge-owned session ledger run reference, when enabled. |
 
 Stable convenience properties and methods:
 
@@ -380,7 +436,9 @@ Stable convenience properties and methods:
 
 `RunResult.usage is None` means no reliable usage was observed. A present `TokenUsage` object may still contain `None` for individual fields. Unknown values must remain `None`, not `0`.
 
-Stable fields: `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `total_tokens`.
+Stable fields: `input_tokens`, `output_tokens`, `reasoning_tokens`, `cache_read_tokens`, `cache_write_tokens`, `total_tokens`, and `cost`.
+
+`TokenUsage.to_prompt_completion_dict()` is the compatibility bridge for downstream systems that store prompt/completion token names. It preserves unknown prompt/completion values through `prompt_tokens_reported` and `completion_tokens_reported`.
 
 ### PreviewResult
 
@@ -442,12 +500,12 @@ Stable fields:
 
 Current built-in capability summary:
 
-| Harness    | Structured output | Default structured output | Final-message file | Usage | Sessions | Structured mode |
-| ---------- | ----------------- | ------------------------- | ------------------ | ----- | -------- | --------------- |
-| `codex`    | yes               | yes                       | yes                | no    | no       | `json-lines`    |
-| `copilot`  | yes               | no                        | no                 | no    | yes      | `json-lines`    |
-| `opencode` | yes               | no                        | no                 | no    | yes      | `json-lines`    |
-| `pi`       | yes               | no                        | no                 | yes   | yes      | `event-stream`  |
+| Harness | Structured output | Default structured output | Final-message file | Usage | Sessions | Structured mode |
+| --- | --- | --- | --- | --- | --- | --- |
+| `codex` | yes | yes | yes | best-effort | no | `json-lines` |
+| `copilot` | yes | yes | no | best-effort | yes | `json-lines` |
+| `opencode` | yes | yes | no | best-effort | yes | `json-lines` |
+| `pi` | yes | yes | no | yes | yes | `event-stream` |
 
 ## 5. JSON and JSONL Contract
 
@@ -469,14 +527,14 @@ Session operations are exposed through `client.sessions`, not provider internals
 
 Stable `SessionInfo` shape returned by session managers:
 
-| Field        | Type  | Meaning                         |
-| ------------ | ----- | ------------------------------- | ------------------------------------------- |
-| `session_id` | `str` | Provider session id.            |
-| `title`      | `str` | Provider/harness session title. |
-| `harness`    | `str` | Harness name.                   |
-| `path`       | `str  | None`                           | Provider session path when known.           |
-| `created`    | `int  | None`                           | Provider creation timestamp when known.     |
-| `updated`    | `int  | None`                           | Provider modification timestamp when known. |
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `session_id` | `str` | Provider session id. |
+| `title` | `str` | Provider/harness session title. |
+| `harness` | `str` | Harness name. |
+| `path` | `str \| None` | Provider session path when known. |
+| `created` | `int \| None` | Provider creation timestamp when known. |
+| `updated` | `int \| None` | Provider modification timestamp when known. |
 
 Stable `SessionManager` methods:
 

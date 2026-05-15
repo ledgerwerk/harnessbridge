@@ -6,8 +6,12 @@ HarnessClient
 The primary entry point for programmatic use.
 
 .. autoclass:: HarnessClient
-   :members: run, stream, preview, sessions
+   :members: from_spec, run_spec, stream_spec, preview_spec, run, stream, preview, sessions
    :special-members: __init__
+
+``from_spec`` is the stable orchestration integration path. ``run_spec``,
+``stream_spec``, and ``preview_spec`` are additive convenience helpers that
+delegate through ``from_spec``.
 
 
 Lifecycle

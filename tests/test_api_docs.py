@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def _table_cells(line: str) -> list[str]:
+    text = line.strip()
+    if not text.startswith("|") or not text.endswith("|"):
+        return []
+    cells: list[str] = []
+    current: list[str] = []
+    escape = False
+    for char in text[1:]:
+        if escape:
+            current.append(char)
+            escape = False
+            continue
+        if char == "\\":
+            escape = True
+            continue
+        if char == "|":
+            cells.append("".join(current).strip())
+            current = []
+            continue
+        current.append(char)
+    return cells
+
+
+def _is_separator_row(cells: list[str]) -> bool:
+    if not cells:
+        return False
+    for cell in cells:
+        stripped = cell.replace("-", "").replace(":", "").strip()
+        if stripped:
+            return False
+    return True
+
+
+def test_api_markdown_tables_have_consistent_column_counts() -> None:
+    lines = Path("API.md").read_text(encoding="utf-8").splitlines()
+    index = 0
+
+    while index < len(lines) - 1:
+        header_cells = _table_cells(lines[index])
+        if not header_cells:
+            index += 1
+            continue
+        separator_cells = _table_cells(lines[index + 1])
+        if not _is_separator_row(separator_cells):
+            index += 1
+            continue
+
+        expected_cols = len(header_cells)
+        assert len(separator_cells) == expected_cols
+
+        row = index + 2
+        while row < len(lines):
+            cells = _table_cells(lines[row])
+            if not cells:
+                break
+            assert len(cells) == expected_cols
+            row += 1
+        index = row
+
+
+def test_api_docs_include_spec_and_metadata_contracts() -> None:
+    api_md = Path("API.md").read_text(encoding="utf-8")
+
+    assert "HarnessRunSpec" in api_md
+    assert "runtime_kwargs_from_spec" in api_md
+    assert "ToolPolicy" in api_md
+    assert "ExtensionPolicy" in api_md
+    assert "HarnessClient.from_spec(spec)" in api_md
+    assert "HarnessClient.run_spec(spec, prompt)" in api_md
+    assert "`RunRequest.metadata` and `HarnessRunSpec.metadata`" in api_md
+    assert "`metadata`" in api_md and "`usage_raw`" in api_md
+    assert "to_prompt_completion_dict()" in api_md

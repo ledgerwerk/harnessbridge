@@ -622,3 +622,81 @@ def test_harness_client_from_spec_applies_mapped_overrides(
     assert captured["copilot_allow_tools"] == ("bash",)
     assert captured["copilot_deny_tools"] == ("write",)
     assert captured["metadata"] == {"room_id": "room-123"}
+
+
+def test_harness_client_run_spec_delegates_to_from_spec(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    expected = _sample_result()
+
+    class FakeClient:
+        def run(self, prompt: str | RunRequest) -> RunResult:
+            captured["prompt"] = prompt
+            return expected
+
+    def fake_from_spec(cls, spec: HarnessRunSpec) -> FakeClient:
+        _ = cls
+        captured["spec"] = spec
+        return FakeClient()
+
+    monkeypatch.setattr(HarnessClient, "from_spec", classmethod(fake_from_spec))
+    spec = HarnessRunSpec(harness="pi", profile="review")
+
+    result = HarnessClient.run_spec(spec, "fix tests")
+
+    assert captured["spec"] == spec
+    assert captured["prompt"] == "fix tests"
+    assert result is expected
+
+
+def test_harness_client_stream_spec_delegates_to_from_spec(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    class FakeClient:
+        def stream(self, prompt: str | RunRequest) -> object:
+            captured["prompt"] = prompt
+            return iter((sentinel,))
+
+    def fake_from_spec(cls, spec: HarnessRunSpec) -> FakeClient:
+        _ = cls
+        captured["spec"] = spec
+        return FakeClient()
+
+    monkeypatch.setattr(HarnessClient, "from_spec", classmethod(fake_from_spec))
+    spec = HarnessRunSpec(harness="copilot")
+
+    result = list(HarnessClient.stream_spec(spec, "fix tests"))
+
+    assert captured["spec"] == spec
+    assert captured["prompt"] == "fix tests"
+    assert result == [sentinel]
+
+
+def test_harness_client_preview_spec_delegates_to_from_spec(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    expected = _sample_preview(prompt="fix tests", harness="codex")
+
+    class FakeClient:
+        def preview(self, prompt: str | RunRequest) -> PreviewResult:
+            captured["prompt"] = prompt
+            return expected
+
+    def fake_from_spec(cls, spec: HarnessRunSpec) -> FakeClient:
+        _ = cls
+        captured["spec"] = spec
+        return FakeClient()
+
+    monkeypatch.setattr(HarnessClient, "from_spec", classmethod(fake_from_spec))
+    spec = HarnessRunSpec(harness="codex", model="gpt-5")
+
+    result = HarnessClient.preview_spec(spec, "fix tests")
+
+    assert captured["spec"] == spec
+    assert captured["prompt"] == "fix tests"
+    assert result is expected
