@@ -57,7 +57,7 @@ def test_load_command_definition_infers_description_from_body(tmp_path: Path) ->
 def test_load_command_definition_parses_argument_hint(tmp_path: Path) -> None:
     command_file = tmp_path / "review.md"
     command_file.write_text(
-        "---\nargument-hint: \"<PR-URL>\"\n---\nReview $1\n",
+        '---\nargument-hint: "<PR-URL>"\n---\nReview $1\n',
         encoding="utf-8",
     )
 
@@ -133,7 +133,7 @@ def test_discover_prompts_directory_overrides_commands_directory(
         encoding="utf-8",
     )
     (prompts_dir / "review.md").write_text(
-        "---\ndescription: new\nargument-hint: \"<path>\"\n---\nnew\n",
+        '---\ndescription: new\nargument-hint: "<path>"\n---\nnew\n',
         encoding="utf-8",
     )
     merged_config = merge_config_layers(

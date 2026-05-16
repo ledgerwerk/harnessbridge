@@ -16,4 +16,3 @@ Release checklist:
 - ``hbridge <provider> run --dry-run`` manually verified for each provider
 - Version tag created
 - GitHub release notes written
-

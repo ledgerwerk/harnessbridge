@@ -264,9 +264,7 @@ def prompts_add_command(
             if edited is None:
                 if not existed and prompt_path.exists():
                     prompt_path.unlink()
-                raise LaunchError(
-                    f"Editor did not modify prompt file {prompt_path}."
-                )
+                raise LaunchError(f"Editor did not modify prompt file {prompt_path}.")
         else:
             assert body is not None
             prompt_path.write_text(
@@ -371,9 +369,7 @@ def _render_prompt_text(
     body_text: str,
 ) -> str:
     normalized_body = (
-        body_text
-        if body_text.endswith("\n") or not body_text
-        else f"{body_text}\n"
+        body_text if body_text.endswith("\n") or not body_text else f"{body_text}\n"
     )
     frontmatter: list[str] = []
     if description is not None:

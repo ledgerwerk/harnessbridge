@@ -207,9 +207,9 @@ hbridge pi list-models glm
 
 > **Security note:** Third-party Pi packages can execute code. Review package source before installing.
 
-Reusable slash prompts live in ``~/.harnessbridge/prompts`` or
-``./.harnessbridge/prompts``. The legacy ``commands/`` directory and
-``hbridge commands ...`` remain available as compatibility aliases.
+Reusable slash prompts live in `~/.harnessbridge/prompts` or
+`./.harnessbridge/prompts`. The legacy `commands/` directory and
+`hbridge commands ...` remain available as compatibility aliases.
 
 ```bash
 hbridge prompts add coverage \
