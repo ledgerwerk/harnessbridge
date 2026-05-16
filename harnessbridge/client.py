@@ -193,8 +193,20 @@ class HarnessClient:
                 roots = tuple(str(path) for path in request.workspace_roots)
                 kwargs["read_roots"] = roots
                 kwargs["write_roots"] = roots
-            if include_metadata and request.metadata:
-                kwargs["metadata"] = dict(request.metadata)
+        if include_metadata:
+            spec_metadata = kwargs.get("metadata")
+            base_metadata = (
+                dict(spec_metadata) if isinstance(spec_metadata, dict) else {}
+            )
+            request_metadata = (
+                dict(request.metadata)
+                if request is not None and isinstance(request.metadata, dict)
+                else {}
+            )
+            if base_metadata or request_metadata:
+                kwargs["metadata"] = {**base_metadata, **request_metadata}
+            else:
+                kwargs.pop("metadata", None)
 
         kwargs.update(overrides)
         if not include_metadata:

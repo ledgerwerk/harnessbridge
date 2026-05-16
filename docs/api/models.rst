@@ -38,6 +38,7 @@ RunStreamItem
 -------------
 
 .. autoclass:: RunStreamItem
+   :members: normalized_event
 
 RunEvent
 --------

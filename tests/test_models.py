@@ -18,6 +18,7 @@ from harnessbridge.models import (
     RunEvent,
     RunResult,
     RunStatus,
+    RunStreamItem,
     SessionCleanup,
     TokenCost,
     TokenUsage,
@@ -479,6 +480,32 @@ def test_run_result_normalized_events() -> None:
     assert normalized[0].display_text == "done"
 
 
+def test_run_stream_item_normalized_event_for_event_items() -> None:
+    timestamp = datetime(2026, 4, 16, tzinfo=timezone.utc)
+    item = RunStreamItem(
+        timestamp=timestamp,
+        kind="event",
+        event={"type": "command_started", "command": "pytest -q"},
+    )
+
+    normalized = item.normalized_event
+
+    assert normalized is not None
+    assert normalized.name == "command_started"
+    assert normalized.display_text == "$ pytest -q"
+    assert normalized.timestamp == timestamp
+
+
+def test_run_stream_item_normalized_event_is_none_for_non_event_items() -> None:
+    item = RunStreamItem(
+        timestamp=datetime(2026, 4, 16, tzinfo=timezone.utc),
+        kind="stdout",
+        text="hello",
+    )
+
+    assert item.normalized_event is None
+
+
 def test_runner_wraps_reusable_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
@@ -555,6 +582,37 @@ def test_harness_client_run_request_metadata_propagates_to_run_once(
     )
 
     assert captured["metadata"] == {"room_id": "room-123", "participant_id": "reviewer"}
+
+
+def test_harness_client_run_request_metadata_merges_with_spec_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_run_once(*, prompt: str, **kwargs: object) -> RunResult:
+        captured["prompt"] = prompt
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr("harnessbridge.client.run_once", fake_run_once)
+
+    spec = HarnessRunSpec(
+        harness="pi",
+        metadata={"orchestrator": "agentroom", "room_id": "room-123", "turn_index": 0},
+    )
+    request = RunRequest(
+        prompt="fix tests",
+        metadata={"turn_index": 2, "participant_id": "reviewer"},
+    )
+
+    HarnessClient.run_spec(spec, request)
+
+    assert captured["metadata"] == {
+        "orchestrator": "agentroom",
+        "room_id": "room-123",
+        "turn_index": 2,
+        "participant_id": "reviewer",
+    }
 
 
 def test_runtime_kwargs_from_spec_maps_provider_neutral_fields() -> None:

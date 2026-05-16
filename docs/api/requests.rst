@@ -18,8 +18,14 @@ A structured request object that can be passed to :meth:`~harnessbridge.HarnessC
    ``copilot_resume`` via :meth:`~harnessbridge.HarnessClient.run` or
    :class:`~harnessbridge.Runner`.
 
-``RunRequest.metadata`` is caller-owned metadata. Harnessbridge copies it into
-``RunResult.metadata`` and session-ledger rows when ledger writing is enabled.
+``RunRequest.metadata`` and ``HarnessRunSpec.metadata`` are caller-owned
+metadata. Harnessbridge copies merged metadata into ``RunResult.metadata`` and
+session-ledger rows when ledger writing is enabled.
+
+- If only one metadata dict is present, that dict is copied.
+- If both are present, they are merged and request metadata wins on key
+  conflicts.
+
 Values should be JSON-serializable.
 
 

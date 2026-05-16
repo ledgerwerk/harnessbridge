@@ -128,6 +128,16 @@ class RunStreamItem:
     state: str | None = None
     result: RunResult | None = None
 
+    @property
+    def normalized_event(self) -> NormalizedEvent | None:
+        if self.kind != "event":
+            return None
+        return normalize_event(
+            cast(dict[str, object] | None, self.event),
+            timestamp=self.timestamp,
+            source="event",
+        )
+
 
 @dataclass(slots=True)
 class RunResult:

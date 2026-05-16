@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+import re
 from pathlib import Path
 
 
@@ -75,3 +77,32 @@ def test_api_docs_include_spec_and_metadata_contracts() -> None:
     assert "`RunRequest.metadata` and `HarnessRunSpec.metadata`" in api_md
     assert "`metadata`" in api_md and "`usage_raw`" in api_md
     assert "to_prompt_completion_dict()" in api_md
+
+
+def test_readme_public_import_list_matches_all() -> None:
+    init_tree = ast.parse(Path("harnessbridge/__init__.py").read_text(encoding="utf-8"))
+    exported: list[str] | None = None
+    for node in init_tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id == "__all__":
+                exported = ast.literal_eval(node.value)
+
+    assert exported is not None
+
+    readme = Path("README.md").read_text(encoding="utf-8")
+    match = re.search(
+        r"Stable imports for application code:\n\n```python\n"
+        r"from harnessbridge import \(\n(?P<body>.*?)\)\n```",
+        readme,
+        re.S,
+    )
+    assert match is not None
+
+    documented = [
+        line.strip().rstrip(",")
+        for line in match.group("body").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert documented == exported

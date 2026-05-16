@@ -254,6 +254,12 @@ Use `HarnessClient.from_spec(spec)` or `runtime_kwargs_from_spec(spec)` to map t
 
 `RunRequest.metadata` and `HarnessRunSpec.metadata` are caller-owned JSON-like metadata. Harnessbridge does not interpret these keys. Harnessbridge copies them into `RunResult.metadata` and session-ledger rows when session-ledger writing is enabled. Values should be JSON-serializable primitives, arrays, and objects.
 
+Merge behavior:
+
+- Spec metadata only: copied as-is.
+- Request metadata only: copied as-is.
+- Both present: merged with request metadata taking precedence on key conflicts.
+
 Downstream orchestrators should namespace custom keys or use stable keys such as `orchestrator`, `room_id`, `workflow`, `participant_id`, `turn_index`, `turn_title`, and `run_dir`. Harnessbridge does not mutate caller metadata.
 
 ### run_once
@@ -302,6 +308,8 @@ Stable `RunStreamItem.kind` values:
 - `result`
 
 A normal stream ends with exactly one `result` item unless the caller closes the iterator early or the process is externally interrupted.
+
+For `kind == "event"` items, `RunStreamItem.normalized_event` provides a normalized event view (`name`, `severity`, `display_text`, raw payload, timestamp/source) suitable for downstream live summaries.
 
 ### prepare_run
 
