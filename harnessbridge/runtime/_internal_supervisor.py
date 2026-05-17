@@ -40,14 +40,6 @@ from harnessbridge.adapters.copilot_sessions import (
 from harnessbridge.adapters.opencode_sessions import (
     delete_session as _delete_opencode_session,
 )
-from harnessbridge.commands import (
-    CommandInvocation,
-    CommandRuntimeOverride,
-    ExpandedCommandsResult,
-    command_invocation_payloads,
-    discover_command_files,
-    expand_slash_commands,
-)
 from harnessbridge.config import (
     HarnessExtensions,
     ResolvedRuntimeContext,
@@ -187,6 +179,14 @@ from harnessbridge.runtime.supervisor_signals import (
     signal_reason as _signal_reason_impl,
 )
 from harnessbridge.session_ledger import write_run_session_ledger
+from harnessbridge.slash_prompts import (
+    SlashPromptExpansionResult,
+    SlashPromptInvocation,
+    SlashPromptRuntimeOverride,
+    discover_slash_prompt_files,
+    expand_slash_prompts,
+    slash_prompt_invocation_payloads,
+)
 from harnessbridge.threads import (
     DEFAULT_THREAD_MAX_CHARS,
     append_thread_turn,
@@ -233,8 +233,8 @@ class PreparedRun:
     synthesized_harness_env: dict[str, str]
     synthesized_provider_env: dict[str, str]
     prompt_after_template: str
-    prompt_after_command_expansion: str
-    expanded_commands: tuple[CommandInvocation, ...]
+    prompt_after_slash_prompt_expansion: str
+    slash_prompt_invocations: tuple[SlashPromptInvocation, ...]
     prompt_args: tuple[str, ...] = ()
     thread_file: str | None = None
     thread_exists: bool = False
@@ -1038,8 +1038,8 @@ def _execute_run(  # noqa: C901
         prompt_hash=prompt_hash_value,
         prompt_preview=_prompt_preview(final_prompt),
         prompt_after_template=prepared.prompt_after_template,
-        prompt_after_command_expansion=prepared.prompt_after_command_expansion,
-        expanded_commands=prepared.expanded_commands,
+        prompt_after_slash_prompt_expansion=prepared.prompt_after_slash_prompt_expansion,
+        slash_prompt_invocations=prepared.slash_prompt_invocations,
         command_display=prepared.command_display,
         env_keys_applied=_env_keys(
             runtime_config,
@@ -1082,7 +1082,7 @@ def _execute_run(  # noqa: C901
                 prepared.thread_file,
                 result=result,
                 user_prompt=prepared.thread_prompt
-                or prepared.prompt_after_command_expansion,
+                or prepared.prompt_after_slash_prompt_expansion,
                 assistant_text=result.best_text,
             )
         except LaunchError as exc:
@@ -1621,19 +1621,19 @@ def prepare_run(
         template_text = read_prompt_template_file(resolved_prompt_template_file)
         templated_prompt = apply_prompt_template(prompt, template_text)
     merged_config = getattr(runtime_context, "merged_config", None)
-    command_files = (
-        discover_command_files(merged_config.layers)
+    slash_prompt_files = (
+        discover_slash_prompt_files(merged_config.layers)
         if merged_config is not None
         else {}
     )
-    command_expansion = expand_slash_commands(
+    slash_prompt_expansion = expand_slash_prompts(
         templated_prompt,
-        command_files=command_files,
+        slash_prompt_files=slash_prompt_files,
         prompt_args=tuple(prompt_args or ()),
     )
-    runtime_context = _overlay_command_runtime_context(
+    runtime_context = _overlay_slash_prompt_runtime_context(
         initial_context=runtime_context,
-        command_expansion=command_expansion,
+        slash_prompt_expansion=slash_prompt_expansion,
         harness=harness,
         model=model,
         agent_name=agent_name,
@@ -1703,7 +1703,7 @@ def prepare_run(
         primary_config_root=runtime_context.primary_config_root
     )
     synthesized_provider_env = harness_impl.runtime_env(extensions=extensions)
-    expanded_prompt = command_expansion.text
+    expanded_prompt = slash_prompt_expansion.text
     thread_context = None
     thread_prompt = expanded_prompt
     if resolved_thread_file is not None:
@@ -1767,7 +1767,7 @@ def prepare_run(
         synthesized_harness_env=synthesized_harness_env,
         synthesized_provider_env=synthesized_provider_env,
         prompt_after_template=templated_prompt,
-        prompt_after_command_expansion=thread_prompt,
+        prompt_after_slash_prompt_expansion=thread_prompt,
         thread_file=resolved_thread_file,
         thread_exists=thread_context.exists if thread_context is not None else False,
         thread_original_chars=(
@@ -1780,17 +1780,17 @@ def prepare_run(
             thread_context.was_truncated if thread_context is not None else False
         ),
         thread_prompt=thread_prompt,
-        expanded_commands=command_expansion.invocations,
+        slash_prompt_invocations=slash_prompt_expansion.invocations,
         prompt_args=tuple(prompt_args or ()),
         resolved_read_roots=resolved_read_roots,
         resolved_write_roots=resolved_write_roots,
     )
 
 
-def _overlay_command_runtime_context(
+def _overlay_slash_prompt_runtime_context(
     *,
     initial_context: ResolvedRuntimeContext,
-    command_expansion: ExpandedCommandsResult,
+    slash_prompt_expansion: SlashPromptExpansionResult,
     harness: str | None,
     model: str | None,
     agent_name: str | None,
@@ -1852,19 +1852,19 @@ def _overlay_command_runtime_context(
     del max_stderr_bytes, max_combined_output_bytes, collect_events, env
     runtime_config = initial_context.runtime_config
     overlay_explicit: dict[str, str] = {}
-    command_sources: dict[str, ResolvedValueSource] = {}
-    applied_runtime_overrides = command_expansion.applied_runtime_overrides
+    slash_prompt_sources: dict[str, ResolvedValueSource] = {}
+    applied_runtime_overrides = slash_prompt_expansion.applied_runtime_overrides
     for field_name, override in applied_runtime_overrides.items():
         current_value = getattr(runtime_config, field_name)
         if current_value is None:
             overlay_explicit[field_name] = override.value
-            command_sources[field_name] = _command_value_source(override)
+            slash_prompt_sources[field_name] = _slash_prompt_value_source(override)
             continue
         if current_value != override.value:
             field_label = field_name.replace("_name", "")
             raise LaunchError(
-                f"Command '/{override.command_name}' from "
-                f"{_display_command_path(override.source_path)} requires "
+                f"Prompt '/{override.slash_prompt_name}' from "
+                f"{_display_slash_prompt_path(override.source_path)} requires "
                 f"{field_label} {override.value!r}, but the resolved "
                 f"{field_label} is {current_value!r}."
             )
@@ -1939,7 +1939,7 @@ def _overlay_command_runtime_context(
         source = overlay_context.resolved_value_sources.get(key)
         if source is not None:
             final_value_sources[key] = source
-    final_value_sources.update(command_sources)
+    final_value_sources.update(slash_prompt_sources)
     return ResolvedRuntimeContext(
         runtime_config=final_runtime_config,
         merged_config=initial_context.merged_config,
@@ -1949,11 +1949,13 @@ def _overlay_command_runtime_context(
     )
 
 
-def _command_value_source(override: CommandRuntimeOverride) -> ResolvedValueSource:
+def _slash_prompt_value_source(
+    override: SlashPromptRuntimeOverride,
+) -> ResolvedValueSource:
     return ResolvedValueSource(
-        origin="command",
+        origin="slash_prompt",
         path=override.source_path,
-        section=f"/{override.command_name}",
+        section=f"/{override.slash_prompt_name}",
     )
 
 
@@ -2054,8 +2056,8 @@ def build_dry_run_payload(
             "final_message_path": prepared.final_message_path,
             "read_roots": list(prepared.resolved_read_roots) or None,
             "write_roots": list(prepared.resolved_write_roots) or None,
-            "expanded_commands": command_invocation_payloads(
-                prepared.expanded_commands
+            "slash_prompt_invocations": slash_prompt_invocation_payloads(
+                prepared.slash_prompt_invocations
             ),
         },
         "thread": (
@@ -2113,7 +2115,7 @@ def build_dry_run_payload(
     }
 
 
-def _display_command_path(path: Path | None) -> str:
+def _display_slash_prompt_path(path: Path | None) -> str:
     if path is None:
         return "<unknown>"
     return str(path)
@@ -2519,8 +2521,8 @@ def _preview_from_prepared(
         prompt_arguments=prepared.prompt_args,
         prompt_tokens_estimated=_estimate_prompt_tokens(prepared.final_prompt),
         prompt_after_template=prepared.prompt_after_template,
-        prompt_after_command_expansion=prepared.prompt_after_command_expansion,
-        expanded_commands=prepared.expanded_commands,
+        prompt_after_slash_prompt_expansion=prepared.prompt_after_slash_prompt_expansion,
+        slash_prompt_invocations=prepared.slash_prompt_invocations,
         read_roots=list(prepared.resolved_read_roots) or None,
         write_roots=list(prepared.resolved_write_roots) or None,
     )

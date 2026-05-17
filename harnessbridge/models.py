@@ -6,8 +6,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal, TypedDict, cast
 
-from harnessbridge.commands import CommandInvocation
 from harnessbridge.events import NormalizedEvent, normalize_event
+from harnessbridge.slash_prompts import SlashPromptInvocation
 
 CaptureStrategy = Literal["full", "tail", "off"]
 CompletionMode = Literal["process_exit", "terminal_event", "hybrid"]
@@ -187,8 +187,8 @@ class RunResult:
     prompt_preview: str | None = None
     output_preview: str | None = None
     prompt_after_template: str | None = None
-    prompt_after_command_expansion: str | None = None
-    expanded_commands: tuple[CommandInvocation, ...] = ()
+    prompt_after_slash_prompt_expansion: str | None = None
+    slash_prompt_invocations: tuple[SlashPromptInvocation, ...] = ()
     command_display: str | None = None
     env_keys_applied: list[str] | None = None
     final_message_path_used: bool = False
@@ -313,8 +313,8 @@ class PreviewResult:
     prompt_arguments: tuple[str, ...] = ()
     prompt_tokens_estimated: int | None = None
     prompt_after_template: str | None = None
-    prompt_after_command_expansion: str | None = None
-    expanded_commands: tuple[CommandInvocation, ...] = ()
+    prompt_after_slash_prompt_expansion: str | None = None
+    slash_prompt_invocations: tuple[SlashPromptInvocation, ...] = ()
     read_roots: list[str] | None = None
     write_roots: list[str] | None = None
 

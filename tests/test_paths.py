@@ -4,7 +4,6 @@ from pathlib import Path
 
 from harnessbridge.paths import (
     HARNESSBRIDGE_HOME_ENV,
-    commands_dir,
     config_file,
     display_path,
     harnessbridge_home,
@@ -20,7 +19,6 @@ def test_harnessbridge_home_defaults_to_dot_harnessbridge(monkeypatch) -> None:
 
     assert harnessbridge_home() == Path("~/.harnessbridge").expanduser()
     assert config_file() == Path("~/.harnessbridge/config.toml").expanduser()
-    assert commands_dir() == Path("~/.harnessbridge/commands").expanduser()
     assert prompts_dir() == Path("~/.harnessbridge/prompts").expanduser()
     assert sessions_dir() == Path("~/.harnessbridge/sessions").expanduser()
     assert session_runs_dir() == Path("~/.harnessbridge/sessions/runs").expanduser()

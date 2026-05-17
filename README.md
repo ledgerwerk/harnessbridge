@@ -182,8 +182,8 @@ provider-native sessions such as Pi `--session-dir`, `--continue`, or `--resume`
 > **Security note:** Thread files contain prompts, model outputs, command output summaries, and potentially sensitive repository details. Do not commit them unless they are intentionally shareable.
 
 Reusable slash prompts live in `~/.harnessbridge/prompts` or
-`./.harnessbridge/prompts`. The legacy `commands/` directory and
-`hbridge commands ...` remain available as compatibility aliases.
+`./.harnessbridge/prompts`. The legacy `prompts/` directory and
+`hbridge prompts ...` remain available as compatibility aliases.
 
 ```bash
 hbridge prompts add coverage \
@@ -208,8 +208,8 @@ hbridge pi list-models glm
 > **Security note:** Third-party Pi packages can execute code. Review package source before installing.
 
 Reusable slash prompts live in `~/.harnessbridge/prompts` or
-`./.harnessbridge/prompts`. The legacy `commands/` directory and
-`hbridge commands ...` remain available as compatibility aliases.
+`./.harnessbridge/prompts`. The legacy `prompts/` directory and
+`hbridge prompts ...` remain available as compatibility aliases.
 
 ```bash
 hbridge prompts add coverage \

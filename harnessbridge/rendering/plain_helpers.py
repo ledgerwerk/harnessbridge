@@ -412,8 +412,11 @@ def _metadata_rows(
                     ", ".join(result.write_roots) if result.write_roots else None,
                 ),
                 (
-                    _row("Commands", _command_summary(result.expanded_commands))
-                    if result.expanded_commands
+                    _row(
+                        "Slash prompts",
+                        _command_summary(result.slash_prompt_invocations),
+                    )
+                    if result.slash_prompt_invocations
                     else None
                 ),
             ]
@@ -731,10 +734,10 @@ def _section_body(section: PresentationSection) -> str:
     return "\n".join(lines)
 
 
-def _command_summary(expanded_commands: tuple[Any, ...]) -> str:
+def _command_summary(slash_prompt_invocations: tuple[Any, ...]) -> str:
     names: list[str] = []
     seen: set[str] = set()
-    for invocation in expanded_commands:
+    for invocation in slash_prompt_invocations:
         name = f"/{invocation.name}"
         if name in seen:
             continue
@@ -742,7 +745,7 @@ def _command_summary(expanded_commands: tuple[Any, ...]) -> str:
         names.append(name)
     if not names:
         return "0"
-    return f"{len(expanded_commands)} ({', '.join(names)})"
+    return f"{len(slash_prompt_invocations)} ({', '.join(names)})"
 
 
 def _format_value_source(value: dict[str, str | None]) -> str:
@@ -751,7 +754,7 @@ def _format_value_source(value: dict[str, str | None]) -> str:
         return origin
     path = value.get("path") or "<unknown>"
     section = value.get("section")
-    if origin == "command":
+    if origin == "slash_prompt":
         if section:
             return f"{path} [{section}]"
         return path

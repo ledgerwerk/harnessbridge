@@ -51,7 +51,7 @@ EXPECTED_RUNTIME_EXPORTS = [
 EXPECTED_RUNTIME_CONTRACT_EXPORTS = [
     "AssistantFrame",
     "CaptureStrategy",
-    "CommandInvocation",
+    "SlashPromptInvocation",
     "CompletionMode",
     "HarnessbridgeSessionRef",
     "HarnessCapabilities",
@@ -121,7 +121,7 @@ EXPECTED_RUNTIME_EXPORT_MODULES = {
 EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
     "AssistantFrame": "harnessbridge.models",
     "CaptureStrategy": "harnessbridge.models",
-    "CommandInvocation": "harnessbridge.commands",
+    "SlashPromptInvocation": "harnessbridge.slash_prompts",
     "CompletionMode": "harnessbridge.models",
     "HarnessbridgeSessionRef": "harnessbridge.models",
     "HarnessCapabilities": "harnessbridge.models",
@@ -161,7 +161,9 @@ def _fresh_runtime_surface() -> dict[str, object]:
         harnessbridge = importlib.import_module("harnessbridge")
         owners = {
             "harnessbridge.errors": importlib.import_module("harnessbridge.errors"),
-            "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
+            "harnessbridge.slash_prompts": importlib.import_module(
+                "harnessbridge.slash_prompts"
+            ),
             "harnessbridge.models": importlib.import_module("harnessbridge.models"),
             "harnessbridge.requests": importlib.import_module("harnessbridge.requests"),
             "harnessbridge.runtime.contracts": importlib.import_module(
@@ -227,7 +229,9 @@ def _fresh_runtime_contract_surface() -> dict[str, object]:
         importlib.invalidate_caches()
         contracts = importlib.import_module("harnessbridge.runtime.contracts")
         owners = {
-            "harnessbridge.commands": importlib.import_module("harnessbridge.commands"),
+            "harnessbridge.slash_prompts": importlib.import_module(
+                "harnessbridge.slash_prompts"
+            ),
             "harnessbridge.models": importlib.import_module("harnessbridge.models"),
             "harnessbridge.runtime.runner": importlib.import_module(
                 "harnessbridge.runtime.runner"

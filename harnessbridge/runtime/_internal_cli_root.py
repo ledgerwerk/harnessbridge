@@ -25,7 +25,6 @@ from harnessbridge.adapters.opencode_sessions import (
 from harnessbridge.adapters.opencode_sessions import (
     session_matches_prefix as _opencode_session_matches_prefix,
 )
-from harnessbridge.cli.cli_commands import commands_app
 from harnessbridge.cli.cli_config import config_app
 from harnessbridge.cli.cli_env import resolve_cli_env
 from harnessbridge.cli.cli_options import (
@@ -186,7 +185,6 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("config", config_app),
     ("preview", preview_app),
     ("prompts", prompts_app),
-    ("commands", commands_app),
     ("sessions", sessions_app),
     ("code", code_app),
     ("codex", codex_app),

@@ -57,7 +57,7 @@ Reusable slash prompts
 ----------------------
 
 Prompt files now live under ``prompts/`` by preference, while legacy
-``commands/`` files still resolve for compatibility.
+``prompts/`` files still resolve for compatibility.
 
 .. code-block:: bash
 

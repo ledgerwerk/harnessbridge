@@ -89,7 +89,7 @@ Why this demo works:
       local.toml          ← custom harness profile example
   prompts/
     coverage.md          ← reusable slash prompt with argument hint
-  commands/
+  prompts/
     review.md             ← slash command: review selected files
     fix-tests.md          ← slash command: run tests and fix the first failure
 ```
@@ -211,5 +211,5 @@ hbridge prompts test coverage 1
 hbridge pi run "/coverage" --arg 1
 
 # Legacy compatibility alias
-hbridge commands expand "/review harnessbridge/client.py harnessbridge/models.py"
+hbridge prompts expand "/review harnessbridge/client.py harnessbridge/models.py"
 ```

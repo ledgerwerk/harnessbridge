@@ -340,8 +340,8 @@ Prompts and legacy commands
 ``hbridge prompts test NAME [ARGS] ...``
     Test a slash prompt expansion.
 
-``hbridge commands ...``
-    Compatibility alias for the legacy command surface. ``commands/`` files still
+``hbridge prompts ...``
+    Compatibility alias for the legacy command surface. ``prompts/`` files still
     resolve, but ``prompts/`` is the preferred location.
 
 

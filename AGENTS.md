@@ -240,7 +240,7 @@ Rules:
 
 ### 4.5 Slash commands are runtime inputs, not simple text macros
 
-Slash command files live under discovered `commands/` directories and must be Markdown files with frontmatter.
+Slash command files live under discovered `prompts/` directories and must be Markdown files with frontmatter.
 
 Allowed frontmatter keys:
 
@@ -256,7 +256,7 @@ Slash command expansion can apply runtime overrides. Preserve:
 - cycle detection
 - max-depth behavior
 - `$@`, `$1`, `$#`, and indentation behavior
-- source path tracking in `CommandInvocation`
+- source path tracking in `SlashPromptInvocation`
 - command override precedence through `_overlay_command_runtime_context`
 
 ### 4.6 Config schema is intentionally strict
@@ -551,7 +551,7 @@ Important fields include:
 - artifacts: transcript paths, final message path flag
 - sessions: `session_id`, `session_title`, `session_cleanup`
 - workspace roots: `read_roots`, `write_roots`
-- slash commands: `prompt_after_template`, `prompt_after_command_expansion`, `expanded_commands`
+- slash commands: `prompt_after_template`, `prompt_after_slash_prompt_expansion`, `slash_prompt_invocations`
 
 Add serialization and round-trip tests for any new field.
 
@@ -712,7 +712,7 @@ Update docs when behavior changes.
 Likely docs targets:
 
 - `README.md` — quick start, supported harness matrix, public API, config example
-- `docs/cli/index.rst` — CLI commands/options/output modes
+- `docs/cli/index.rst` — CLI prompts/options/output modes
 - `docs/config/index.rst` — config schema, discovery, precedence, examples
 - `docs/examples/index.rst` and `examples/README.md` — workflows and demos
 - `docs/api/*.rst` — public API changes

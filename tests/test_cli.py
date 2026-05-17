@@ -24,7 +24,6 @@ from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.opencode_support import OpenCodeSession
 from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.cli.cli_options import CLIOptions
-from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import LaunchError, UnsupportedHarnessError
 from harnessbridge.models import (
     AssistantFrame,
@@ -43,6 +42,7 @@ from harnessbridge.runtime._internal_supervisor import (
     prepare_run,
 )
 from harnessbridge.runtime.registry import ListedRun
+from harnessbridge.slash_prompts import SlashPromptInvocation
 from harnessbridge.utils import result_to_dict
 from harnessbridge.versioning import get_version
 
@@ -292,13 +292,13 @@ def _sample_preview(*, final_prompt: str = "wrapped prompt") -> PreviewResult:
         done_file_suffix_injected=False,
         prompt_tokens_estimated=42,
         prompt_after_template="wrapped prompt",
-        prompt_after_command_expansion=final_prompt,
-        expanded_commands=(
-            CommandInvocation(
+        prompt_after_slash_prompt_expansion=final_prompt,
+        slash_prompt_invocations=(
+            SlashPromptInvocation(
                 name="review",
                 raw_line="/review harnessbridge/cli.py",
                 args=("harnessbridge/cli.py",),
-                source_path=Path("/repo/.harnessbridge/commands/review.md"),
+                source_path=Path("/repo/.harnessbridge/prompts/review.md"),
             ),
         ),
     )
@@ -1256,7 +1256,7 @@ def test_config_init_scaffolds_project_root(monkeypatch, tmp_path) -> None:
     assert (config_root / "profiles" / "review.toml").exists()
     assert (config_root / "templates").is_dir()
     assert (config_root / "prompts").is_dir()
-    assert (config_root / "commands").is_dir()
+    assert not (config_root / "commands").exists()
     dry_run = runner.invoke(
         app,
         [
@@ -1311,7 +1311,7 @@ def test_preview_prompt_renders_human_summary(monkeypatch) -> None:
     assert result.exit_code == 0
     assert "PREVIEW  opencode/github-copilot/gpt-5-mini" in result.stdout
     assert "Value sources:" in result.stdout
-    assert "Commands:" in result.stdout
+    assert "Slash prompts:" in result.stdout
     assert "Command:" in result.stdout
     assert "Prompt preview:" in result.stdout
 
@@ -1356,7 +1356,7 @@ def test_preview_prompt_json_emits_full_preview_payload(monkeypatch) -> None:
     )
     assert payload["harness"]["provider_settings"]["permission_json"] == "<set>"
     assert payload["command"]["display"].startswith("opencode run")
-    assert payload["prepared"]["expanded_commands"][0]["name"] == "review"
+    assert payload["prepared"]["slash_prompt_invocations"][0]["name"] == "review"
     assert payload["prompt"]["arguments"] == []
     assert payload["prompt"]["final_text"] == "wrapped prompt"
     assert payload["prompt"]["estimated_tokens"] == 42
@@ -1508,43 +1508,17 @@ def test_python_module_execution_prints_help_without_generated_version_file(
     assert "--version" in result.stdout
 
 
-def test_commands_list_and_show_use_resolved_command_definitions(tmp_path) -> None:
+def test_hbridge_commands_subcommand_is_removed(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
     config_file.write_text("", encoding="utf-8")
-    (commands_dir / "review.md").write_text(
-        "\n".join(
-            [
-                "---",
-                "description: Review selected files",
-                "agent: review",
-                "---",
-                "Review:",
-                "$@",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
 
-    list_result = runner.invoke(
+    result = runner.invoke(
         app,
         ["--config-file", str(config_file), "commands", "list"],
     )
-    show_result = runner.invoke(
-        app,
-        ["--config-file", str(config_file), "commands", "show", "review"],
-    )
 
-    assert list_result.exit_code == 0
-    assert "/review - Review selected files" in list_result.stdout
-    assert "bindings: agent=review" in list_result.stdout
-    assert show_result.exit_code == 0
-    assert "Description: Review selected files" in show_result.stdout
-    assert "Agent: review" in show_result.stdout
-    assert "Body:" in show_result.stdout
-    assert "Review:" in show_result.stdout
+    assert result.exit_code != 0
+    assert "No such command 'commands'" in (result.stderr or result.stdout)
 
 
 def test_prompts_list_and_show_use_prompt_metadata(tmp_path) -> None:
@@ -1673,36 +1647,15 @@ def test_pi_run_dry_run_applies_top_level_prompt_args(tmp_path) -> None:
     assert payload["prompt"]["final_text"].startswith(
         "Increase coverage by adding 1 tests."
     )
-    assert payload["prepared"]["expanded_commands"][0]["args"] == ["1"]
+    assert payload["prepared"]["slash_prompt_invocations"][0]["args"] == ["1"]
 
 
-def test_commands_list_json_output(tmp_path) -> None:
+def test_prompts_lint_expand_and_test_prompts(tmp_path) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
     config_file.write_text("", encoding="utf-8")
-    (commands_dir / "test.md").write_text(
-        "---\ndescription: Run tests\n---\nRun tests\n",
-        encoding="utf-8",
-    )
-
-    result = runner.invoke(
-        app,
-        ["--config-file", str(config_file), "--output", "json", "commands", "list"],
-    )
-
-    assert result.exit_code == 0
-    payload = json.loads(result.stdout)
-    assert payload[0]["name"] == "test"
-    assert payload[0]["description"] == "Run tests"
-
-
-def test_commands_lint_expand_and_test_commands(tmp_path) -> None:
-    config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
-    config_file.write_text("", encoding="utf-8")
-    (commands_dir / "review.md").write_text(
+    (prompts_dir / "review.md").write_text(
         "\n".join(
             [
                 "---",
@@ -1719,14 +1672,14 @@ def test_commands_lint_expand_and_test_commands(tmp_path) -> None:
 
     lint_result = runner.invoke(
         app,
-        ["--config-file", str(config_file), "commands", "lint", "review"],
+        ["--config-file", str(config_file), "prompts", "lint", "review"],
     )
     expand_result = runner.invoke(
         app,
         [
             "--config-file",
             str(config_file),
-            "commands",
+            "prompts",
             "expand",
             "/review foo.py bar.py",
         ],
@@ -1738,7 +1691,7 @@ def test_commands_lint_expand_and_test_commands(tmp_path) -> None:
             str(config_file),
             "--output",
             "json",
-            "commands",
+            "prompts",
             "test",
             "review",
             "foo.py",
@@ -1754,8 +1707,8 @@ def test_commands_lint_expand_and_test_commands(tmp_path) -> None:
     assert "/review: /review foo.py bar.py" in expand_result.stdout
     assert test_result.exit_code == 0
     payload = json.loads(test_result.stdout)
-    assert payload["kind"] == "command_test"
-    assert payload["command_name"] == "review"
+    assert payload["kind"] == "slash_prompt_test"
+    assert payload["slash_prompt_name"] == "review"
     assert payload["expanded_text"] == "Review these files:\nfoo.py\n"
     assert payload["runtime_overrides"]["agent_name"]["value"] == "review"
 
@@ -3055,19 +3008,19 @@ def test_human_output_verbose_includes_prepared_run_metadata(monkeypatch) -> Non
     sample.resolved_primary_config_root = "/repo/.harnessbridge"
     sample.resolved_prompt_template_file = "/repo/.harnessbridge/templates/review.md"
     sample.done_file = "/repo/.harnessbridge/done.json"
-    sample.expanded_commands = (
-        CommandInvocation(
+    sample.slash_prompt_invocations = (
+        SlashPromptInvocation(
             name="review",
             raw_line="/review harnessbridge/cli.py",
             args=("harnessbridge/cli.py",),
-            source_path=Path("/repo/.harnessbridge/commands/review.md"),
+            source_path=Path("/repo/.harnessbridge/prompts/review.md"),
         ),
     )
     sample.command_display = "codex exec 'wrapped prompt'"
     sample.resolved_value_sources = {
         "harness": {
             "origin": "command",
-            "path": "/repo/.harnessbridge/commands/review.md",
+            "path": "/repo/.harnessbridge/prompts/review.md",
             "section": "/review",
         },
         "model": {"origin": "cli", "path": None, "section": None},
@@ -3080,7 +3033,7 @@ def test_human_output_verbose_includes_prepared_run_metadata(monkeypatch) -> Non
     assert "Config root: /repo/.harnessbridge" in result.stdout
     assert "Template: /repo/.harnessbridge/templates/review.md" in result.stdout
     assert "Done file: /repo/.harnessbridge/done.json" in result.stdout
-    assert "Commands: 1 (/review)" in result.stdout
+    assert "Slash prompts: 1 (/review)" in result.stdout
     assert "Command: codex exec 'wrapped prompt'" in result.stdout
     assert "Value sources:" in result.stdout
 

@@ -811,16 +811,16 @@ def test_prepare_run_applies_template_before_done_file_suffix(
     assert prepared.resolved_done_file == str(done_file.resolve())
 
 
-def test_prepare_run_expands_slash_commands_before_done_file_suffix(
+def test_prepare_run_expands_slash_prompts_before_done_file_suffix(
     fake_harness: None,
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
+    prompts_dir = tmp_path / "prompts"
     done_file = tmp_path / "done.json"
-    commands_dir.mkdir()
+    prompts_dir.mkdir()
     config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -831,12 +831,14 @@ def test_prepare_run_expands_slash_commands_before_done_file_suffix(
         done_file=str(done_file),
     )
 
-    assert prepared.prompt_after_command_expansion == "Expanded body\n"
+    assert prepared.prompt_after_slash_prompt_expansion == "Expanded body\n"
     assert prepared.final_prompt == f"Expanded body\n\n{done_file.resolve()}"
-    assert [invocation.name for invocation in prepared.expanded_commands] == ["test"]
+    assert [invocation.name for invocation in prepared.slash_prompt_invocations] == [
+        "test"
+    ]
 
 
-def test_prepare_run_applies_external_prompt_args_to_top_level_slash_commands(
+def test_prepare_run_applies_external_prompt_args_to_top_level_slash_prompts(
     fake_harness: None,
     tmp_path: Path,
 ) -> None:
@@ -855,24 +857,24 @@ def test_prepare_run_applies_external_prompt_args_to_top_level_slash_commands(
         config_file=str(config_file),
     )
 
-    assert prepared.prompt_after_command_expansion == (
+    assert prepared.prompt_after_slash_prompt_expansion == (
         "Increase coverage by adding 1 tests.\n"
     )
     assert prepared.prompt_args == ("1",)
-    assert prepared.expanded_commands[0].args == ("1",)
+    assert prepared.slash_prompt_invocations[0].args == ("1",)
 
 
-def test_prepare_run_wraps_thread_after_command_expansion_before_done_file_suffix(
+def test_prepare_run_wraps_thread_after_slash_prompt_expansion_before_done_file_suffix(
     fake_harness: None,
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
+    prompts_dir = tmp_path / "prompts"
     thread_file = tmp_path / "thread.md"
     done_file = tmp_path / "done.json"
-    commands_dir.mkdir()
+    prompts_dir.mkdir()
     config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -888,7 +890,7 @@ def test_prepare_run_wraps_thread_after_command_expansion_before_done_file_suffi
         done_file=str(done_file),
     )
 
-    assert prepared.prompt_after_command_expansion == "Expanded body\n"
+    assert prepared.prompt_after_slash_prompt_expansion == "Expanded body\n"
     assert prepared.thread_prompt == "Expanded body\n"
     assert prepared.thread_file == str(thread_file.resolve())
     assert "## Turn 1" in prepared.final_prompt
@@ -901,10 +903,10 @@ def test_prepare_run_can_take_harness_from_command_frontmatter(
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
     config_file.write_text("", encoding="utf-8")
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\nharness: codex\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -920,9 +922,9 @@ def test_prepare_run_re_resolves_harness_specific_model_from_command_harness(
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
+    prompts_dir = tmp_path / "prompts"
     profiles_dir = tmp_path / "profiles"
-    commands_dir.mkdir()
+    prompts_dir.mkdir()
     profiles_dir.mkdir()
     config_file.write_text(
         "\n".join(
@@ -937,7 +939,7 @@ def test_prepare_run_re_resolves_harness_specific_model_from_command_harness(
         '[harness.codex]\nmodel = "gpt-5"\n',
         encoding="utf-8",
     )
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\nharness: codex\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -946,7 +948,7 @@ def test_prepare_run_re_resolves_harness_specific_model_from_command_harness(
 
     assert prepared.runtime_config.harness == "codex"
     assert prepared.runtime_config.model == "gpt-5"
-    assert prepared.resolved_value_sources["harness"].origin == "command"
+    assert prepared.resolved_value_sources["harness"].origin == "slash_prompt"
     assert prepared.resolved_value_sources["model"].origin == "config"
 
 
@@ -1015,7 +1017,7 @@ def test_build_dry_run_payload_includes_prompt_arguments(
     payload = build_dry_run_payload(prepared, original_prompt="/coverage")
 
     assert payload["prompt"]["arguments"] == ["1"]
-    assert payload["prepared"]["expanded_commands"][0]["args"] == ["1"]
+    assert payload["prepared"]["slash_prompt_invocations"][0]["args"] == ["1"]
 
 
 def test_build_dry_run_payload_includes_session_ledger_config(
@@ -1164,16 +1166,16 @@ def test_second_run_with_thread_loads_previous_content_into_prompt(
     assert "## Turn 2" in thread_file.read_text(encoding="utf-8")
 
 
-def test_existing_thread_content_does_not_expand_slash_commands(
+def test_existing_thread_content_does_not_expand_slash_prompts(
     fake_harness: None,
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
+    prompts_dir = tmp_path / "prompts"
     thread_file = tmp_path / "thread.md"
-    commands_dir.mkdir()
+    prompts_dir.mkdir()
     config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -1270,10 +1272,10 @@ def test_run_once_returns_launch_error_for_command_runtime_conflict(
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
     config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
-    (commands_dir / "test.md").write_text(
+    (prompts_dir / "test.md").write_text(
         "---\ndescription: Run tests\nharness: opencode\n---\nExpanded body\n",
         encoding="utf-8",
     )
@@ -1281,7 +1283,7 @@ def test_run_once_returns_launch_error_for_command_runtime_conflict(
     result = run_once(prompt="/test", config_file=str(config_file))
 
     assert result.status == RunStatus.LAUNCH_ERROR
-    assert "Command '/test'" in (result.stderr or "")
+    assert "Prompt '/test'" in (result.stderr or "")
     assert "resolved harness is 'codex'" in (result.stderr or "")
 
 
@@ -1422,15 +1424,15 @@ def test_build_preview_records_workspace_roots(
     assert preview.write_roots == [str(write_root.resolve())]
 
 
-def test_build_preview_records_expanded_commands(
+def test_build_preview_records_slash_prompt_invocations(
     fake_harness: None,
     tmp_path: Path,
 ) -> None:
     config_file = tmp_path / "config.toml"
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
+    prompts_dir = tmp_path / "prompts"
+    prompts_dir.mkdir()
     config_file.write_text('default_harness = "codex"\n', encoding="utf-8")
-    (commands_dir / "review.md").write_text(
+    (prompts_dir / "review.md").write_text(
         "---\ndescription: Review files\nagent: review\n---\nReview:\n$@\n",
         encoding="utf-8",
     )
@@ -1441,8 +1443,12 @@ def test_build_preview_records_expanded_commands(
     )
 
     assert preview.prompt_after_template == "/review harnessbridge/cli.py"
-    assert preview.prompt_after_command_expansion == "Review:\nharnessbridge/cli.py\n"
-    assert [invocation.name for invocation in preview.expanded_commands] == ["review"]
+    assert (
+        preview.prompt_after_slash_prompt_expansion == "Review:\nharnessbridge/cli.py\n"
+    )
+    assert [invocation.name for invocation in preview.slash_prompt_invocations] == [
+        "review"
+    ]
     assert preview.prompt_arguments == ()
     assert preview.resolved_agent_name == "review"
 

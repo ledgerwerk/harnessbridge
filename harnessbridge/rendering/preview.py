@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any, Literal
 
-from harnessbridge.commands import command_invocation_payloads
 from harnessbridge.models import PreviewResult
 from harnessbridge.rendering.human_sections import render_presentation_human
 from harnessbridge.rendering.presentation_models import (
@@ -13,6 +12,7 @@ from harnessbridge.rendering.presentation_models import (
     PresentationRow,
     PresentationSection,
 )
+from harnessbridge.slash_prompts import slash_prompt_invocation_payloads
 
 VerbosityMode = Literal["compact", "normal", "verbose"]
 
@@ -41,8 +41,12 @@ def render_preview_json(preview: PreviewResult) -> dict[str, Any]:
             "structured_output": preview.structured_output,
             "final_message_path": preview.final_message_path,
             "prompt_after_template": preview.prompt_after_template,
-            "prompt_after_command_expansion": preview.prompt_after_command_expansion,
-            "expanded_commands": command_invocation_payloads(preview.expanded_commands),
+            "prompt_after_slash_prompt_expansion": (
+                preview.prompt_after_slash_prompt_expansion
+            ),
+            "slash_prompt_invocations": slash_prompt_invocation_payloads(
+                preview.slash_prompt_invocations
+            ),
         },
         "harness": {
             "name": preview.harness_name,
@@ -204,13 +208,13 @@ def _preview_document(
                 ),
             ]
         )
-        if preview.expanded_commands:
+        if preview.slash_prompt_invocations:
             sections.append(
                 PresentationSection(
-                    "Commands",
+                    "Slash prompts",
                     lines=tuple(
                         f"- {_format_command_invocation(invocation)}"
-                        for invocation in preview.expanded_commands
+                        for invocation in preview.slash_prompt_invocations
                     ),
                 )
             )
@@ -238,8 +242,10 @@ def _preview_document(
             "yes" if preview.done_file_suffix_injected else "no",
         ),
     ]
-    if preview.expanded_commands:
-        prompt_stats.append(_row("Slash commands", str(len(preview.expanded_commands))))
+    if preview.slash_prompt_invocations:
+        prompt_stats.append(
+            _row("Slash commands", str(len(preview.slash_prompt_invocations)))
+        )
     if verbosity == "verbose" and preview.env_keys_applied is not None:
         prompt_stats.append(_row("Env keys", ", ".join(preview.env_keys_applied)))
     sections.append(PresentationSection("Prompt stats", rows=tuple(prompt_stats)))
@@ -256,13 +262,13 @@ def _preview_document(
                 )
             )
         if (
-            preview.prompt_after_command_expansion is not None
-            and preview.prompt_after_command_expansion != preview.final_prompt
+            preview.prompt_after_slash_prompt_expansion is not None
+            and preview.prompt_after_slash_prompt_expansion != preview.final_prompt
         ):
             sections.append(
                 PresentationSection(
-                    "Prompt after command expansion",
-                    body=preview.prompt_after_command_expansion,
+                    "Prompt after slash prompt expansion",
+                    body=preview.prompt_after_slash_prompt_expansion,
                 )
             )
 
@@ -312,8 +318,8 @@ def _format_value_source(value: dict[str, str | None]) -> str:
     origin = value.get("origin")
     if origin in {"cli", "default"}:
         return origin
-    if origin == "command":
-        path = value.get("path") or "<unknown command>"
+    if origin == "slash_prompt":
+        path = value.get("path") or "<unknown prompt>"
         section = value.get("section")
         if section:
             return f"{path} [{section}]"

@@ -20,8 +20,8 @@ _ALLOWED_FRONTMATTER_KEYS: Final = {
     "variant",
 }
 _SLICE_RE = re.compile(r"\$\{@:(?P<start>[1-9][0-9]*)(?::(?P<length>[0-9]+))?\}")
-_COMMAND_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-_COMMAND_LINE_PATTERN = re.compile(
+_SLASH_PROMPT_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_SLASH_PROMPT_LINE_PATTERN = re.compile(
     r"^(?P<indent>[ \t]*)"
     r"(?P<prefix>//?)"
     r"(?P<name>[A-Za-z0-9][A-Za-z0-9_-]*)"
@@ -37,7 +37,7 @@ _RUNTIME_FIELDS: Final = (
 
 
 @dataclass(slots=True, frozen=True)
-class CommandDefinition:
+class SlashPromptDefinition:
     name: str
     description: str
     body: str
@@ -47,11 +47,11 @@ class CommandDefinition:
     model: str | None = None
     variant: str | None = None
     source_path: Path | None = None
-    source_kind: str = "command"
+    source_kind: str = "prompt"
 
 
 @dataclass(slots=True, frozen=True)
-class CommandInvocation:
+class SlashPromptInvocation:
     name: str
     raw_line: str
     args: tuple[str, ...]
@@ -59,76 +59,75 @@ class CommandInvocation:
 
 
 @dataclass(slots=True, frozen=True)
-class CommandRuntimeOverride:
+class SlashPromptRuntimeOverride:
     field_name: str
     value: str
-    command_name: str
+    slash_prompt_name: str
     source_path: Path | None = None
 
 
 @dataclass(slots=True, frozen=True)
-class ExpandedCommandsResult:
+class SlashPromptExpansionResult:
     text: str
-    invocations: tuple[CommandInvocation, ...]
-    applied_runtime_overrides: dict[str, CommandRuntimeOverride]
+    invocations: tuple[SlashPromptInvocation, ...]
+    applied_runtime_overrides: dict[str, SlashPromptRuntimeOverride]
 
 
-def discover_command_files(
+def discover_slash_prompt_files(
     layers: tuple[ConfigLayer, ...] | list[ConfigLayer],
 ) -> dict[str, Path]:
     discovered: dict[str, Path] = {}
     for layer in layers:
-        for directory_name in ("commands", "prompts"):
-            commands_dir = layer.root / directory_name
-            if not commands_dir.exists():
-                continue
-            if not commands_dir.is_dir():
-                raise LaunchError(f"Command root is not a directory: {commands_dir}")
-            for path in sorted(commands_dir.glob("*.md")):
-                name = validate_command_name(path.stem, source_path=path)
-                discovered[name] = path.resolve()
+        prompt_dir = layer.root / "prompts"
+        if not prompt_dir.exists():
+            continue
+        if not prompt_dir.is_dir():
+            raise LaunchError(f"Prompt root is not a directory: {prompt_dir}")
+        for path in sorted(prompt_dir.glob("*.md")):
+            name = validate_slash_prompt_name(path.stem, source_path=path)
+            discovered[name] = path.resolve()
     return discovered
 
 
-def discover_commands(merged_config: MergedConfig) -> dict[str, Path]:
-    return discover_command_files(merged_config.layers)
+def discover_slash_prompts(merged_config: MergedConfig) -> dict[str, Path]:
+    return discover_slash_prompt_files(merged_config.layers)
 
 
-def list_command_definitions(
+def list_slash_prompt_definitions(
     merged_config: MergedConfig,
-) -> tuple[CommandDefinition, ...]:
+) -> tuple[SlashPromptDefinition, ...]:
     return tuple(
-        load_command_definition(path)
-        for _, path in sorted(discover_commands(merged_config).items())
+        load_slash_prompt_definition(path)
+        for _, path in sorted(discover_slash_prompts(merged_config).items())
     )
 
 
-def resolve_command(
+def resolve_slash_prompt(
     name: str,
     *,
     merged_config: MergedConfig | None = None,
-    command_files: dict[str, Path] | None = None,
-) -> CommandDefinition | None:
-    if command_files is None:
+    slash_prompt_files: dict[str, Path] | None = None,
+) -> SlashPromptDefinition | None:
+    if slash_prompt_files is None:
         if merged_config is None:
-            raise TypeError("resolve_command requires merged_config or command_files")
-        command_files = discover_commands(merged_config)
-    path = command_files.get(name)
+            raise TypeError(
+                "resolve_slash_prompt requires merged_config or slash_prompt_files"
+            )
+        slash_prompt_files = discover_slash_prompts(merged_config)
+    path = slash_prompt_files.get(name)
     if path is None:
         return None
-    return load_command_definition(path)
+    return load_slash_prompt_definition(path)
 
 
-def load_command_definition(path: Path) -> CommandDefinition:
+def load_slash_prompt_definition(path: Path) -> SlashPromptDefinition:
     resolved_path = path.resolve()
-    name = validate_command_name(resolved_path.stem, source_path=resolved_path)
+    name = validate_slash_prompt_name(resolved_path.stem, source_path=resolved_path)
     try:
         text = resolved_path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise LaunchError(
-            f"Failed to read command file {resolved_path}: {exc}"
-        ) from exc
-    return _parse_command_definition(
+        raise LaunchError(f"Failed to read prompt file {resolved_path}: {exc}") from exc
+    return _parse_slash_prompt_definition(
         name,
         text,
         source_path=resolved_path,
@@ -136,14 +135,14 @@ def load_command_definition(path: Path) -> CommandDefinition:
     )
 
 
-def expand_slash_commands(
+def expand_slash_prompts(
     text: str,
     *,
-    command_files: dict[str, Path],
+    slash_prompt_files: dict[str, Path],
     prompt_args: tuple[str, ...] = (),
     max_depth: int = 10,
-) -> ExpandedCommandsResult:
-    registry = _CommandRegistry(command_files)
+) -> SlashPromptExpansionResult:
+    registry = _SlashPromptRegistry(slash_prompt_files)
     return _expand_text(
         text,
         registry=registry,
@@ -153,18 +152,18 @@ def expand_slash_commands(
     )
 
 
-def validate_command_name(name: str, *, source_path: Path | None = None) -> str:
-    if _COMMAND_NAME_PATTERN.fullmatch(name):
+def validate_slash_prompt_name(name: str, *, source_path: Path | None = None) -> str:
+    if _SLASH_PROMPT_NAME_PATTERN.fullmatch(name):
         return name
     if source_path is not None:
         raise LaunchError(
-            f"Invalid command filename {source_path.name!r} at {source_path}."
+            f"Invalid prompt filename {source_path.name!r} at {source_path}."
         )
-    raise LaunchError(f"Invalid command name {name!r}.")
+    raise LaunchError(f"Invalid prompt name {name!r}.")
 
 
-def command_invocation_payloads(
-    invocations: tuple[CommandInvocation, ...] | list[CommandInvocation],
+def slash_prompt_invocation_payloads(
+    invocations: tuple[SlashPromptInvocation, ...] | list[SlashPromptInvocation],
 ) -> list[dict[str, object]]:
     return [
         {
@@ -181,29 +180,31 @@ def command_invocation_payloads(
     ]
 
 
-def command_runtime_override_payload(
-    override: CommandRuntimeOverride,
+def slash_prompt_runtime_override_payload(
+    override: SlashPromptRuntimeOverride,
 ) -> dict[str, object]:
     return {
         "field_name": override.field_name,
         "value": override.value,
-        "command_name": override.command_name,
+        "slash_prompt_name": override.slash_prompt_name,
         "source_path": (
             str(override.source_path) if override.source_path is not None else None
         ),
     }
 
 
-def command_runtime_override_payloads(
-    overrides: dict[str, CommandRuntimeOverride],
+def slash_prompt_runtime_override_payloads(
+    overrides: dict[str, SlashPromptRuntimeOverride],
 ) -> dict[str, dict[str, object]]:
     return {
-        field_name: command_runtime_override_payload(override)
+        field_name: slash_prompt_runtime_override_payload(override)
         for field_name, override in sorted(overrides.items())
     }
 
 
-def command_definition_payload(definition: CommandDefinition) -> dict[str, object]:
+def slash_prompt_definition_payload(
+    definition: SlashPromptDefinition,
+) -> dict[str, object]:
     return {
         "name": definition.name,
         "description": definition.description,
@@ -220,19 +221,19 @@ def command_definition_payload(definition: CommandDefinition) -> dict[str, objec
     }
 
 
-def _parse_command_definition(
+def _parse_slash_prompt_definition(
     name: str,
     text: str,
     *,
     source_path: Path | None,
     source_kind: str,
-) -> CommandDefinition:
+) -> SlashPromptDefinition:
     source_text = _display_path(source_path)
     values, body = _parse_frontmatter(name, text, source_text=source_text)
     description = values.get("description") or _infer_description(body)
     if description is None:
-        raise LaunchError(f"Command '/{name}' from {source_text} is missing a body.")
-    return CommandDefinition(
+        raise LaunchError(f"Prompt '/{name}' from {source_text} is missing a body.")
+    return SlashPromptDefinition(
         name=name,
         description=description,
         body=body,
@@ -255,16 +256,16 @@ def _strip_quotes(value: str) -> str:
 def _expand_text(
     text: str,
     *,
-    registry: _CommandRegistry,
+    registry: _SlashPromptRegistry,
     stack: tuple[str, ...],
     prompt_args: tuple[str, ...],
     max_depth: int,
-) -> ExpandedCommandsResult:
+) -> SlashPromptExpansionResult:
     output: list[str] = []
-    invocations: list[CommandInvocation] = []
-    applied_runtime_overrides: dict[str, CommandRuntimeOverride] = {}
+    invocations: list[SlashPromptInvocation] = []
+    applied_runtime_overrides: dict[str, SlashPromptRuntimeOverride] = {}
     for line in text.splitlines(keepends=True):
-        match = _COMMAND_LINE_PATTERN.fullmatch(line)
+        match = _SLASH_PROMPT_LINE_PATTERN.fullmatch(line)
         if match is None:
             output.append(line)
             continue
@@ -278,15 +279,15 @@ def _expand_text(
             continue
         if len(stack) >= max_depth:
             cycle = " -> ".join([*stack, name])
-            raise LaunchError(f"Command expansion depth exceeded: {cycle}")
+            raise LaunchError(f"Slash prompt expansion depth exceeded: {cycle}")
         if name in stack:
             cycle = " -> ".join([*stack, name])
-            raise LaunchError(f"Command expansion cycle detected: {cycle}")
+            raise LaunchError(f"Slash prompt expansion cycle detected: {cycle}")
         definition = registry.resolve(name)
-        args = _parse_command_args(name, args_text.strip())
+        args = _parse_slash_prompt_args(name, args_text.strip())
         if not args and not stack and prompt_args:
             args = list(prompt_args)
-        invocation = CommandInvocation(
+        invocation = SlashPromptInvocation(
             name=name,
             raw_line=line.rstrip("\r\n"),
             args=tuple(args),
@@ -313,21 +314,21 @@ def _expand_text(
                 override,
             )
         output.append(_apply_indent(nested.text, indent))
-    return ExpandedCommandsResult(
+    return SlashPromptExpansionResult(
         text="".join(output),
         invocations=tuple(invocations),
         applied_runtime_overrides=applied_runtime_overrides,
     )
 
 
-def _parse_command_args(name: str, text: str) -> list[str]:
+def _parse_slash_prompt_args(name: str, text: str) -> list[str]:
     if not text:
         return []
     try:
         return shlex.split(text)
     except ValueError as exc:
         raise LaunchError(
-            f"Failed to parse arguments for command '/{name}': {exc}"
+            f"Failed to parse arguments for prompt '/{name}': {exc}"
         ) from exc
 
 
@@ -408,28 +409,28 @@ def _parse_frontmatter(
             break
         if not stripped:
             raise LaunchError(
-                f"Malformed frontmatter in command '/{name}' from {source_text}."
+                f"Malformed frontmatter in prompt '/{name}' from {source_text}."
             )
         key, separator, raw_value = lines[index].partition(":")
         if separator != ":" or not key.strip():
             raise LaunchError(
-                f"Malformed frontmatter in command '/{name}' from {source_text}."
+                f"Malformed frontmatter in prompt '/{name}' from {source_text}."
             )
         normalized_key = key.strip()
         if normalized_key not in _ALLOWED_FRONTMATTER_KEYS:
             raise LaunchError(
                 f"Unknown frontmatter key {normalized_key!r} "
-                f"in command '/{name}' from {source_text}."
+                f"in prompt '/{name}' from {source_text}."
             )
         value = raw_value.strip()
         if not value:
             raise LaunchError(
-                f"Malformed frontmatter in command '/{name}' from {source_text}."
+                f"Malformed frontmatter in prompt '/{name}' from {source_text}."
             )
         values[normalized_key] = _strip_quotes(value)
     if frontmatter_end is None:
         raise LaunchError(
-            f"Malformed frontmatter in command '/{name}' from {source_text}."
+            f"Malformed frontmatter in prompt '/{name}' from {source_text}."
         )
     return values, "".join(lines[frontmatter_end + 1 :])
 
@@ -465,7 +466,7 @@ def _invalid_slice_placeholder(body: str, index: int) -> str:
 
 
 def _source_kind_for_path(path: Path) -> str:
-    return "prompt" if path.parent.name == "prompts" else "command"
+    return "prompt"
 
 
 def _apply_indent(text: str, indent: str) -> str:
@@ -475,9 +476,9 @@ def _apply_indent(text: str, indent: str) -> str:
 
 
 def _merge_runtime_overrides(
-    applied_runtime_overrides: dict[str, CommandRuntimeOverride],
+    applied_runtime_overrides: dict[str, SlashPromptRuntimeOverride],
     *,
-    definition: CommandDefinition,
+    definition: SlashPromptDefinition,
 ) -> None:
     for field_name, attribute in _RUNTIME_FIELDS:
         value = getattr(definition, attribute)
@@ -486,19 +487,19 @@ def _merge_runtime_overrides(
         _merge_runtime_override(
             applied_runtime_overrides,
             field_name,
-            CommandRuntimeOverride(
+            SlashPromptRuntimeOverride(
                 field_name=field_name,
                 value=value,
-                command_name=definition.name,
+                slash_prompt_name=definition.name,
                 source_path=definition.source_path,
             ),
         )
 
 
 def _merge_runtime_override(
-    applied_runtime_overrides: dict[str, CommandRuntimeOverride],
+    applied_runtime_overrides: dict[str, SlashPromptRuntimeOverride],
     field_name: str,
-    override: CommandRuntimeOverride,
+    override: SlashPromptRuntimeOverride,
 ) -> None:
     existing = applied_runtime_overrides.get(field_name)
     if existing is None:
@@ -507,10 +508,10 @@ def _merge_runtime_override(
     if existing.value == override.value:
         return
     raise LaunchError(
-        f"Command '/{override.command_name}' "
+        f"Prompt '/{override.slash_prompt_name}' "
         f"from {_display_path(override.source_path)} "
         f"sets {field_name.replace('_name', '')} to {override.value!r}, "
-        f"but command '/{existing.command_name}' "
+        f"but prompt '/{existing.slash_prompt_name}' "
         f"from {_display_path(existing.source_path)} "
         f"already set it to {existing.value!r}."
     )
@@ -522,24 +523,16 @@ def _display_path(path: Path | None) -> str:
     return str(path)
 
 
-class _CommandRegistry:
-    def __init__(self, command_files: dict[str, Path]) -> None:
-        self._command_files = dict(command_files)
-        self._definitions: dict[str, CommandDefinition] = {}
+class _SlashPromptRegistry:
+    def __init__(self, slash_prompt_files: dict[str, Path]) -> None:
+        self._slash_prompt_files = dict(slash_prompt_files)
+        self._definitions: dict[str, SlashPromptDefinition] = {}
 
-    def resolve(self, name: str) -> CommandDefinition:
-        validate_command_name(name)
+    def resolve(self, name: str) -> SlashPromptDefinition:
+        validate_slash_prompt_name(name)
         if name not in self._definitions:
-            path = self._command_files.get(name)
+            path = self._slash_prompt_files.get(name)
             if path is None:
-                raise LaunchError(f"Unknown slash command '/{name}'.")
-            self._definitions[name] = load_command_definition(path)
+                raise LaunchError(f"Unknown slash prompt '/{name}'.")
+            self._definitions[name] = load_slash_prompt_definition(path)
         return self._definitions[name]
-
-
-discover_prompt_files = discover_command_files
-discover_prompts = discover_commands
-list_prompt_definitions = list_command_definitions
-resolve_prompt = resolve_command
-load_prompt_definition = load_command_definition
-expand_slash_prompts = expand_slash_commands

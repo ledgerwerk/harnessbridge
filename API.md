@@ -114,7 +114,7 @@ Stable top-level symbols:
 from harnessbridge.runtime.contracts import (
     AssistantFrame,
     CaptureStrategy,
-    CommandInvocation,
+    SlashPromptInvocation,
     CompletionMode,
     HarnessCapabilities,
     LiveRenderOptions,
@@ -332,7 +332,7 @@ Stable `PreparedRun` fields:
 | `command`, `command_display`                                                      | Exact child argv and shell-display string.                                                                |
 | `resolved_config_files`, `resolved_primary_config_root`, `resolved_value_sources` | Config provenance.                                                                                        |
 | `synthesized_harness_env`, `synthesized_provider_env`                             | Provider-generated environment overlay, without inherited process env.                                    |
-| `prompt_after_template`, `prompt_after_command_expansion`, `expanded_commands`    | Prompt transformation details.                                                                            |
+| `prompt_after_template`, `prompt_after_slash_prompt_expansion`, `slash_prompt_invocations`    | Prompt transformation details.                                                                            |
 | `resolved_read_roots`, `resolved_write_roots`                                     | Workspace root resolution.                                                                                |
 
 ### build_preview
@@ -418,8 +418,8 @@ Stable fields:
 | `prompt_preview`                                                            | `str \| None`                               | Short prompt preview.                                           |
 | `output_preview`                                                            | `str \| None`                               | Short output preview.                                           |
 | `prompt_after_template`                                                     | `str \| None`                               | Prompt after template application.                              |
-| `prompt_after_command_expansion`                                            | `str \| None`                               | Prompt after slash-command expansion.                           |
-| `expanded_commands`                                                         | `tuple[CommandInvocation, ...]`             | Expanded slash-command invocations.                             |
+| `prompt_after_slash_prompt_expansion`                                            | `str \| None`                               | Prompt after slash-command expansion.                           |
+| `slash_prompt_invocations`                                                         | `tuple[SlashPromptInvocation, ...]`             | Expanded slash-command invocations.                             |
 | `command_display`                                                           | `str \| None`                               | Shell-display command string.                                   |
 | `env_keys_applied`                                                          | `list[str] \| None`                         | Environment variable names applied, not values.                 |
 | `final_message_path_used`                                                   | `bool`                                      | Whether final-message file capture was active.                  |
@@ -473,7 +473,7 @@ Key fields:
 | `original_chars`, `final_chars`                                                      | Prompt length metrics.                                                    |
 | `templated`, `done_file_suffix_injected`                                             | Prompt transformation flags.                                              |
 | `prompt_tokens_estimated`                                                            | Coarse offline estimate.                                                  |
-| `prompt_after_template`, `prompt_after_command_expansion`, `expanded_commands`       | Intermediate prompt forms.                                                |
+| `prompt_after_template`, `prompt_after_slash_prompt_expansion`, `slash_prompt_invocations`       | Intermediate prompt forms.                                                |
 | `read_roots`, `write_roots`                                                          | Workspace root resolution.                                                |
 
 `PreviewResult.to_dict()` and `PreviewResult.to_json()` are stable serialization helpers.

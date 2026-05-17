@@ -8,7 +8,6 @@ import pytest
 
 import harnessbridge
 from harnessbridge import HarnessClient, Runner
-from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import (
     AssistantFrame,
@@ -30,6 +29,7 @@ from harnessbridge.requests import (
     ToolPolicy,
     runtime_kwargs_from_spec,
 )
+from harnessbridge.slash_prompts import SlashPromptInvocation
 
 EXPECTED_RUN_RESULT_KEYS = [
     "harness",
@@ -78,8 +78,8 @@ EXPECTED_RUN_RESULT_KEYS = [
     "prompt_preview",
     "output_preview",
     "prompt_after_template",
-    "prompt_after_command_expansion",
-    "expanded_commands",
+    "prompt_after_slash_prompt_expansion",
+    "slash_prompt_invocations",
     "command_display",
     "env_keys_applied",
     "final_message_path_used",
@@ -179,13 +179,13 @@ def _fully_populated_result() -> RunResult:
     result.prompt_preview = "fix tests"
     result.output_preview = "done"
     result.prompt_after_template = "Review:\nfix tests"
-    result.prompt_after_command_expansion = "Review:\nharnessbridge/cli.py\n"
-    result.expanded_commands = (
-        CommandInvocation(
+    result.prompt_after_slash_prompt_expansion = "Review:\nharnessbridge/cli.py\n"
+    result.slash_prompt_invocations = (
+        SlashPromptInvocation(
             name="review",
             raw_line="/review harnessbridge/cli.py",
             args=("harnessbridge/cli.py",),
-            source_path=Path("/tmp/project/.harnessbridge/commands/review.toml"),
+            source_path=Path("/tmp/project/.harnessbridge/prompts/review.toml"),
         ),
     )
     result.command_display = "codex exec --model gpt-5 'fix tests'"
@@ -327,8 +327,8 @@ def test_public_result_from_dict_round_trip_contract() -> None:
     assert isinstance(restored.assistant_frames[0], AssistantFrame)
     assert restored.events is not None
     assert isinstance(restored.events[0], RunEvent)
-    assert restored.expanded_commands[0].name == "review"
-    assert isinstance(restored.expanded_commands[0], CommandInvocation)
+    assert restored.slash_prompt_invocations[0].name == "review"
+    assert isinstance(restored.slash_prompt_invocations[0], SlashPromptInvocation)
     assert restored.harnessbridge_session is not None
     assert restored.harnessbridge_session.id == "hb_20260416T000000Z_abc123"
 
@@ -364,8 +364,8 @@ def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
         "prompt_preview",
         "output_preview",
         "prompt_after_template",
-        "prompt_after_command_expansion",
-        "expanded_commands",
+        "prompt_after_slash_prompt_expansion",
+        "slash_prompt_invocations",
         "command_display",
         "env_keys_applied",
         "stdout_transcript_path",
@@ -388,7 +388,7 @@ def test_result_from_dict_reads_payload_with_missing_optional_fields() -> None:
     assert restored.usage is None
     assert restored.assistant_frames is None
     assert restored.events is None
-    assert restored.expanded_commands == ()
+    assert restored.slash_prompt_invocations == ()
     assert restored.stdout_truncated is False
     assert restored.stderr_truncated is False
     assert restored.structured_output is False

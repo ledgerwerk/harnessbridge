@@ -110,7 +110,6 @@ CONFIG_INIT_DIRS = (
     "harnesses/pi",
     "templates",
     "prompts",
-    "commands",
 )
 TRACE_FIELDS = (
     "config_profile",

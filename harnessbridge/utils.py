@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from harnessbridge.commands import CommandInvocation
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
     AssistantFrame,
@@ -20,6 +19,7 @@ from harnessbridge.models import (
     TokenCost,
     TokenUsage,
 )
+from harnessbridge.slash_prompts import SlashPromptInvocation
 
 _PROMPT_TEMPLATE_PATTERN = re.compile(r"{{\s*prompt\s*}}|%PROMPT%")
 
@@ -75,7 +75,7 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
         events_data = data.get("events")
         assistant_frames_data = data.get("assistant_frames")
         usage_data = data.get("usage")
-        command_data = data.get("expanded_commands")
+        command_data = data.get("slash_prompt_invocations")
         events = None
         if isinstance(events_data, list):
             events = [
@@ -93,10 +93,10 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
         harnessbridge_session = _session_ref_from_payload(
             data.get("harnessbridge_session")
         )
-        expanded_commands: tuple[CommandInvocation, ...] = ()
+        slash_prompt_invocations: tuple[SlashPromptInvocation, ...] = ()
         if isinstance(command_data, list):
-            expanded_commands = tuple(
-                CommandInvocation(
+            slash_prompt_invocations = tuple(
+                SlashPromptInvocation(
                     name=item["name"],
                     raw_line=item["raw_line"],
                     args=tuple(item.get("args", [])),
@@ -161,8 +161,8 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
             prompt_preview=data.get("prompt_preview"),
             output_preview=data.get("output_preview"),
             prompt_after_template=data.get("prompt_after_template"),
-            prompt_after_command_expansion=data.get("prompt_after_command_expansion"),
-            expanded_commands=expanded_commands,
+            prompt_after_slash_prompt_expansion=data.get("prompt_after_slash_prompt_expansion"),
+            slash_prompt_invocations=slash_prompt_invocations,
             command_display=data.get("command_display"),
             env_keys_applied=data.get("env_keys_applied"),
             final_message_path_used=bool(data.get("final_message_path_used", False)),

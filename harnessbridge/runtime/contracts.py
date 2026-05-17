@@ -1,6 +1,5 @@
 """Stable runtime-facing contracts."""
 
-from harnessbridge.commands import CommandInvocation
 from harnessbridge.models import (
     AssistantFrame,
     CaptureStrategy,
@@ -27,11 +26,12 @@ from harnessbridge.runtime.runner import (
     run_once,
     run_stream,
 )
+from harnessbridge.slash_prompts import SlashPromptInvocation
 
 __all__ = [
     "AssistantFrame",
     "CaptureStrategy",
-    "CommandInvocation",
+    "SlashPromptInvocation",
     "CompletionMode",
     "HarnessbridgeSessionRef",
     "HarnessCapabilities",
