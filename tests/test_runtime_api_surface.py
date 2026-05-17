@@ -13,6 +13,9 @@ EXPECTED_RUNTIME_EXPORTS = [
     "ExtensionPolicy",
     "HarnessCapabilities",
     "HarnessRunSpec",
+    "OrchestrationCategory",
+    "OrchestrationEvent",
+    "OrchestratorContext",
     "CaptureStrategy",
     "HarnessClient",
     "NativeLaunchRequest",
@@ -88,6 +91,9 @@ EXPECTED_RUNTIME_EXPORT_MODULES = {
     "ExtensionPolicy": "harnessbridge.requests",
     "HarnessCapabilities": "harnessbridge.models",
     "HarnessRunSpec": "harnessbridge.requests",
+    "OrchestrationCategory": "harnessbridge.events",
+    "OrchestrationEvent": "harnessbridge.events",
+    "OrchestratorContext": "harnessbridge.requests",
     "CaptureStrategy": "harnessbridge.models",
     "HarnessClient": "harnessbridge.client",
     "NativeLaunchRequest": "harnessbridge.client",
@@ -171,6 +177,7 @@ def _fresh_runtime_surface() -> dict[str, object]:
         harnessbridge = importlib.import_module("harnessbridge")
         owners = {
             "harnessbridge.errors": importlib.import_module("harnessbridge.errors"),
+            "harnessbridge.events": importlib.import_module("harnessbridge.events"),
             "harnessbridge.slash_prompts": importlib.import_module(
                 "harnessbridge.slash_prompts"
             ),

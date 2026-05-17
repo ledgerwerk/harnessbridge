@@ -10,6 +10,7 @@ from harnessbridge.errors import (
     UnsupportedCapabilityError,
     UnsupportedHarnessError,
 )
+from harnessbridge.events import OrchestrationCategory, OrchestrationEvent
 from harnessbridge.models import (
     AssistantFrame,
     CaptureStrategy,
@@ -32,6 +33,7 @@ from harnessbridge.requests import (
     CapturePolicy,
     ExtensionPolicy,
     HarnessRunSpec,
+    OrchestratorContext,
     RunRequest,
     SessionPolicy,
     ToolPolicy,
@@ -64,6 +66,9 @@ __all__ = [
     "ExtensionPolicy",
     "HarnessCapabilities",
     "HarnessRunSpec",
+    "OrchestrationCategory",
+    "OrchestrationEvent",
+    "OrchestratorContext",
     "CaptureStrategy",
     "HarnessClient",
     "NativeLaunchRequest",

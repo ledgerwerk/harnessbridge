@@ -1716,6 +1716,7 @@ def prepare_run(
         expanded_prompt,
         resolved_done_file,
     )
+    final_prompt = harness_impl.sanitize_prompt(final_prompt)
     resolved_session_title = harness_impl.resolve_session_title(
         prompt=prompt,
         prompt_hash=_prompt_hash(prompt),

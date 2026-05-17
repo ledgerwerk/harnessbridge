@@ -32,6 +32,9 @@ class NativeLaunchRequest:
     messages: tuple[str, ...] = ()
     title: str | None = None
     metadata: dict[str, object] = field(default_factory=dict)
+    extra_args: tuple[str, ...] = ()
+    command_override: tuple[str, ...] = ()
+    alternate_screen: bool | None = None
 
 
 @dataclass(slots=True)
@@ -145,6 +148,8 @@ class HarnessClient:
             title=title,
             read_roots=runtime_overrides.get("read_roots"),
             write_roots=runtime_overrides.get("write_roots"),
+            extra_args=prepared_request.extra_args,
+            command_override=prepared_request.command_override,
             provider_kwargs=provider_kwargs,
         )
 

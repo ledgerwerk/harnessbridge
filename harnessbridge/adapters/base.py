@@ -76,6 +76,8 @@ class Harness(Protocol):
         self, event: RuntimeEventPayload
     ) -> RunStatus | None: ...
 
+    def sanitize_prompt(self, prompt: str) -> str: ...
+
     def inject_prompt_suffix(self, prompt: str, done_file: str | None) -> str: ...
 
     def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]: ...
@@ -230,6 +232,9 @@ class BaseHarness:
         if not stripped_prompt:
             return suffix
         return f"{stripped_prompt}\n\n{suffix}"
+
+    def sanitize_prompt(self, prompt: str) -> str:
+        return prompt
 
     def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]:
         del primary_config_root

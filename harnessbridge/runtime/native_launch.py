@@ -52,6 +52,8 @@ def prepare_native_interactive_command(
     title: str | None,
     read_roots: tuple[str, ...] | None = None,
     write_roots: tuple[str, ...] | None = None,
+    extra_args: tuple[str, ...] = (),
+    command_override: tuple[str, ...] = (),
     provider_kwargs: dict[str, object] | None = None,
 ) -> PreparedNativeCommand:
     runtime_context = resolve_runtime_context(
@@ -71,14 +73,19 @@ def prepare_native_interactive_command(
         **(provider_kwargs or {}),
     )
     adapter = _require_interactive_harness(harness)
-    argv = adapter.build_interactive_command(
-        messages,
-        model=runtime_context.runtime_config.model,
-        agent_name=runtime_context.runtime_config.agent_name,
-        variant=runtime_context.runtime_config.variant,
-        extensions=runtime_context.extensions,
-        cwd=runtime_context.runtime_config.cwd,
-    )
+    if command_override:
+        argv = list(command_override)
+    else:
+        argv = adapter.build_interactive_command(
+            messages,
+            model=runtime_context.runtime_config.model,
+            agent_name=runtime_context.runtime_config.agent_name,
+            variant=runtime_context.runtime_config.variant,
+            extensions=runtime_context.extensions,
+            cwd=runtime_context.runtime_config.cwd,
+        )
+        if extra_args:
+            argv = argv + list(extra_args)
     harness_env = adapter.config_env(
         primary_config_root=runtime_context.primary_config_root
     )

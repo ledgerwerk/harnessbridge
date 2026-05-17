@@ -6,7 +6,12 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal, TypedDict, cast
 
-from harnessbridge.events import NormalizedEvent, normalize_event
+from harnessbridge.events import (
+    NormalizedEvent,
+    OrchestrationCategory,
+    OrchestrationEvent,
+    normalize_event,
+)
 from harnessbridge.slash_prompts import SlashPromptInvocation
 
 CaptureStrategy = Literal["full", "tail", "off"]
@@ -92,6 +97,17 @@ class TokenUsage:
             "completion_tokens_reported": self.completion_tokens is not None,
         }
 
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+            "cache_read_tokens": self.cache_read_tokens,
+            "cache_write_tokens": self.cache_write_tokens,
+            "total_tokens": self.total_tokens,
+            "cost_usd": self.cost_usd,
+        }
+
 
 @dataclass(slots=True, frozen=True)
 class AssistantFrame:
@@ -137,6 +153,30 @@ class RunStreamItem:
             timestamp=self.timestamp,
             source="event",
         )
+
+    @property
+    def orchestration_event(self) -> OrchestrationEvent | None:
+        """Return a provider-agnostic :class:`~harnessbridge.events.OrchestrationEvent`.
+
+        Maps stream item ``kind`` and ``normalized_event`` to a stable
+        :attr:`~harnessbridge.events.OrchestrationEvent.category` so that
+        orchestrators can branch on category instead of raw payloads.
+        Returns ``None`` for ``kind="result"`` items.
+        """
+        if self.kind == "result":
+            return None
+        if self.kind == "stdout":
+            return OrchestrationEvent(category="stdout", text=self.text)
+        if self.kind == "stderr":
+            return OrchestrationEvent(category="stderr", text=self.text)
+        if self.kind == "state":
+            return OrchestrationEvent(category="state", label=self.state)
+        # kind == "event"
+        ev = self.normalized_event
+        if ev is None:
+            raw = cast(dict[str, object] | None, self.event)
+            return OrchestrationEvent(category="state", raw_payload=raw)
+        return _orchestration_event_from_normalized(ev)
 
 
 @dataclass(slots=True)
@@ -269,6 +309,40 @@ class RunResult:
     def to_json(self, *, indent: int | None = None, sort_keys: bool = False) -> str:
         return json.dumps(self.to_dict(), indent=indent, sort_keys=sort_keys)
 
+    def to_orchestrator_dict(self) -> dict[str, object]:
+        """Return a stable, redaction-safe subset of RunResult suitable for
+        orchestrators to persist.  Excludes stdout/stderr/events/argv."""
+        hbs = self.harnessbridge_session
+        return {
+            "harness": self.harness,
+            "status": self.status.value,
+            "returncode": self.returncode,
+            "duration_seconds": self.duration_seconds,
+            "session_id": self.session_id,
+            "session_title": self.session_title,
+            "harnessbridge_session": (
+                {"id": hbs.id, "path": hbs.path} if hbs is not None else None
+            ),
+            "resolved_model": self.resolved_model,
+            "resolved_agent_name": self.resolved_agent_name,
+            "resolved_variant": self.resolved_variant,
+            "resolved_session_mode": self.resolved_session_mode,
+            "usage": self.usage.to_dict() if self.usage is not None else None,
+            "usage_source": self.usage_source,
+            "resolved_config_files": self.resolved_config_files,
+            "resolved_primary_config_root": self.resolved_primary_config_root,
+            "resolved_value_sources": self.resolved_value_sources,
+            "runtime_warnings": self.runtime_warnings,
+            "stdout_truncated": self.stdout_truncated,
+            "stderr_truncated": self.stderr_truncated,
+            "command_display": self.command_display,
+            "stdout_transcript_path": self.stdout_transcript_path,
+            "stderr_transcript_path": self.stderr_transcript_path,
+            "event_transcript_path": self.event_transcript_path,
+            "read_roots": self.read_roots,
+            "write_roots": self.write_roots,
+        }
+
     def raise_for_status(self) -> RunResult:
         if self.ok:
             return self
@@ -368,3 +442,65 @@ def _best_assistant_frame_text(frames: list[AssistantFrame] | None) -> str | Non
         if frame.text.strip():
             return frame.text
     return None
+
+
+_EVENT_NAME_CATEGORY_MAP: dict[str, str] = {
+    # Pi / generic assistant events
+    "assistant": "assistant_delta",
+    "assistant_delta": "assistant_delta",
+    "assistant_message": "assistant_final",
+    "final_message": "assistant_final",
+    "message": "assistant_delta",
+    # Tool events
+    "tool_call": "tool_started",
+    "tool_call_result": "tool_finished",
+    "tool_start": "tool_started",
+    "tool_end": "tool_finished",
+    "tool_result": "tool_finished",
+    # Command events
+    "command": "command_started",
+    "command_start": "command_started",
+    "command_end": "command_finished",
+    "exec": "command_started",
+    "exec_result": "command_finished",
+    # Approval events
+    "approval_request": "approval_requested",
+    "approvalRequest": "approval_requested",
+    # Session events
+    "session": "session_started",
+    # Usage events
+    "usage": "usage_updated",
+    "usage_update": "usage_updated",
+    # Error events
+    "error": "error",
+}
+
+
+def _orchestration_event_from_normalized(ev: NormalizedEvent) -> OrchestrationEvent:
+    name = (ev.name or "").lower()
+    category: str = _EVENT_NAME_CATEGORY_MAP.get(name) or (
+        "error" if ev.severity == "error" else "state"
+    )
+    tool_name: str | None = None
+    command: str | None = None
+    if ev.raw_payload:
+        tool_name_raw = (
+            ev.raw_payload.get("tool")
+            or ev.raw_payload.get("tool_name")
+            or ev.raw_payload.get("toolName")
+        )
+        if isinstance(tool_name_raw, str):
+            tool_name = tool_name_raw
+        cmd_raw = ev.raw_payload.get("command") or ev.raw_payload.get("cmd")
+        if isinstance(cmd_raw, str):
+            command = cmd_raw
+        elif isinstance(cmd_raw, list) and cmd_raw:
+            command = str(cmd_raw[0])
+    return OrchestrationEvent(
+        category=cast("OrchestrationCategory", category),
+        label=ev.name,
+        text=ev.display_text,
+        command=command,
+        tool_name=tool_name,
+        raw_payload=ev.raw_payload,
+    )

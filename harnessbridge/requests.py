@@ -11,6 +11,76 @@ SessionPolicy = Literal["auto", "keep", "discard"]
 AccessSandbox = Literal["read-only", "workspace-write", "danger-full-access"]
 ApprovalPolicy = Literal["untrusted", "on-request", "never"]
 
+_VALID_SESSION_MODES = frozenset({"harnessbridge", "native"})
+
+
+@dataclass(slots=True, frozen=True)
+class OrchestratorContext:
+    """Identifies the orchestrator and current execution context.
+
+    Use :py:meth:`spec_metadata` and :py:meth:`request_metadata` to attach
+    structured metadata to a :class:`HarnessRunSpec` and :class:`RunRequest`.
+    """
+
+    name: str
+    run_id: str | None = None
+    room_id: str | None = None
+    workflow: str | None = None
+    participant_id: str | None = None
+    turn_index: int | None = None
+    turn_title: str | None = None
+    run_dir: str | Path | None = None
+    extra: dict[str, object] = field(default_factory=dict)
+
+    def spec_metadata(self) -> dict[str, object]:
+        """Return metadata suitable for ``HarnessRunSpec.metadata``."""
+        meta: dict[str, object] = {"orchestrator": self.name}
+        if self.run_id is not None:
+            meta["run_id"] = self.run_id
+        if self.room_id is not None:
+            meta["room_id"] = self.room_id
+        if self.workflow is not None:
+            meta["workflow"] = self.workflow
+        if self.participant_id is not None:
+            meta["participant_id"] = self.participant_id
+        meta.update(self.extra)
+        return meta
+
+    def request_metadata(self) -> dict[str, object]:
+        """Return metadata suitable for ``RunRequest.metadata``."""
+        meta: dict[str, object] = {}
+        if self.turn_index is not None:
+            meta["turn_index"] = self.turn_index
+        if self.run_dir is not None:
+            meta["run_dir"] = str(self.run_dir)
+        return meta
+
+    def default_title(self) -> str | None:
+        """Return a default session title derived from context fields."""
+        parts = [self.name]
+        if self.room_id is not None:
+            parts.append(self.room_id)
+        if self.turn_title is not None:
+            parts.append(self.turn_title)
+        elif self.turn_index is not None:
+            parts.append(f"turn-{self.turn_index}")
+        if self.participant_id is not None:
+            parts.append(self.participant_id)
+        return ":".join(parts) if len(parts) > 1 else None
+
+    def default_session_key(self) -> str | None:
+        """Return a stable generic session key for this participant.
+
+        Returns ``None`` when ``room_id`` or ``participant_id`` are not set.
+        """
+        if self.room_id is None or self.participant_id is None:
+            return None
+        parts = [self.name, self.room_id]
+        if self.run_id is not None:
+            parts.append(self.run_id)
+        parts.append(self.participant_id)
+        return ":".join(parts)
+
 
 @dataclass(slots=True, frozen=True)
 class RunRequest:
@@ -49,6 +119,8 @@ class AccessPolicy:
     allow_all_paths: bool | None = None
     allow_urls: tuple[str, ...] = ()
     deny_urls: tuple[str, ...] = ()
+    permissions_profile: str | None = None
+    danger_bypass: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -92,6 +164,13 @@ def runtime_kwargs_from_spec(spec: HarnessRunSpec) -> dict[str, Any]:
     if spec.timeout is not None:
         kwargs["timeout"] = spec.timeout
     if spec.session_mode is not None:
+        if spec.session_mode not in _VALID_SESSION_MODES:
+            from harnessbridge.errors import LaunchError
+
+            raise LaunchError(
+                f"Invalid session_mode {spec.session_mode!r}. "
+                f"Must be one of: {sorted(_VALID_SESSION_MODES)}."
+            )
         kwargs["session_mode"] = spec.session_mode
     if spec.config_file is not None:
         kwargs["config_file"] = str(spec.config_file)
@@ -201,10 +280,14 @@ def _apply_access_policy(
         )
         if add_dirs:
             kwargs["codex_add_dirs"] = add_dirs
+        if access.danger_bypass:
+            kwargs["codex_dangerously_bypass_approvals_and_sandbox"] = True
         return
     if harness == "copilot":
         if access.approval is not None:
             kwargs["copilot_permission_preset"] = access.approval
+        if access.permissions_profile is not None:
+            kwargs["copilot_permission_preset"] = access.permissions_profile
         if access.allow_all_paths is not None:
             kwargs["copilot_allow_all_paths"] = access.allow_all_paths
         if access.allow_urls:
@@ -220,6 +303,8 @@ def _apply_access_policy(
             permission_payload["approval"] = access.approval
         if access.network is not None:
             permission_payload["network"] = access.network
+        if access.permissions_profile is not None:
+            permission_payload["profile"] = access.permissions_profile
         if permission_payload:
             kwargs["opencode_permission_json"] = json.dumps(
                 permission_payload,

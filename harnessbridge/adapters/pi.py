@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -194,6 +195,11 @@ class PiHarness(BaseHarness):
 
     def prompt_via_stdin(self) -> bool:
         return True
+
+    def sanitize_prompt(self, prompt: str) -> str:
+        # Pi interprets lines starting with "/" as slash commands.
+        # Escape them so that literal content is never misread as a command.
+        return re.sub(r"(?m)^/", r"\\/", prompt)
 
     def session_update_from_event(
         self,

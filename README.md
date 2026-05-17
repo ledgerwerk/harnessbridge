@@ -322,13 +322,18 @@ Stable imports for application code:
 from harnessbridge import (
     __version__,
     BenchmarkMatrix,
+    AccessPolicy,
     CapturePolicy,
     CodingWindow,
     ExtensionPolicy,
     HarnessCapabilities,
     HarnessRunSpec,
+    OrchestrationCategory,
+    OrchestrationEvent,
+    OrchestratorContext,
     CaptureStrategy,
     HarnessClient,
+    NativeLaunchRequest,
     HarnessbridgeSessionRef,
     HarnessError,
     HarnessNotInstalledError,
@@ -361,6 +366,9 @@ from harnessbridge import (
     runtime_kwargs_from_spec,
     run_once,
     run_stream,
+    validate_spec,
+    ValidationIssue,
+    SpecValidationResult,
 )
 ```
 

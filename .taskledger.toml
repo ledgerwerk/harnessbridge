@@ -8,5 +8,5 @@ project_name = "harnessbridge"
 
 ledger_ref = "main"
 ledger_parent_ref = ""
-ledger_next_task_number = 30
+ledger_next_task_number = 31
 ledger_branch_guard = "off"

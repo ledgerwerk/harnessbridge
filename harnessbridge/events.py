@@ -2,9 +2,46 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from harnessbridge.models import TokenUsage
 
 EventPayload = dict[str, object] | None
+
+OrchestrationCategory = Literal[
+    "assistant_delta",
+    "assistant_final",
+    "tool_started",
+    "tool_finished",
+    "command_started",
+    "command_finished",
+    "approval_requested",
+    "session_started",
+    "usage_updated",
+    "error",
+    "state",
+    "stdout",
+    "stderr",
+]
+
+
+@dataclass(slots=True, frozen=True)
+class OrchestrationEvent:
+    """A structured, provider-agnostic representation of a stream item.
+
+    Populated by :attr:`~harnessbridge.models.RunStreamItem.orchestration_event`
+    for every stream item kind.  Rich consumers such as orchestrators and UIs can
+    branch on ``category`` instead of inspecting raw event payloads.
+    """
+
+    category: OrchestrationCategory
+    label: str | None = None
+    text: str | None = None
+    command: str | None = None
+    tool_name: str | None = None
+    usage: TokenUsage | None = None
+    raw_payload: dict[str, object] | None = None
 
 
 @dataclass(slots=True, frozen=True)
