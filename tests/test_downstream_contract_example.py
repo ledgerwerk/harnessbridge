@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 import pytest
 
 from harnessbridge import (
+    AccessPolicy,
+    HarnessRunSpec,
     Runner,
     RunResult,
     RunStatus,
@@ -77,3 +79,15 @@ def test_downstream_can_type_usage_without_internal_imports(
 def test_downstream_can_configure_runner_without_internal_imports() -> None:
     runner = Runner(harness="pi", model="github-copilot/gpt-5-mini", timeout=300)
     assert runner.harness == "pi"
+
+
+def test_downstream_can_construct_access_policy_run_spec() -> None:
+    spec = HarnessRunSpec(
+        harness="codex",
+        env={"AGENTROOM": "1"},
+        read_roots=(),
+        write_roots=(),
+        access=AccessPolicy(sandbox="read-only", approval="on-request"),
+    )
+    assert spec.access is not None
+    assert spec.access.sandbox == "read-only"

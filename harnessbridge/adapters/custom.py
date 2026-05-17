@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -54,6 +55,27 @@ class CustomHarness(BaseHarness):
                     "Custom harness prompt_mode='arg' requires prompt_arg."
                 )
             command.extend([config.prompt_arg, prompt])
+        return command
+
+    def supports_interactive(self) -> bool:
+        return True
+
+    def build_interactive_command(
+        self,
+        messages: Sequence[str] = (),
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
+    ) -> list[str]:
+        del agent_name, variant, cwd
+        config = self._config(extensions)
+        command = [config.command, *config.args]
+        if model and config.model_arg:
+            command.extend([config.model_arg, model])
+        command.extend(str(message) for message in messages)
         return command
 
     def prompt_via_stdin(self) -> bool:

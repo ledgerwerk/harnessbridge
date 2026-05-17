@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from harnessbridge.errors import LaunchError
+from harnessbridge.errors import LaunchError, UnsupportedCapabilityError
 from harnessbridge.models import (
     HarnessCapabilities,
     RunStatus,
@@ -34,6 +35,19 @@ class Harness(Protocol):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
+        extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
+    ) -> list[str]: ...
+
+    def supports_interactive(self) -> bool: ...
+
+    def build_interactive_command(
+        self,
+        messages: Sequence[str] = (),
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
         extensions: HarnessExtensions | None = None,
         cwd: str | None = None,
     ) -> list[str]: ...
@@ -131,6 +145,24 @@ class BaseHarness:
     def require_no_variant(self, variant: str | None) -> None:
         if variant:
             raise LaunchError(f"Harness {self.name!r} does not support --variant.")
+
+    def supports_interactive(self) -> bool:
+        return False
+
+    def build_interactive_command(
+        self,
+        messages: Sequence[str] = (),
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
+    ) -> list[str]:
+        del messages, model, agent_name, variant, extensions, cwd
+        raise UnsupportedCapabilityError(
+            f"Harness {self.name!r} does not support interactive launch."
+        )
 
     def supports_native_completion(self) -> bool:
         return True

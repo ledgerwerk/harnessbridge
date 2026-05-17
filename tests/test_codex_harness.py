@@ -56,6 +56,32 @@ def test_codex_build_command() -> None:
     ) == ["codex", "exec", "fix tests"]
 
 
+def test_codex_build_interactive_command() -> None:
+    harness = CodexHarness()
+    assert harness.build_interactive_command(("Inspect repo",)) == [
+        "codex",
+        "Inspect repo",
+    ]
+    assert harness.build_interactive_command(
+        ("Inspect repo",),
+        model="gpt-5",
+        variant="high",
+        cwd="/repo",
+        extensions=HarnessExtensions(codex=CodexRuntimeConfig(profile="readonly")),
+    ) == [
+        "codex",
+        "-C",
+        "/repo",
+        "--profile",
+        "readonly",
+        "--model",
+        "gpt-5",
+        "-c",
+        "model_reasoning_effort=high",
+        "Inspect repo",
+    ]
+
+
 def test_codex_build_command_disables_plugins() -> None:
     harness = CodexHarness()
 

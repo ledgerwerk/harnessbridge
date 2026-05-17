@@ -4108,6 +4108,60 @@ def test_pi_interactive_help_has_pi_options() -> None:
     assert "--dry-run" in result.output
 
 
+def test_codex_interactive_dry_run_builds_native_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.native_launch.BaseHarness.is_available",
+        lambda self: True,
+    )
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "codex",
+            "interactive",
+            "--dry-run",
+            "--cwd",
+            "/repo",
+            "Inspect",
+        ],
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "native_utility_dry_run"
+    assert payload["summary"]["harness"] == "codex"
+    assert payload["command"]["argv"][0] == "codex"
+
+
+def test_opencode_interactive_dry_run_builds_native_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "harnessbridge.runtime.native_launch.BaseHarness.is_available",
+        lambda self: True,
+    )
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            "json",
+            "opencode",
+            "interactive",
+            "--dry-run",
+            "--cwd",
+            "/repo",
+            "Inspect",
+        ],
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["kind"] == "native_utility_dry_run"
+    assert payload["summary"]["harness"] == "opencode"
+    assert payload["command"]["argv"][0] == "opencode"
+
+
 def test_pi_list_models_help_has_search_and_provider_options() -> None:
     result = runner.invoke(app, ["pi", "list-models", "--help"])
 

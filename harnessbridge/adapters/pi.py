@@ -83,7 +83,9 @@ class PiHarness(BaseHarness):
         agent_name: str | None = None,
         variant: str | None = None,
         extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
+        del cwd
         self.require_no_agent_name(agent_name)
         pi_config = self._runtime_config_with_variant(variant, extensions)
         if extensions is None or extensions.pi is None:
@@ -100,6 +102,9 @@ class PiHarness(BaseHarness):
         command.extend(_build_command_flags(pi_config, model=model))
         command.extend(str(message) for message in messages)
         return command
+
+    def supports_interactive(self) -> bool:
+        return True
 
     def build_list_models_command(
         self,

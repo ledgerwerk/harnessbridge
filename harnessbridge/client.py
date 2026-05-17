@@ -19,7 +19,19 @@ from harnessbridge.runtime._internal_supervisor import (
     run_once,
     run_stream,
 )
+from harnessbridge.runtime.native_launch import (
+    PreparedNativeCommand,
+    prepare_native_interactive_command,
+    run_native_command,
+)
 from harnessbridge.sessions import SessionManager
+
+
+@dataclass(slots=True, frozen=True)
+class NativeLaunchRequest:
+    messages: tuple[str, ...] = ()
+    title: str | None = None
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -57,6 +69,7 @@ class HarnessClient:
             "agent_name",
             "timeout",
             "config_profile",
+            "env",
         ):
             if key in mapped:
                 init_kwargs[key] = mapped.pop(key)
@@ -79,6 +92,68 @@ class HarnessClient:
         cls, spec: HarnessRunSpec, prompt: str | RunRequest
     ) -> PreviewResult:
         return cls.from_spec(spec).preview(prompt)
+
+    def prepare_interactive(
+        self,
+        request: NativeLaunchRequest | None = None,
+        **overrides: Any,
+    ) -> PreparedNativeCommand:
+        prepared_request = request or NativeLaunchRequest()
+        runtime_overrides = {**self._spec_runtime_overrides, **overrides}
+        provider_kwargs = {
+            key: value
+            for key, value in runtime_overrides.items()
+            if key
+            not in {
+                "config_profile",
+                "config_file",
+                "disable_extensions",
+                "read_roots",
+                "write_roots",
+                "metadata",
+                "env",
+                "cwd",
+                "model",
+                "agent_name",
+                "variant",
+                "session_mode",
+                "title",
+                "harness",
+                "timeout",
+            }
+        }
+        title = (
+            prepared_request.title
+            if prepared_request.title is not None
+            else runtime_overrides.get("title")
+        )
+        return prepare_native_interactive_command(
+            harness=self.harness,
+            messages=prepared_request.messages,
+            config_file=runtime_overrides.get("config_file"),
+            config_profile=runtime_overrides.get("config_profile", self.config_profile),
+            cwd=runtime_overrides.get(
+                "cwd",
+                str(self.cwd) if self.cwd is not None else None,
+            ),
+            env=runtime_overrides.get("env", self.env),
+            model=runtime_overrides.get("model", self.model),
+            agent_name=runtime_overrides.get("agent_name", self.agent_name),
+            variant=runtime_overrides.get("variant", self.variant),
+            session_mode=runtime_overrides.get("session_mode", self.session_mode),
+            disable_extensions=runtime_overrides.get("disable_extensions"),
+            title=title,
+            read_roots=runtime_overrides.get("read_roots"),
+            write_roots=runtime_overrides.get("write_roots"),
+            provider_kwargs=provider_kwargs,
+        )
+
+    def launch_interactive(
+        self,
+        request: NativeLaunchRequest | None = None,
+        **overrides: Any,
+    ) -> int:
+        return run_native_command(self.prepare_interactive(request, **overrides))
 
     def run(
         self,
@@ -193,6 +268,10 @@ class HarnessClient:
                 roots = tuple(str(path) for path in request.workspace_roots)
                 kwargs["read_roots"] = roots
                 kwargs["write_roots"] = roots
+            if request.read_roots:
+                kwargs["read_roots"] = tuple(str(path) for path in request.read_roots)
+            if request.write_roots:
+                kwargs["write_roots"] = tuple(str(path) for path in request.write_roots)
         if include_metadata:
             spec_metadata = kwargs.get("metadata")
             base_metadata = (

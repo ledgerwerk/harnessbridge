@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from harnessbridge.adapters.base import BaseHarness
@@ -59,6 +60,46 @@ class CodexHarness(BaseHarness):
 
     def supports_structured_output(self) -> bool:
         return True
+
+    def supports_interactive(self) -> bool:
+        return True
+
+    def build_interactive_command(
+        self,
+        messages: Sequence[str] = (),
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
+    ) -> list[str]:
+        self.require_no_agent_name(agent_name)
+        command = [self.executable]
+        codex_config = extensions.codex if extensions is not None else None
+        if cwd:
+            command.extend(["-C", cwd])
+        if extensions is not None and extensions.disable_extensions:
+            command.extend(["--disable", "plugins"])
+        if codex_config is not None and codex_config.sandbox:
+            command.extend(["--sandbox", codex_config.sandbox])
+        if codex_config is not None and codex_config.profile:
+            command.extend(["--profile", codex_config.profile])
+        if model:
+            command.extend(["--model", model])
+        if variant:
+            command.extend(["-c", f"model_reasoning_effort={variant}"])
+        if codex_config is not None:
+            for directory in codex_config.add_dirs:
+                command.extend(["--add-dir", directory])
+            for key, value in (codex_config.config_overrides or {}).items():
+                command.extend(["-c", f"{key}={value}"])
+            if codex_config.ephemeral:
+                command.append("--ephemeral")
+            if codex_config.dangerously_bypass_approvals_and_sandbox:
+                command.append("--dangerously-bypass-approvals-and-sandbox")
+        command.extend(str(message) for message in messages)
+        return command
 
     def default_structured_output(self) -> bool:
         return True

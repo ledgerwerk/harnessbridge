@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from harnessbridge.benchmark import BenchmarkMatrix, Scenario, SetupProfile
-from harnessbridge.client import HarnessClient
+from harnessbridge.client import HarnessClient, NativeLaunchRequest
 from harnessbridge.errors import (
     HarnessError,
     HarnessNotInstalledError,
@@ -28,6 +28,7 @@ from harnessbridge.models import (
     TokenUsage,
 )
 from harnessbridge.requests import (
+    AccessPolicy,
     CapturePolicy,
     ExtensionPolicy,
     HarnessRunSpec,
@@ -44,6 +45,11 @@ from harnessbridge.runtime.contracts import (
 )
 from harnessbridge.runtime.runner import Runner
 from harnessbridge.utils import result_from_dict
+from harnessbridge.validation_api import (
+    SpecValidationResult,
+    ValidationIssue,
+    validate_spec,
+)
 from harnessbridge.versioning import get_version
 from harnessbridge.windows import CodingWindow, WindowResult
 
@@ -52,6 +58,7 @@ __version__ = get_version()
 __all__ = [
     "__version__",
     "BenchmarkMatrix",
+    "AccessPolicy",
     "CapturePolicy",
     "CodingWindow",
     "ExtensionPolicy",
@@ -59,6 +66,7 @@ __all__ = [
     "HarnessRunSpec",
     "CaptureStrategy",
     "HarnessClient",
+    "NativeLaunchRequest",
     "HarnessbridgeSessionRef",
     "HarnessError",
     "HarnessNotInstalledError",
@@ -91,4 +99,7 @@ __all__ = [
     "runtime_kwargs_from_spec",
     "run_once",
     "run_stream",
+    "validate_spec",
+    "ValidationIssue",
+    "SpecValidationResult",
 ]

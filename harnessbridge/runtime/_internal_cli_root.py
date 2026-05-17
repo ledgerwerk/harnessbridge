@@ -142,6 +142,12 @@ from harnessbridge.runtime.cli_root_output import (
     should_use_rich_output as _should_use_rich_output_impl,
 )
 from harnessbridge.runtime.doctor import resolved_copilot_home as _resolved_copilot_home
+from harnessbridge.runtime.native_launch import (
+    PreparedNativeCommand,
+    build_native_utility_dry_run_payload,
+    prepare_native_interactive_command,
+    run_native_command,
+)
 from harnessbridge.runtime.pi_utility import (
     PreparedPiUtilityCommand,
     build_pi_utility_dry_run_payload,
@@ -197,6 +203,10 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
 PiMessagesArg = Annotated[
     list[str] | None,
     typer.Argument(help="Messages to pass as native PI interactive argv."),
+]
+InteractiveMessagesArg = Annotated[
+    list[str] | None,
+    typer.Argument(help="Messages to pass as native interactive argv."),
 ]
 
 PiModelSearchArg = Annotated[
@@ -319,6 +329,53 @@ def _handle_pi_utility_error(exc: HarnessError, *, options: CLIOptions) -> None:
     raise typer.Exit(code=1) from exc
 
 
+def _render_native_utility_dry_run_human(payload: dict[str, Any]) -> str:
+    summary = payload.get("summary")
+    harness_name = (
+        summary.get("harness")
+        if isinstance(summary, dict) and isinstance(summary.get("harness"), str)
+        else "unknown"
+    )
+    utility_name = (
+        summary.get("utility")
+        if isinstance(summary, dict) and isinstance(summary.get("utility"), str)
+        else "utility"
+    )
+    command = payload.get("command")
+    command_display = ""
+    if isinstance(command, dict):
+        display = command.get("display")
+        if isinstance(display, str):
+            command_display = display
+    lines: list[str] = [f"{harness_name} {utility_name} dry-run", command_display]
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        lines.extend(["", f"cwd: {cwd}"])
+    environment = payload.get("environment")
+    if isinstance(environment, dict):
+        overlay = environment.get("overlay")
+        if isinstance(overlay, dict) and overlay:
+            lines.extend(["", "environment overlay:"])
+            for key in sorted(overlay):
+                value = overlay[key]
+                if isinstance(value, str):
+                    lines.append(f"{key}={value}")
+    return "\n".join(lines).rstrip()
+
+
+def _emit_native_utility_dry_run(
+    prepared: PreparedNativeCommand,
+    *,
+    options: CLIOptions,
+) -> None:
+    output_mode = _validate_pi_utility_output_mode(options, dry_run=True)
+    payload = build_native_utility_dry_run_payload(prepared)
+    if output_mode == "json":
+        typer.echo(render_payload_json(payload))
+        return
+    typer.echo(_render_native_utility_dry_run_human(payload))
+
+
 def _parse_key_value_items(
     items: list[str] | None,
     param_name: str,
@@ -339,6 +396,58 @@ def _parse_key_value_items(
         key, _, value = item.partition("=")
         result[key] = value
     return result
+
+
+def _run_native_interactive_command(
+    *,
+    ctx: typer.Context,
+    harness: str,
+    messages: list[str] | None,
+    profile: str | None,
+    model: str | None,
+    agent_name: str | None,
+    variant: str | None,
+    session_mode: SessionMode | None,
+    disable_extensions: bool | None,
+    title: str | None,
+    cwd: Path | None,
+    read_roots: tuple[str, ...] | None,
+    write_roots: tuple[str, ...] | None,
+    env_items: list[str] | None,
+    env_file: Path | None,
+    dry_run: bool,
+    provider_kwargs: dict[str, object] | None = None,
+) -> None:
+    base = _options_from_context(ctx)
+    try:
+        _validate_pi_utility_output_mode(base, dry_run=dry_run)
+        cli_env = resolve_cli_env(
+            env_file=env_file,
+            env_items=tuple(env_items or ()),
+        )
+        prepared = prepare_native_interactive_command(
+            harness=harness,
+            messages=tuple(messages or ()),
+            config_file=str(base.config_file) if base.config_file is not None else None,
+            config_profile=profile,
+            cwd=str(cwd) if cwd is not None else None,
+            env=cli_env,
+            model=model,
+            agent_name=agent_name,
+            variant=variant,
+            session_mode=session_mode,
+            disable_extensions=disable_extensions,
+            title=title,
+            read_roots=read_roots,
+            write_roots=write_roots,
+            provider_kwargs=provider_kwargs,
+        )
+        if dry_run:
+            _emit_native_utility_dry_run(prepared, options=base)
+            raise typer.Exit(code=0)
+        raise typer.Exit(run_native_command(prepared))
+    except HarnessError as exc:
+        _handle_pi_utility_error(exc, options=base)
 
 
 def _register_typer_surfaces(
@@ -1143,6 +1252,59 @@ def codex_run_command(
     )
 
 
+@codex_app.command("interactive")
+def codex_interactive_command(
+    ctx: typer.Context,
+    messages: InteractiveMessagesArg = None,
+    profile: ConfigProfileOpt = None,
+    model: ModelOpt = None,
+    variant: VariantOpt = None,
+    session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
+    title: TitleOpt = None,
+    cwd: CwdOpt = None,
+    read_roots: ReadRootsOpt = None,
+    write_roots: WriteRootsOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+    codex_sandbox: CodexSandboxOpt = None,
+    codex_profile: CodexProfileOpt = None,
+    codex_add_dirs: CodexAddDirsOpt = None,
+    codex_config_overrides: CodexConfigOverridesOpt = None,
+    codex_dangerously_bypass_approvals_and_sandbox: CodexDangerouslyBypassOpt = None,
+) -> None:
+    _run_native_interactive_command(
+        ctx=ctx,
+        harness="codex",
+        messages=messages,
+        profile=profile,
+        model=model,
+        agent_name=None,
+        variant=variant,
+        session_mode=session_mode,
+        disable_extensions=disable_extensions,
+        title=title,
+        cwd=cwd,
+        read_roots=read_roots,
+        write_roots=write_roots,
+        env_items=env_items,
+        env_file=env_file,
+        dry_run=dry_run,
+        provider_kwargs={
+            "codex_sandbox": codex_sandbox,
+            "codex_profile": codex_profile,
+            "codex_add_dirs": codex_add_dirs,
+            "codex_config_overrides": _parse_key_value_items(
+                codex_config_overrides, "config-override"
+            ),
+            "codex_dangerously_bypass_approvals_and_sandbox": (
+                codex_dangerously_bypass_approvals_and_sandbox
+            ),
+        },
+    )
+
+
 @code_app.command("run")
 def code_run_command(
     ctx: typer.Context,
@@ -1381,6 +1543,133 @@ def custom_run_command(
         provider=CustomRunCliValues(profile=custom_profile),
         run_prompt_with_options=_run_prompt_with_options,
         dry_run_with_options=_dry_run_with_options,
+    )
+
+
+@opencode_app.command("interactive")
+def opencode_interactive_command(
+    ctx: typer.Context,
+    messages: InteractiveMessagesArg = None,
+    profile: ConfigProfileOpt = None,
+    model: ModelOpt = None,
+    agent_name: AgentOpt = None,
+    variant: VariantOpt = None,
+    session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
+    title: TitleOpt = None,
+    cwd: CwdOpt = None,
+    read_roots: ReadRootsOpt = None,
+    write_roots: WriteRootsOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+    auto_title: Annotated[
+        bool | None,
+        typer.Option(
+            "--auto-title/--no-auto-title",
+            help="Enable automatic session title generation.",
+        ),
+    ] = None,
+    title_prefix: Annotated[
+        str | None,
+        typer.Option("--title-prefix", help="Prefix for OpenCode session titles."),
+    ] = None,
+    disable_prune: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-prune/--no-disable-prune", help="Control OPENCODE_DISABLE_PRUNE."
+        ),
+    ] = None,
+    disable_autocompact: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-autocompact/--no-disable-autocompact",
+            help="Control OPENCODE_DISABLE_AUTOCOMPACT.",
+        ),
+    ] = None,
+    disable_claude_code_skills: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-claude-code-skills/--no-disable-claude-code-skills",
+            help="Control OPENCODE_DISABLE_CLAUDE_CODE_SKILLS.",
+        ),
+    ] = None,
+    disable_default_plugins: Annotated[
+        bool | None,
+        typer.Option(
+            "--disable-default-plugins/--no-disable-default-plugins",
+            help="Control OPENCODE_DISABLE_DEFAULT_PLUGINS.",
+        ),
+    ] = None,
+    permission_json: Annotated[
+        str | None,
+        typer.Option("--permission-json", help="Pass OpenCode permission JSON."),
+    ] = None,
+) -> None:
+    _run_native_interactive_command(
+        ctx=ctx,
+        harness="opencode",
+        messages=messages,
+        profile=profile,
+        model=model,
+        agent_name=agent_name,
+        variant=variant,
+        session_mode=session_mode,
+        disable_extensions=disable_extensions,
+        title=title,
+        cwd=cwd,
+        read_roots=read_roots,
+        write_roots=write_roots,
+        env_items=env_items,
+        env_file=env_file,
+        dry_run=dry_run,
+        provider_kwargs={
+            "opencode_auto_title": auto_title,
+            "opencode_title_prefix": title_prefix,
+            "opencode_disable_prune": disable_prune,
+            "opencode_disable_autocompact": disable_autocompact,
+            "opencode_disable_claude_code_skills": disable_claude_code_skills,
+            "opencode_disable_default_plugins": disable_default_plugins,
+            "opencode_permission_json": permission_json,
+        },
+    )
+
+
+@custom_app.command("interactive")
+def custom_interactive_command(
+    ctx: typer.Context,
+    messages: InteractiveMessagesArg = None,
+    profile: ConfigProfileOpt = None,
+    model: ModelOpt = None,
+    session_mode: SessionModeOpt = None,
+    disable_extensions: DisableExtensionsOpt = None,
+    title: TitleOpt = None,
+    cwd: CwdOpt = None,
+    read_roots: ReadRootsOpt = None,
+    write_roots: WriteRootsOpt = None,
+    env_items: EnvOpt = None,
+    env_file: EnvFileOpt = None,
+    dry_run: DryRunOpt = False,
+    custom_profile: CustomProfileOpt = None,
+) -> None:
+    _run_native_interactive_command(
+        ctx=ctx,
+        harness="custom",
+        messages=messages,
+        profile=profile,
+        model=model,
+        agent_name=None,
+        variant=None,
+        session_mode=session_mode,
+        disable_extensions=disable_extensions,
+        title=title,
+        cwd=cwd,
+        read_roots=read_roots,
+        write_roots=write_roots,
+        env_items=env_items,
+        env_file=env_file,
+        dry_run=dry_run,
+        provider_kwargs={"custom_profile": custom_profile},
     )
 
 

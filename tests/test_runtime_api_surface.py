@@ -7,6 +7,7 @@ from functools import lru_cache
 EXPECTED_RUNTIME_EXPORTS = [
     "__version__",
     "BenchmarkMatrix",
+    "AccessPolicy",
     "CapturePolicy",
     "CodingWindow",
     "ExtensionPolicy",
@@ -14,6 +15,7 @@ EXPECTED_RUNTIME_EXPORTS = [
     "HarnessRunSpec",
     "CaptureStrategy",
     "HarnessClient",
+    "NativeLaunchRequest",
     "HarnessbridgeSessionRef",
     "HarnessError",
     "HarnessNotInstalledError",
@@ -46,6 +48,9 @@ EXPECTED_RUNTIME_EXPORTS = [
     "runtime_kwargs_from_spec",
     "run_once",
     "run_stream",
+    "validate_spec",
+    "ValidationIssue",
+    "SpecValidationResult",
 ]
 
 EXPECTED_RUNTIME_CONTRACT_EXPORTS = [
@@ -77,6 +82,7 @@ EXPECTED_RUNTIME_CONTRACT_EXPORTS = [
 
 EXPECTED_RUNTIME_EXPORT_MODULES = {
     "BenchmarkMatrix": "harnessbridge.benchmark",
+    "AccessPolicy": "harnessbridge.requests",
     "CapturePolicy": "harnessbridge.requests",
     "CodingWindow": "harnessbridge.windows",
     "ExtensionPolicy": "harnessbridge.requests",
@@ -84,6 +90,7 @@ EXPECTED_RUNTIME_EXPORT_MODULES = {
     "HarnessRunSpec": "harnessbridge.requests",
     "CaptureStrategy": "harnessbridge.models",
     "HarnessClient": "harnessbridge.client",
+    "NativeLaunchRequest": "harnessbridge.client",
     "HarnessbridgeSessionRef": "harnessbridge.models",
     "HarnessError": "harnessbridge.errors",
     "HarnessNotInstalledError": "harnessbridge.errors",
@@ -116,6 +123,9 @@ EXPECTED_RUNTIME_EXPORT_MODULES = {
     "runtime_kwargs_from_spec": "harnessbridge.requests",
     "run_once": "harnessbridge.runtime.contracts",
     "run_stream": "harnessbridge.runtime.contracts",
+    "validate_spec": "harnessbridge.validation_api",
+    "ValidationIssue": "harnessbridge.validation_api",
+    "SpecValidationResult": "harnessbridge.validation_api",
 }
 
 EXPECTED_RUNTIME_CONTRACT_EXPORT_MODULES = {
@@ -177,6 +187,9 @@ def _fresh_runtime_surface() -> dict[str, object]:
             ),
             "harnessbridge.utils": importlib.import_module("harnessbridge.utils"),
             "harnessbridge.client": importlib.import_module("harnessbridge.client"),
+            "harnessbridge.validation_api": importlib.import_module(
+                "harnessbridge.validation_api"
+            ),
             "harnessbridge.benchmark": importlib.import_module(
                 "harnessbridge.benchmark"
             ),

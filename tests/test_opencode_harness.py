@@ -45,6 +45,34 @@ def test_opencode_build_command() -> None:
     ]
 
 
+def test_opencode_build_interactive_command() -> None:
+    harness = OpenCodeHarness()
+    assert harness.build_interactive_command(("Inspect repo",)) == [
+        "opencode",
+        "Inspect repo",
+    ]
+    assert harness.build_interactive_command(
+        ("Inspect repo",),
+        model="gpt-5",
+        agent_name="architect",
+        variant="high",
+        cwd="/repo",
+        extensions=HarnessExtensions(disable_extensions=True),
+    ) == [
+        "opencode",
+        "--dir",
+        "/repo",
+        "--pure",
+        "--model",
+        "gpt-5",
+        "--agent",
+        "architect",
+        "--variant",
+        "high",
+        "Inspect repo",
+    ]
+
+
 def test_opencode_build_command_disables_extensions() -> None:
     harness = OpenCodeHarness()
 

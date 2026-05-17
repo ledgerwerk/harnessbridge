@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from harnessbridge.adapters.base import BaseHarness
@@ -56,6 +57,33 @@ class OpenCodeHarness(BaseHarness):
 
     def supports_structured_output(self) -> bool:
         return True
+
+    def supports_interactive(self) -> bool:
+        return True
+
+    def build_interactive_command(
+        self,
+        messages: Sequence[str] = (),
+        *,
+        model: str | None = None,
+        agent_name: str | None = None,
+        variant: str | None = None,
+        extensions: HarnessExtensions | None = None,
+        cwd: str | None = None,
+    ) -> list[str]:
+        command = [self.executable]
+        if cwd:
+            command.extend(["--dir", cwd])
+        if extensions is not None and extensions.disable_extensions:
+            command.append("--pure")
+        if model:
+            command.extend(["--model", model])
+        if agent_name:
+            command.extend(["--agent", agent_name])
+        if variant:
+            command.extend(["--variant", variant])
+        command.extend(str(message) for message in messages)
+        return command
 
     def default_structured_output(self) -> bool:
         return True
