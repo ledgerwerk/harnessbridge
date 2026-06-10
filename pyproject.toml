@@ -32,6 +32,7 @@ keywords = [
 ]
 dependencies = [
     "typer",
+    "prompt-toolkit>=3.0.52",
     'tomli; python_version < "3.11"',
 ]
 classifiers = [

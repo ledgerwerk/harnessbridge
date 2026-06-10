@@ -60,6 +60,25 @@ Why this demo works:
 - ``--disable-extensions`` — global safety switch
 - ``--present-live`` + artifact flags — live progress and replayable evidence
 
+Interactive shell quick start
+-----------------------------
+
+For repeated local work, use the interactive shell instead of retyping run
+flags for every prompt:
+
+.. code-block:: bash
+
+   hbridge
+   pi set write-root .
+   pi set provider openai
+   pi set thinking high
+   pi run "write a cool app"
+   pi prompt "add feature b"
+   codex run "add feature c"
+
+Bare ``hbridge`` opens the shell only on a TTY. In non-interactive contexts it
+prints help and exits nonzero instead of hanging.
+
 Reusable config
 ---------------
 

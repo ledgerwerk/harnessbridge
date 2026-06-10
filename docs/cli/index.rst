@@ -8,6 +8,31 @@ The ``hbridge`` command-line tool provides shell access to all harnessbridge fun
    hbridge [OPTIONS] COMMAND [ARGS]...
 
 
+.. toctree::
+   :maxdepth: 1
+
+   shell
+
+
+Interactive shell
+-----------------
+
+Bare ``hbridge`` opens the interactive shell when stdin/stdout are TTYs.
+``hbridge shell`` opens the same shell explicitly.
+
+.. code-block:: bash
+
+   hbridge
+   pi set write-root .
+   pi run "write a cool app"
+   pi prompt "add feature b"
+   codex run "add feature c"
+
+The shell supports ``show``, ``use``, ``set``, ``unset``, ``add``, ``remove``,
+``clear``, ``run``, ``prompt``, ``preview``, ``dry-run``, ``native``,
+``prompts list/show/test``, and ``exit``.
+
+
 Global commands
 ---------------
 
@@ -25,6 +50,9 @@ Global commands
 
 ``hbridge prompts``
     Manage reusable slash prompts stored under ``prompts/``.
+
+``hbridge shell``
+    Open the interactive harnessbridge shell explicitly.
 
 ``hbridge ps``
     Show running harness processes.

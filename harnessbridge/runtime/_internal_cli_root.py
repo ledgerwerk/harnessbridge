@@ -165,12 +165,15 @@ from harnessbridge.runtime.provider_run_dispatch import (
     PiRunCliValues,
     dispatch_provider_run,
 )
+from harnessbridge.shell import run_shell as _run_shell
 from harnessbridge.versioning import get_version
 
 __version__ = get_version()
 
 app = typer.Typer(
     add_completion=False,
+    invoke_without_command=True,
+    no_args_is_help=False,
     help="Run one-shot coding-agent prompts with a stable runtime surface.",
 )
 sessions_app = typer.Typer(add_completion=False, help="Inspect harnessbridge sessions.")
@@ -478,6 +481,11 @@ _register_harness_session_surfaces()
 _register_runtime_kernel(app)
 
 DEFAULT_CONFIG_FILE = _DEFAULT_CONFIG_FILE
+
+
+@app.command("shell")
+def shell_command(ctx: typer.Context) -> None:
+    _launch_shell(options=_options_from_context(ctx))
 
 __all__ = [
     "CLIOptions",
@@ -2383,6 +2391,12 @@ def main(
         run_output_command=False,
         yes=False,
     )
+    if ctx.invoked_subcommand is None:
+        if not _interactive_stdio_available():
+            typer.echo(ctx.get_help())
+            typer.echo("Interactive shell requires a TTY.", err=True)
+            raise typer.Exit(code=2)
+        _launch_shell(options=ctx.obj)
 
 
 @opencode_sessions_app.command("list")
@@ -2627,6 +2641,18 @@ def _should_use_rich_output(options: CLIOptions, output_mode: str) -> bool:
         rich_available=rich_available,
         stdout=sys.stdout,
     )
+
+
+def _launch_shell(*, options: CLIOptions) -> None:
+    try:
+        raise typer.Exit(code=_run_shell(options))
+    except HarnessError as exc:
+        _emit_error(str(exc), json_output=False)
+        raise typer.Exit(code=1) from exc
+
+
+def _interactive_stdio_available() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
 
 
 def cli_main() -> None:

@@ -133,8 +133,18 @@ result.raise_for_status()
 ## CLI
 
 ```bash
+hbridge
+hbridge shell
 hbridge doctor
 hbridge harnesses
+
+hbridge # on a TTY
+pi set write-root .
+pi set provider openai
+pi set thinking high
+pi run "write a cool app"
+pi prompt "add feature b"
+codex run "add feature c"
 
 hbridge pi run --live "Run tests"
 hbridge opencode run --disable-extensions "Fix tests"
@@ -158,6 +168,10 @@ hbridge pi run --dry-run --provider openai --thinking high "Fix tests"
 hbridge config show
 hbridge config example
 ```
+
+Bare `hbridge` opens the interactive shell on a TTY. In non-interactive
+contexts it prints help and exits with a clear TTY requirement instead of
+hanging.
 
 ## Examples
 
