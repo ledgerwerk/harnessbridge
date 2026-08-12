@@ -51,12 +51,18 @@ prompt argument.
 Thread behavior
 ---------------
 
-Shell mode enables automatic harnessbridge thread files by default. On the
-first supervised run, the shell selects a reusable thread path under the active
-project when possible, or falls back to ``~/.harnessbridge/threads``.
+Shell mode uses harnessbridge-managed thread Markdown files under
+``~/.harnessbridge/threads``. If there is an active named thread from
+``hbridge thread use <ref>``, ``hbridge shell`` loads that thread on startup.
+You can also load a specific stored thread with ``hbridge shell --thread
+<id-or-name>`` or bypass active-thread loading with ``hbridge shell
+--no-thread``.
 
 Use ``set thread-auto false`` to disable automatic thread reuse, or ``set
-thread PATH`` to pin the shell to an explicit thread file.
+thread PATH`` to pin the shell to an explicit thread file. When no named thread
+is loaded and auto-threading is enabled, the first supervised run allocates a
+process-local thread file under ``~/.harnessbridge/threads`` and reuses it for
+the rest of that shell session.
 
 TTY behavior
 ------------

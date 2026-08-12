@@ -287,11 +287,8 @@ def apply_state_mutation(state: ShellState, parsed: ParsedShellCommand) -> None:
         return
     target_harness = parsed.harness or state.active_harness
     if parsed.verb == "clear" and not parsed.args:
-        state.options = replace(
-            state.options,
-            harness=state.active_harness,
-            thread_file=None,
-        )
+        state.options = replace(state.options, harness=state.active_harness)
+        state.update_option("thread_file", None)
         state.thread_auto = True
         state.clear_last_result()
         return

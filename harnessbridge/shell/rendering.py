@@ -59,7 +59,9 @@ def render_state(state: ShellState) -> str:
         f"variant: {state.options.variant or '-'}",
         f"session-mode: {state.options.session_mode or '-'}",
         f"cwd: {_path_value(state.options.cwd)}",
-        f"thread: {_thread_display(state)}",
+        f"thread-id: {state.active_thread_id or '-'}",
+        f"thread-name: {state.active_thread_name or '-'}",
+        f"thread-file: {_thread_file_display(state)}",
         f"read-roots: {_list_value(state.options.read_roots)}",
         f"write-roots: {_list_value(state.options.write_roots)}",
         f"env: {_list_value(state.options.env_items)}",
@@ -210,12 +212,24 @@ def _list_value(values: tuple[str, ...] | None) -> str:
 
 
 def _thread_display(state: ShellState) -> str:
+    if state.active_thread_name:
+        return state.active_thread_name
+    if state.active_thread_id:
+        return state.active_thread_id
     if state.options.thread_file is not None:
         prefix = "auto " if state.thread_auto else ""
         return prefix + display_path(state.options.thread_file)
     if state.thread_auto:
         return "auto"
     return "off"
+
+
+def _thread_file_display(state: ShellState) -> str:
+    if state.options.thread_file is not None:
+        return display_path(state.options.thread_file)
+    if state.thread_auto:
+        return "auto"
+    return "-"
 
 
 __all__ = [

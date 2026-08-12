@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from harnessbridge.paths import harnessbridge_home
-
 from harnessbridge.cli.cli_options import CLIOptions
+from harnessbridge.paths import harnessbridge_home
 from harnessbridge.shell.commands import apply_state_mutation
 from harnessbridge.shell.parser import parse_shell_line
 from harnessbridge.shell.state import ShellState

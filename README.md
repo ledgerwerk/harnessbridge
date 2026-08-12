@@ -135,6 +135,8 @@ result.raise_for_status()
 ```bash
 hbridge
 hbridge shell
+hbridge thread new test
+hbridge thread prompt "Hello"
 hbridge doctor
 hbridge harnesses
 
@@ -194,6 +196,21 @@ hbridge pi run "Now patch the smallest issue" --thread .hbridge/threads/fix-test
 provider-native sessions such as Pi `--session-dir`, `--continue`, or `--resume`.
 
 > **Security note:** Thread files contain prompts, model outputs, command output summaries, and potentially sensitive repository details. Do not commit them unless they are intentionally shareable.
+
+Create and reuse a named harnessbridge thread from the registry:
+
+```bash
+hbridge thread new test --harness opencode --model opencode-go/deepseek-v4-flash
+hbridge thread prompt "Hello this is a test."
+hbridge thread prompt "what did I ask before?"
+hbridge shell
+```
+
+Named thread state lives under `~/.harnessbridge/threads/<thread-id>/` with a
+`thread.md` conversation file plus `state.json` metadata. The active named
+thread affects `hbridge thread ...` and `hbridge shell`, but it does **not**
+change one-shot provider commands such as `hbridge pi run "hi"` unless you pass
+an explicit `--thread PATH`.
 
 Reusable slash prompts live in `~/.harnessbridge/prompts` or
 `./.harnessbridge/prompts`. The legacy `prompts/` directory and

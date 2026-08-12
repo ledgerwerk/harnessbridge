@@ -74,10 +74,11 @@ class ShellExit(Exception):
 def run_shell(
     initial_options: CLIOptions,
     *,
+    thread_auto: bool | None = None,
     services: ShellServices | None = None,
     session_factory: SessionFactory | None = None,
 ) -> int:
-    state = ShellState.from_cli_options(initial_options)
+    state = ShellState.from_cli_options(initial_options, thread_auto=thread_auto)
     resolved_services = services or ShellServices()
     prompt_session = (
         session_factory(state)

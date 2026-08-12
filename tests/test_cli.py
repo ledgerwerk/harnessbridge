@@ -43,11 +43,14 @@ from harnessbridge.runtime._internal_supervisor import (
 )
 from harnessbridge.runtime.registry import ListedRun
 from harnessbridge.slash_prompts import SlashPromptInvocation
+from harnessbridge.thread_store import ThreadStore
+from harnessbridge.threads import append_thread_turn
 from harnessbridge.utils import result_to_dict
 from harnessbridge.versioning import get_version
 
 _CLI_MOD = "harnessbridge.runtime._internal_cli"
 _CLI_ROOT_MOD = "harnessbridge.runtime._internal_cli_root"
+_THREAD_ROOT_MOD = "harnessbridge.runtime.cli_root_threads"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -739,6 +742,288 @@ def test_transcript_dir_sets_default_transcript_paths(monkeypatch, tmp_path) -> 
     assert captured["stdout_transcript_path"] == str(transcript_dir / "stdout.log")
     assert captured["stderr_transcript_path"] == str(transcript_dir / "stderr.log")
     assert captured["event_transcript_path"] == str(transcript_dir / "events.jsonl")
+
+
+def test_thread_new_creates_and_activates_stored_thread() -> None:
+    result = runner.invoke(app, ["thread", "new", "test", "--harness", "opencode"])
+
+    store = ThreadStore()
+    active = store.get_active_required()
+
+    assert result.exit_code == 0
+    assert active.name == "test"
+    assert active.settings["harness"] == "opencode"
+    assert f"thread-id: {active.id}" in result.stdout
+    assert "thread-file:" in result.stdout
+
+
+def test_thread_set_updates_active_thread_settings() -> None:
+    store = ThreadStore()
+    store.create(name="test", initial_options=_sample_cli_options(harness="opencode"))
+
+    result = runner.invoke(
+        app,
+        ["thread", "set", "model", "opencode-go/deepseek-v4-flash"],
+    )
+
+    assert result.exit_code == 0
+    assert (
+        store.get_active_required().settings["model"]
+        == "opencode-go/deepseek-v4-flash"
+    )
+
+
+def test_thread_prompt_uses_active_thread_file_and_stored_model(monkeypatch) -> None:
+    store = ThreadStore()
+    stored = store.create(
+        name="test",
+        initial_options=_sample_cli_options(
+            harness="opencode",
+            model="opencode-go/deepseek-v4-flash",
+        ),
+    )
+    captured: dict[str, object] = {}
+
+    def fake_prompt_run(
+        options: CLIOptions,
+        *,
+        prompt_text: str,
+        prompt_args: tuple[str, ...] = (),
+        harness: str | None = None,
+    ) -> RunResult:
+        captured["thread_file"] = options.thread_file
+        captured["model"] = options.model
+        captured["prompt_text"] = prompt_text
+        result = _sample_result()
+        result.harness = harness or "opencode"
+        result.prompt = prompt_text
+        result.final_message = "thread hello"
+        result.resolved_model = options.model
+        result.command = ["opencode", "run", prompt_text]
+        append_thread_turn(
+            str(options.thread_file),
+            result=result,
+            user_prompt=prompt_text,
+            assistant_text=result.final_message,
+        )
+        return result
+
+    monkeypatch.setattr(
+        f"{_THREAD_ROOT_MOD}.prompt_run_from_cli_options",
+        fake_prompt_run,
+    )
+
+    result = runner.invoke(app, ["thread", "prompt", "Hello"])
+
+    reloaded = store.get_active_required()
+    assert result.exit_code == 0
+    assert result.stdout == "thread hello\n"
+    assert captured["thread_file"] == stored.thread_file
+    assert captured["model"] == "opencode-go/deepseek-v4-flash"
+    assert reloaded.last_result is not None
+    assert reloaded.last_result["turns"] == 1
+
+
+def test_thread_setting_mutations_reuse_shell_semantics() -> None:
+    store = ThreadStore()
+    store.create(
+        name="test",
+        initial_options=_sample_cli_options(
+            harness="opencode",
+            model="opencode-go/deepseek-v4-flash",
+            write_roots=("src",),
+        ),
+    )
+
+    add_result = runner.invoke(app, ["thread", "add", "write-root", "tests"])
+    remove_result = runner.invoke(app, ["thread", "remove", "write-root", "src"])
+    unset_result = runner.invoke(app, ["thread", "unset", "model"])
+
+    active = store.get_active_required()
+    assert add_result.exit_code == 0
+    assert remove_result.exit_code == 0
+    assert unset_result.exit_code == 0
+    assert active.settings["write_roots"] == ["tests"]
+    assert "model" not in active.settings
+
+
+def test_thread_prompt_twice_reuses_existing_markdown_context(monkeypatch) -> None:
+    store = ThreadStore()
+    stored = store.create(
+        name="test",
+        initial_options=_sample_cli_options(
+            harness="opencode",
+            model="opencode-go/deepseek-v4-flash",
+        ),
+    )
+    observed_previous: list[str] = []
+
+    def fake_prompt_run(
+        options: CLIOptions,
+        *,
+        prompt_text: str,
+        prompt_args: tuple[str, ...] = (),
+        harness: str | None = None,
+    ) -> RunResult:
+        existing = options.thread_file.read_text(encoding="utf-8")
+        observed_previous.append(existing)
+        result = _sample_result()
+        result.harness = harness or "opencode"
+        result.prompt = prompt_text
+        result.command = ["opencode", "run", prompt_text]
+        result.resolved_model = options.model
+        if "Hello this is a test." in existing:
+            result.final_message = "You asked: Hello this is a test."
+        else:
+            result.final_message = "Stored first turn."
+        append_thread_turn(
+            str(options.thread_file),
+            result=result,
+            user_prompt=prompt_text,
+            assistant_text=result.final_message,
+        )
+        return result
+
+    monkeypatch.setattr(
+        f"{_THREAD_ROOT_MOD}.prompt_run_from_cli_options",
+        fake_prompt_run,
+    )
+
+    first = runner.invoke(app, ["thread", "prompt", "Hello this is a test."])
+    second = runner.invoke(app, ["thread", "prompt", "what did I ask before?"])
+
+    assert first.exit_code == 0
+    assert second.exit_code == 0
+    assert second.stdout == "You asked: Hello this is a test.\n"
+    assert observed_previous[0] == ""
+    assert "Hello this is a test." in observed_previous[1]
+    assert stored.thread_file.read_text(encoding="utf-8").count("## Turn ") == 2
+
+
+def test_thread_preview_and_dry_run_use_active_thread(monkeypatch) -> None:
+    store = ThreadStore()
+    stored = store.create(
+        name="test",
+        initial_options=_sample_cli_options(
+            harness="opencode",
+            model="opencode-go/deepseek-v4-flash",
+        ),
+    )
+    preview_captured: dict[str, object] = {}
+    dry_run_captured: dict[str, object] = {}
+
+    def fake_preview(
+        options: CLIOptions,
+        *,
+        prompt_text: str,
+        prompt_args: tuple[str, ...] = (),
+        harness: str | None = None,
+    ) -> PreviewResult:
+        preview_captured["thread_file"] = options.thread_file
+        preview_captured["model"] = options.model
+        preview_captured["prompt_text"] = prompt_text
+        return _sample_preview(final_prompt=prompt_text)
+
+    def fake_emit_preview(preview: PreviewResult, *, options: CLIOptions) -> None:
+        preview_captured["emitted_output_mode"] = options.output_mode
+        preview_captured["preview"] = preview
+
+    def fake_dry_run(
+        options: CLIOptions,
+        *,
+        prompt_text: str,
+        prompt_args: tuple[str, ...] = (),
+        harness: str | None = None,
+    ) -> dict[str, object]:
+        dry_run_captured["thread_file"] = options.thread_file
+        dry_run_captured["model"] = options.model
+        dry_run_captured["prompt_text"] = prompt_text
+        return {"kind": "dry_run", "thread_file": str(options.thread_file)}
+
+    def fake_emit_dry_run(payload: dict[str, object], *, options: CLIOptions) -> None:
+        dry_run_captured["payload"] = payload
+        dry_run_captured["output_mode"] = options.output_mode
+
+    monkeypatch.setattr(f"{_THREAD_ROOT_MOD}.preview_from_cli_options", fake_preview)
+    monkeypatch.setattr(f"{_THREAD_ROOT_MOD}.emit_preview", fake_emit_preview)
+    monkeypatch.setattr(
+        f"{_THREAD_ROOT_MOD}.dry_run_payload_from_cli_options",
+        fake_dry_run,
+    )
+    monkeypatch.setattr(f"{_THREAD_ROOT_MOD}.emit_dry_run", fake_emit_dry_run)
+
+    preview_result = runner.invoke(app, ["thread", "preview", "hello"])
+    dry_run_result = runner.invoke(app, ["thread", "dry-run", "hello"])
+
+    assert preview_result.exit_code == 0
+    assert dry_run_result.exit_code == 0
+    assert preview_captured["thread_file"] == stored.thread_file
+    assert preview_captured["model"] == "opencode-go/deepseek-v4-flash"
+    assert dry_run_captured["thread_file"] == stored.thread_file
+    assert dry_run_captured["payload"] == {
+        "kind": "dry_run",
+        "thread_file": str(stored.thread_file),
+    }
+
+
+def test_thread_clear_and_prompt_without_active_thread_report_recovery(
+    monkeypatch,
+) -> None:
+    store = ThreadStore()
+    store.create(name="test", initial_options=_sample_cli_options(harness="opencode"))
+
+    clear_result = runner.invoke(app, ["thread", "clear"])
+    prompt_result = runner.invoke(app, ["thread", "prompt", "hi"])
+
+    assert clear_result.exit_code == 0
+    assert store.get_active() is None
+    assert prompt_result.exit_code == 1
+    assert "No active thread. Run `hbridge thread new [NAME]`" in prompt_result.stderr
+
+
+def test_thread_show_full_delete_requires_yes_and_import(monkeypatch, tmp_path) -> None:
+    source = tmp_path / "existing.md"
+    source.write_text("# harnessbridge thread\n\nImported content", encoding="utf-8")
+
+    import_result = runner.invoke(
+        app,
+        ["thread", "import", str(source), "--name", "imported"],
+    )
+    store = ThreadStore()
+    imported = store.get_active_required()
+
+    show_result = runner.invoke(app, ["thread", "show", imported.id, "--full"])
+    delete_result = runner.invoke(app, ["thread", "delete", imported.id])
+
+    assert import_result.exit_code == 0
+    assert imported.name == "imported"
+    assert show_result.exit_code == 0
+    assert "Imported content" in show_result.stdout
+    assert delete_result.exit_code == 1
+    assert "--yes" in delete_result.stderr
+
+
+def test_active_thread_does_not_affect_provider_run(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+    ThreadStore().create(
+        name="test",
+        initial_options=_sample_cli_options(
+            harness="opencode",
+            model="opencode-go/deepseek-v4-flash",
+        ),
+    )
+
+    def fake_run_once(**kwargs):
+        captured.update(kwargs)
+        return _sample_result()
+
+    monkeypatch.setattr(f"{_CLI_MOD}.run_once", fake_run_once)
+
+    result = runner.invoke(app, ["pi", "run", "hi"])
+
+    assert result.exit_code == 0
+    assert captured["harness"] == "pi"
+    assert captured["thread_file"] is None
 
 
 def test_ps_command_renders_tracked_runs(monkeypatch) -> None:

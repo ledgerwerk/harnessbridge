@@ -62,6 +62,7 @@ from harnessbridge.cli.cli_param_defs import (
     EnvOpt,
     EventFilterOpt,
     EventTranscriptOpt,
+    HarnessOpt,
     HideStdoutOpt,
     JsonOutputOpt,
     LiveIncludeStdoutOpt,
@@ -116,6 +117,7 @@ from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime import cli_root_registry as _cli_root_registry
 from harnessbridge.runtime import cli_root_sessions as _session_commands
+from harnessbridge.runtime import cli_root_threads as _thread_commands
 from harnessbridge.runtime._internal_cli import (
     dry_run_with_options as _dry_run_with_options,
 )
@@ -177,6 +179,7 @@ app = typer.Typer(
     help="Run one-shot coding-agent prompts with a stable runtime surface.",
 )
 sessions_app = typer.Typer(add_completion=False, help="Inspect harnessbridge sessions.")
+thread_app = typer.Typer(add_completion=False, help="Manage harnessbridge threads.")
 opencode_app = typer.Typer(add_completion=False, help="OpenCode-specific commands.")
 opencode_sessions_app = typer.Typer(
     add_completion=False, help="Manage native OpenCode sessions."
@@ -194,6 +197,7 @@ _ROOT_RUNTIME_SURFACES: tuple[tuple[str, typer.Typer], ...] = (
     ("config", config_app),
     ("preview", preview_app),
     ("prompts", prompts_app),
+    ("thread", thread_app),
     ("sessions", sessions_app),
     ("code", code_app),
     ("codex", codex_app),
@@ -484,8 +488,203 @@ DEFAULT_CONFIG_FILE = _DEFAULT_CONFIG_FILE
 
 
 @app.command("shell")
-def shell_command(ctx: typer.Context) -> None:
-    _launch_shell(options=_options_from_context(ctx))
+def shell_command(
+    ctx: typer.Context,
+    thread: Annotated[
+        str | None,
+        typer.Option("--thread", help="Thread id, name, or file path to load."),
+    ] = None,
+    no_thread: Annotated[
+        bool,
+        typer.Option("--no-thread", help="Do not load the active thread."),
+    ] = False,
+) -> None:
+    try:
+        options, thread_auto = _thread_commands.apply_shell_thread_selection(
+            _options_from_context(ctx),
+            thread=thread,
+            no_thread=no_thread,
+        )
+    except HarnessError as exc:
+        _emit_error(str(exc), json_output=False)
+        raise typer.Exit(code=1) from exc
+    _launch_shell(options=options, thread_auto=thread_auto)
+
+
+@thread_app.command("new")
+def thread_new_command(
+    ctx: typer.Context,
+    name: Annotated[
+        str | None,
+        typer.Argument(help="Optional thread name."),
+    ] = None,
+    harness: HarnessOpt = None,
+    model: ModelOpt = None,
+    profile: ConfigProfileOpt = None,
+    cwd: CwdOpt = None,
+) -> None:
+    _thread_commands.thread_new(
+        ctx,
+        name=name,
+        harness=harness,
+        model=model,
+        profile=profile,
+        cwd=cwd,
+    )
+
+
+@thread_app.command("import")
+def thread_import_command(
+    ctx: typer.Context,
+    path: Annotated[
+        Path,
+        typer.Argument(help="Existing Markdown thread file to import."),
+    ],
+    name: Annotated[
+        str | None,
+        typer.Option("--name", help="Optional stored thread name."),
+    ] = None,
+    harness: HarnessOpt = None,
+    model: ModelOpt = None,
+    profile: ConfigProfileOpt = None,
+    cwd: CwdOpt = None,
+) -> None:
+    _thread_commands.thread_import(
+        ctx,
+        path=path,
+        name=name,
+        harness=harness,
+        model=model,
+        profile=profile,
+        cwd=cwd,
+    )
+
+
+@thread_app.command("use")
+def thread_use_command(
+    ctx: typer.Context,
+    ref: Annotated[str, typer.Argument(help="Thread id or name.")],
+) -> None:
+    _thread_commands.thread_use(ctx, ref=ref)
+
+
+@thread_app.command("status")
+def thread_status_command(ctx: typer.Context) -> None:
+    _thread_commands.thread_status(ctx)
+
+
+@thread_app.command("list")
+def thread_list_command(ctx: typer.Context) -> None:
+    _thread_commands.thread_list(ctx)
+
+
+@thread_app.command("show")
+def thread_show_command(
+    ctx: typer.Context,
+    ref: Annotated[
+        str | None,
+        typer.Argument(help="Optional thread id or name."),
+    ] = None,
+    full: Annotated[
+        bool,
+        typer.Option("--full", help="Also print the thread Markdown content."),
+    ] = False,
+) -> None:
+    _thread_commands.thread_show(ctx, ref=ref, full=full)
+
+
+@thread_app.command("clear")
+def thread_clear_command(ctx: typer.Context) -> None:
+    _thread_commands.thread_clear(ctx)
+
+
+@thread_app.command("delete")
+def thread_delete_command(
+    ctx: typer.Context,
+    ref: Annotated[str, typer.Argument(help="Thread id or name.")],
+    yes: YesOpt = False,
+) -> None:
+    _thread_commands.thread_delete(ctx, ref=ref, yes=yes)
+
+
+@thread_app.command("set")
+def thread_set_command(
+    ctx: typer.Context,
+    setting: Annotated[str, typer.Argument(help="Stored thread setting name.")],
+    values: Annotated[
+        list[str],
+        typer.Argument(help="Setting value."),
+    ],
+) -> None:
+    _thread_commands.thread_set(ctx, setting=setting, values=tuple(values))
+
+
+@thread_app.command("unset")
+def thread_unset_command(
+    ctx: typer.Context,
+    setting: Annotated[str, typer.Argument(help="Stored thread setting name.")],
+) -> None:
+    _thread_commands.thread_unset(ctx, setting=setting)
+
+
+@thread_app.command("add")
+def thread_add_command(
+    ctx: typer.Context,
+    setting: Annotated[str, typer.Argument(help="Stored thread setting name.")],
+    values: Annotated[
+        list[str],
+        typer.Argument(help="Value to add."),
+    ],
+) -> None:
+    _thread_commands.thread_add(ctx, setting=setting, values=tuple(values))
+
+
+@thread_app.command("remove")
+def thread_remove_command(
+    ctx: typer.Context,
+    setting: Annotated[str, typer.Argument(help="Stored thread setting name.")],
+    values: Annotated[
+        list[str],
+        typer.Argument(help="Value to remove."),
+    ],
+) -> None:
+    _thread_commands.thread_remove(ctx, setting=setting, values=tuple(values))
+
+
+@thread_app.command("prompt")
+def thread_prompt_command(
+    ctx: typer.Context,
+    prompt: PromptArg = None,
+    thread_ref: Annotated[
+        str | None,
+        typer.Option("--thread", help="Thread id or name."),
+    ] = None,
+) -> None:
+    _thread_commands.thread_prompt(ctx, prompt=prompt or "", thread_ref=thread_ref)
+
+
+@thread_app.command("preview")
+def thread_preview_command(
+    ctx: typer.Context,
+    prompt: PromptArg = None,
+    thread_ref: Annotated[
+        str | None,
+        typer.Option("--thread", help="Thread id or name."),
+    ] = None,
+) -> None:
+    _thread_commands.thread_preview(ctx, prompt=prompt or "", thread_ref=thread_ref)
+
+
+@thread_app.command("dry-run")
+def thread_dry_run_command(
+    ctx: typer.Context,
+    prompt: PromptArg = None,
+    thread_ref: Annotated[
+        str | None,
+        typer.Option("--thread", help="Thread id or name."),
+    ] = None,
+) -> None:
+    _thread_commands.thread_dry_run(ctx, prompt=prompt or "", thread_ref=thread_ref)
 
 __all__ = [
     "CLIOptions",
@@ -2643,9 +2842,9 @@ def _should_use_rich_output(options: CLIOptions, output_mode: str) -> bool:
     )
 
 
-def _launch_shell(*, options: CLIOptions) -> None:
+def _launch_shell(*, options: CLIOptions, thread_auto: bool | None = None) -> None:
     try:
-        raise typer.Exit(code=_run_shell(options))
+        raise typer.Exit(code=_run_shell(options, thread_auto=thread_auto))
     except HarnessError as exc:
         _emit_error(str(exc), json_output=False)
         raise typer.Exit(code=1) from exc

@@ -5,7 +5,12 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
+from harnessbridge.cli.cli_options import CLIOptions
+from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunResult, RunStatus
+from harnessbridge.thread_store import ThreadStore
 from harnessbridge.threads import (
     ThreadContext,
     append_thread_turn,
@@ -141,6 +146,174 @@ def test_append_thread_turn_includes_metadata_fields_when_present(
     assert "Run ended with status failed via process_exit." in content
 
 
+def test_thread_store_create_writes_thread_state_and_active_pointer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "threads"
+    store = ThreadStore(root=root)
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    stored = store.create(name="test", initial_options=_thread_options(cwd=tmp_path))
+
+    assert stored.id == "thr-20260513T100000Z-a1b2c3"
+    assert stored.thread_file == root / stored.id / "thread.md"
+    assert stored.thread_file.exists()
+    assert stored.state_file.exists()
+    assert store.get_active() is not None
+    assert store.get_active() is not None and store.get_active().id == stored.id
+    payload = json.loads(stored.state_file.read_text(encoding="utf-8"))
+    assert payload["schema"] == "harnessbridge.thread.state.v1"
+    assert payload["name"] == "test"
+    assert payload["thread_file"] == str(stored.thread_file.resolve())
+    assert payload["settings"]["harness"] == "opencode"
+    assert payload["settings"]["cwd"] == str(tmp_path.resolve())
+
+
+def test_thread_store_resolves_exact_id_prefix_name_and_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    ids = iter(["a1b2c3", "cc901a"])
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: next(ids))
+
+    first = store.create(name="test", initial_options=_thread_options())
+    second = store.create(name="review", initial_options=_thread_options())
+
+    assert store.resolve(first.id).id == first.id
+    assert store.resolve("thr-20260513T100000Z").id == first.id
+    assert store.resolve("test").id == first.id
+    assert store.resolve("cc901a").id == second.id
+
+
+def test_thread_store_rejects_ambiguous_refs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    ids = iter(["a1b2c3", "a1d4e5"])
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: next(ids))
+
+    store.create(name="test", initial_options=_thread_options())
+    store.create(name="test", initial_options=_thread_options())
+
+    with pytest.raises(LaunchError, match="ambiguous"):
+        store.resolve("test")
+    with pytest.raises(LaunchError, match="ambiguous"):
+        store.resolve("thr-20260513T10")
+
+
+def test_thread_store_rejects_unsafe_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    with pytest.raises(LaunchError, match="Thread name must match"):
+        store.create(name="../bad", initial_options=_thread_options())
+
+
+def test_thread_store_lists_threads_sorted_by_updated_descending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    ids = iter(["a1b2c3", "cc901a"])
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: next(ids))
+
+    first = store.create(name="first", initial_options=_thread_options())
+    second = store.create(name="second", initial_options=_thread_options())
+
+    store.update_settings(first.id, {"model": "openai/gpt-5.1"})
+
+    listed = store.list()
+    assert [thread.id for thread in listed] == [first.id, second.id]
+
+
+def test_thread_store_delete_clears_active_pointer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    stored = store.create(name="test", initial_options=_thread_options())
+    deleted = store.delete(stored.id)
+
+    assert deleted.id == stored.id
+    assert not stored.thread_file.parent.exists()
+    assert store.get_active() is None
+
+
+def test_thread_store_import_copies_existing_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    source = tmp_path / "import.md"
+    source.write_text("# harnessbridge thread\n\nhello", encoding="utf-8")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    stored = store.import_thread(
+        source,
+        name="imported",
+        initial_options=_thread_options(),
+    )
+
+    assert stored.thread_file.read_text(encoding="utf-8") == source.read_text(
+        encoding="utf-8"
+    )
+    assert store.get_active_required().id == stored.id
+
+
+def test_thread_store_update_after_result_records_last_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    stored = store.create(name="test", initial_options=_thread_options())
+    append_thread_turn(
+        str(stored.thread_file),
+        result=_result(resolved_model="opencode/deepseek-v4-flash"),
+        user_prompt="hello",
+        assistant_text="hi",
+    )
+
+    updated = store.update_after_result(
+        stored.id,
+        _result(resolved_model="opencode/deepseek-v4-flash"),
+    )
+
+    assert updated.turn_count == 1
+    assert updated.last_result == {
+        "status": "succeeded",
+        "harness": "pi",
+        "model": "opencode/deepseek-v4-flash",
+        "turns": 1,
+    }
+
+
+def test_thread_store_active_missing_thread_raises_recovery_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ThreadStore(root=tmp_path / "threads")
+    monkeypatch.setattr("harnessbridge.thread_store._utcnow", _utc_factory())
+    monkeypatch.setattr("harnessbridge.thread_store._random_hex", lambda: "a1b2c3")
+
+    stored = store.create(name="test", initial_options=_thread_options())
+    stored.thread_file.parent.rename(tmp_path / "gone")
+
+    with pytest.raises(
+        LaunchError,
+        match="Run `hbridge thread clear` or `hbridge thread list`",
+    ):
+        store.get_active()
+
+
 def _result(
     *,
     status: RunStatus = RunStatus.SUCCEEDED,
@@ -170,3 +343,27 @@ def _result(
         prompt_hash=prompt_hash,
         session_id=session_id,
     )
+
+
+def _thread_options(*, cwd: Path | None = None) -> CLIOptions:
+    options = CLIOptions.empty()
+    options.harness = "opencode"
+    options.model = "opencode-go/deepseek-v4-flash"
+    options.output_mode = "final-message"
+    options.cwd = cwd
+    options.write_roots = (".",)
+    return options
+
+
+def _utc_factory() -> object:
+    timestamps = iter(
+        (
+            datetime(2026, 5, 13, 10, 0, 0, tzinfo=timezone.utc),
+            datetime(2026, 5, 13, 10, 0, 1, tzinfo=timezone.utc),
+            datetime(2026, 5, 13, 10, 0, 2, tzinfo=timezone.utc),
+            datetime(2026, 5, 13, 10, 0, 3, tzinfo=timezone.utc),
+            datetime(2026, 5, 13, 10, 0, 4, tzinfo=timezone.utc),
+            datetime(2026, 5, 13, 10, 0, 5, tzinfo=timezone.utc),
+        )
+    )
+    return lambda: next(timestamps)

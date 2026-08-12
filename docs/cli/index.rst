@@ -20,6 +20,10 @@ Interactive shell
 Bare ``hbridge`` opens the interactive shell when stdin/stdout are TTYs.
 ``hbridge shell`` opens the same shell explicitly.
 
+Use ``hbridge shell --thread <id-or-name>`` to load a stored named thread on
+startup, or ``hbridge shell --no-thread`` to skip loading the active named
+thread for that shell process.
+
 .. code-block:: bash
 
    hbridge
@@ -53,6 +57,9 @@ Global commands
 
 ``hbridge shell``
     Open the interactive harnessbridge shell explicitly.
+
+``hbridge thread``
+    Manage named harnessbridge threads backed by ``~/.harnessbridge/threads``.
 
 ``hbridge ps``
     Show running harness processes.
@@ -278,6 +285,32 @@ Markdown context without switching to a native provider session:
 Thread files can contain prompts, model outputs, command summaries, and other
 repository-sensitive details. Do not commit them unless they are intentionally
 shareable.
+
+
+Named threads
+-------------
+
+Use ``hbridge thread`` when you want a durable registry of named threads on top
+of the existing ``--thread PATH`` prompt-context mechanism:
+
+.. code-block:: bash
+
+   hbridge thread new test --harness opencode --model opencode-go/deepseek-v4-flash
+   hbridge thread set cwd .
+   hbridge thread prompt "Hello this is a test."
+   hbridge thread prompt "what did I ask before?"
+   hbridge thread use test
+   hbridge shell
+
+Named thread storage lives under ``~/.harnessbridge/threads/<thread-id>/`` and
+contains ``thread.md`` plus ``state.json`` metadata. The active named thread is
+used by ``hbridge thread ...`` and by ``hbridge shell`` when you do not pass
+``--thread`` or ``--no-thread``.
+
+The active named thread does **not** implicitly affect provider-specific run
+commands such as ``hbridge pi run`` or ``hbridge codex run``. Keep using
+``--thread PATH`` on those commands when you want explicit one-shot prompt
+context reuse.
 
 
 Session management

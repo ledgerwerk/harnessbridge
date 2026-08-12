@@ -2,15 +2,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 from typer.testing import CliRunner
 
 from harnessbridge.cli.cli_options import CLIOptions
 from harnessbridge.models import RunResult, RunStatus
 from harnessbridge.runtime._internal_cli_root import app
-from harnessbridge.shell.rendering import render_toolbar
-from harnessbridge.shell.session import ShellServices, run_shell, execute_shell_line
+from harnessbridge.shell.rendering import render_state, render_toolbar
+from harnessbridge.shell.session import ShellServices, execute_shell_line, run_shell
 from harnessbridge.shell.state import ShellState
+from harnessbridge.thread_store import ThreadStore
 
 
 def _make_runner() -> CliRunner:
@@ -26,8 +28,9 @@ runner = _make_runner()
 def test_shell_command_invokes_shell_runner_with_context_options(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run_shell(options: CLIOptions) -> int:
+    def fake_run_shell(options: CLIOptions, *, thread_auto: bool | None = None) -> int:
         captured["options"] = options
+        captured["thread_auto"] = thread_auto
         return 0
 
     monkeypatch.setattr(
@@ -38,6 +41,7 @@ def test_shell_command_invokes_shell_runner_with_context_options(monkeypatch) ->
 
     assert result.exit_code == 0
     assert isinstance(captured["options"], CLIOptions)
+    assert captured["thread_auto"] is None
 
 
 def test_bare_root_non_tty_prints_help_without_launching_shell(monkeypatch) -> None:
@@ -47,7 +51,9 @@ def test_bare_root_non_tty_prints_help_without_launching_shell(monkeypatch) -> N
     )
     monkeypatch.setattr(
         "harnessbridge.runtime._internal_cli_root._run_shell",
-        lambda options: (_ for _ in ()).throw(AssertionError("shell should not start")),
+        lambda options, **kwargs: (_ for _ in ()).throw(
+            AssertionError("shell should not start")
+        ),
     )
 
     result = runner.invoke(app, [])
@@ -63,7 +69,8 @@ def test_bare_root_tty_launches_shell(monkeypatch) -> None:
         lambda: True,
     )
     monkeypatch.setattr(
-        "harnessbridge.runtime._internal_cli_root._run_shell", lambda options: 7
+        "harnessbridge.runtime._internal_cli_root._run_shell",
+        lambda options, **kwargs: 7,
     )
 
     result = runner.invoke(app, [])
@@ -196,3 +203,147 @@ def test_shell_toolbar_includes_provider_and_model_from_prefixed_model() -> None
 
     assert "provider=opencode-go" in toolbar
     assert "model=deepseek-v4-flash" in toolbar
+
+
+def test_shell_command_resolves_named_thread(tmp_path: Path, monkeypatch) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    store = ThreadStore()
+    stored = store.create(
+        name="test",
+        initial_options=CLIOptions.empty(),
+    )
+
+    def fake_run_shell(options: CLIOptions, *, thread_auto: bool | None = None) -> int:
+        captured["thread_file"] = options.thread_file
+        captured["thread_auto"] = thread_auto
+        return 0
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_cli_root._run_shell",
+        fake_run_shell,
+    )
+
+    result = runner.invoke(app, ["shell", "--thread", "test"])
+
+    assert result.exit_code == 0
+    assert captured["thread_file"] == stored.thread_file
+    assert captured["thread_auto"] is False
+
+
+def test_shell_command_accepts_direct_thread_path_fallback(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    thread_file = tmp_path / "direct-thread.md"
+
+    def fake_run_shell(options: CLIOptions, *, thread_auto: bool | None = None) -> int:
+        captured["thread_file"] = options.thread_file
+        captured["thread_auto"] = thread_auto
+        return 0
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_cli_root._run_shell",
+        fake_run_shell,
+    )
+
+    result = runner.invoke(app, ["shell", "--thread", str(thread_file)])
+
+    assert result.exit_code == 0
+    assert captured["thread_file"] == thread_file
+    assert captured["thread_auto"] is False
+
+
+def test_shell_command_loads_active_thread_by_default(
+    tmp_path: Path, monkeypatch
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    store = ThreadStore()
+    stored = store.create(
+        name="test",
+        initial_options=CLIOptions.empty(),
+    )
+
+    def fake_run_shell(options: CLIOptions, *, thread_auto: bool | None = None) -> int:
+        captured["thread_file"] = options.thread_file
+        captured["thread_auto"] = thread_auto
+        return 0
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_cli_root._run_shell",
+        fake_run_shell,
+    )
+
+    result = runner.invoke(app, ["shell"])
+
+    assert result.exit_code == 0
+    assert captured["thread_file"] == stored.thread_file
+    assert captured["thread_auto"] is False
+
+
+def test_shell_command_no_thread_disables_active_thread_loading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    store = ThreadStore()
+    store.create(name="test", initial_options=CLIOptions.empty())
+
+    def fake_run_shell(options: CLIOptions, *, thread_auto: bool | None = None) -> int:
+        captured["thread_file"] = options.thread_file
+        captured["thread_auto"] = thread_auto
+        return 0
+
+    monkeypatch.setattr(
+        "harnessbridge.runtime._internal_cli_root._run_shell",
+        fake_run_shell,
+    )
+
+    result = runner.invoke(app, ["shell", "--no-thread"])
+
+    assert result.exit_code == 0
+    assert captured["thread_file"] is None
+    assert captured["thread_auto"] is False
+
+
+def test_shell_state_show_and_toolbar_include_loaded_thread_identity(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    store = ThreadStore()
+    stored = store.create(name="test", initial_options=CLIOptions.empty())
+    options = CLIOptions.empty()
+    options.thread_file = stored.thread_file
+
+    state = ShellState.from_cli_options(options, thread_auto=False)
+    rendered = render_toolbar(state)
+    shown = render_state(state)
+
+    assert state.active_thread_id == stored.id
+    assert state.active_thread_name == "test"
+    assert "thread=test" in rendered
+    assert "thread-id: " in shown
+    assert "thread-name: test" in shown
+    assert "thread-file:" in shown
+
+
+def test_shell_clear_keeps_registry_files_but_clears_process_local_thread(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("HARNESSBRIDGE_HOME", str(tmp_path / "home"))
+    store = ThreadStore()
+    stored = store.create(name="test", initial_options=CLIOptions.empty())
+    options = CLIOptions.empty()
+    options.thread_file = stored.thread_file
+    state = ShellState.from_cli_options(options, thread_auto=False)
+
+    execute_shell_line("clear", state, services=ShellServices())
+
+    assert state.options.thread_file is None
+    assert state.active_thread_id is None
+    assert stored.thread_file.exists()
