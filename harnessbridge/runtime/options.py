@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from harnessbridge.models import CaptureStrategy, SessionMode
 
-if TYPE_CHECKING:
-    from harnessbridge.cli.cli_artifacts import ArtifactDestinations
-    from harnessbridge.cli.cli_options import CLIOptions
+ArtifactDestinations = Any
+CLIOptions = Any
 
 
 @dataclass(slots=True, frozen=True)

@@ -5,8 +5,6 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
-import typer
-
 from harnessbridge.adapters.opencode_support import session_update_from_event
 from harnessbridge.models import RuntimeEventPayload
 from harnessbridge.rendering.common import event_matches_filter, find_event_text
@@ -181,7 +179,7 @@ class LiveRenderer:
                 sys.stderr.write("\n")
                 sys.stderr.flush()
             self._status_active = False
-        typer.echo(text.rstrip("\n"), err=err)
+        print(text.rstrip("\n"), file=sys.stderr if err else sys.stdout, flush=True)
         return True
 
     def _render_status(self, activity: str, text: str) -> None:

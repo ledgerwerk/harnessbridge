@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
-from harnessbridge.cli.cli_options import LiveStyle
 from harnessbridge.rendering.cli import LivePresentationRenderer, LiveRenderer
 
 
 @dataclass(slots=True, frozen=True)
 class LiveRenderOptions:
     hide_stdout: bool = False
-    live_style: LiveStyle = "plain"
+    live_style: Literal["plain", "rich"] = "plain"
     live_max_steps: int = 12
     live_include_stdout: bool = False
 

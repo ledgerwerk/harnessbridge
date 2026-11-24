@@ -31,8 +31,6 @@ keywords = [
     "workflow",
 ]
 dependencies = [
-    "typer",
-    "prompt-toolkit>=3.0.52",
     'tomli; python_version < "3.11"',
 ]
 classifiers = [
@@ -53,8 +51,6 @@ classifiers = [
 
 dynamic = ["version"]
 
-[project.scripts]
-hbridge = "harnessbridge.cli.main:cli_main"
 
 [project.urls]
 Repository = "https://github.com/holgern/harnessbridge"
@@ -63,6 +59,9 @@ Changelog = "https://github.com/holgern/harnessbridge/releases"
 
 [project.optional-dependencies]
 dev = [
+    "click",
+    "prompt-toolkit>=3.0.52",
+    "typer",
     "build",
     "mypy",
     "pytest",

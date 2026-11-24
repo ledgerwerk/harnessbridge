@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from typing import Any, Literal
-
-import typer
 
 from harnessbridge.config import RuntimeConfig
 from harnessbridge.models import AssistantFrame, RunResult, RunStatus, TokenUsage
@@ -34,6 +33,10 @@ from harnessbridge.rendering.presentation_models import (
     PresentationSection,
 )
 from harnessbridge.rendering.rich_optional import emit_rich_result
+
+
+def _echo(message: str, *, err: bool = False) -> None:
+    print(message, file=sys.stderr if err else sys.stdout, flush=True)
 
 _ARTIFACT_NOTICE_LABELS = {
     "result file": "result file",
@@ -74,11 +77,11 @@ def emit_human_result(
         stderr_output=stderr_output,
     ):
         return
-    typer.echo(render_presentation_human(document))
+    _echo(render_presentation_human(document))
     if stderr_output is not None:
-        typer.echo("", err=True)
-        typer.echo("stderr:", err=True)
-        typer.echo(stderr_output.rstrip(), err=True)
+        _echo("", err=True)
+        _echo("stderr:", err=True)
+        _echo(stderr_output.rstrip(), err=True)
 
 
 def emit_raw_result(
@@ -93,11 +96,11 @@ def emit_raw_result(
         hide_stdout=hide_stdout,
     )
     if stdout_output is not None:
-        typer.echo(stdout_output.rstrip())
+        _echo(stdout_output.rstrip())
 
     stderr_output = stderr_output_text(result, live_renderer)
     if stderr_output is not None:
-        typer.echo(stderr_output.rstrip(), err=True)
+        _echo(stderr_output.rstrip(), err=True)
 
 
 def emit_final_message_result(
@@ -112,11 +115,11 @@ def emit_final_message_result(
         hide_stdout=hide_stdout,
     )
     if primary_output is not None:
-        typer.echo(primary_output.rstrip())
+        _echo(primary_output.rstrip())
 
     stderr_output = stderr_output_text(result, live_renderer)
     if stderr_output is not None:
-        typer.echo(stderr_output.rstrip(), err=True)
+        _echo(stderr_output.rstrip(), err=True)
 
 
 def render_result_markdown(

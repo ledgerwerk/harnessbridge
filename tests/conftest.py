@@ -12,7 +12,6 @@ if str(ROOT) not in sys.path:
 
 _REAL_HARNESS_EXECUTABLES = {"codex", "copilot", "opencode"}
 _SUP_MOD = "harnessbridge.runtime._internal_supervisor"
-_CLI_ROOT_MOD = "harnessbridge.runtime._internal_cli_root"
 
 
 @pytest.fixture(autouse=True)
@@ -43,10 +42,6 @@ def isolate_default_config(
     monkeypatch.setenv("HARNESSBRIDGE_HOME", str(config_root))
     monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_ROOT", config_root)
     monkeypatch.setattr("harnessbridge.config.DEFAULT_CONFIG_FILE", missing_config)
-    monkeypatch.setattr(
-        f"{_CLI_ROOT_MOD}.DEFAULT_CONFIG_FILE",
-        missing_config,
-    )
 
 
 def _command_executable_name(command: object) -> str | None:
