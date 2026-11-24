@@ -481,8 +481,8 @@ def test_resolve_runtime_context_defaults_copilot_permissions_on(
 
     resolved = resolve_runtime_context(config_file=str(config_file))
 
-    assert resolved.extensions.copilot is not None
-    assert resolved.extensions.copilot.permission_preset == "allow-all-tools"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.permission_preset == "allow-all-tools"
 
 
 def test_resolve_runtime_context_uses_copilot_provider_precedence_from_profile(
@@ -509,13 +509,13 @@ def test_resolve_runtime_context_uses_copilot_provider_precedence_from_profile(
         config_file=str(config_file),
     )
 
-    assert resolved.extensions.copilot is not None
-    assert resolved.extensions.copilot.title_prefix == "base"
-    assert resolved.extensions.copilot.permission_preset is None
-    assert resolved.extensions.copilot.add_dirs == ("../shared",)
-    assert resolved.extensions.copilot.allow_all_paths is True
-    assert resolved.extensions.copilot.allow_tools == ("shell(ls)",)
-    assert resolved.extensions.copilot.allow_urls == ("github.com",)
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.title_prefix == "base"
+    assert resolved.provider.config.permission_preset is None
+    assert resolved.provider.config.add_dirs == ("../shared",)
+    assert resolved.provider.config.allow_all_paths is True
+    assert resolved.provider.config.allow_tools == ("shell(ls)",)
+    assert resolved.provider.config.allow_urls == ("github.com",)
 
 
 def test_resolve_runtime_context_rejects_codex_ephemeral_config(
@@ -568,8 +568,8 @@ def test_resolve_runtime_context_codex_profile_explicit() -> None:
         codex_profile="strict",
     )
 
-    assert resolved.extensions.codex is not None
-    assert resolved.extensions.codex.profile == "strict"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.profile == "strict"
 
 
 def test_resolve_runtime_context_code_uses_codex_profile_explicit() -> None:
@@ -578,8 +578,8 @@ def test_resolve_runtime_context_code_uses_codex_profile_explicit() -> None:
         codex_profile="strict",
     )
 
-    assert resolved.extensions.codex is not None
-    assert resolved.extensions.codex.profile == "strict"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.profile == "strict"
 
 
 def test_resolve_runtime_context_codex_sandbox_from_profile(tmp_path: Path) -> None:
@@ -598,8 +598,8 @@ def test_resolve_runtime_context_codex_sandbox_from_profile(tmp_path: Path) -> N
         config_file=str(config_file),
     )
 
-    assert resolved.extensions.codex is not None
-    assert resolved.extensions.codex.sandbox == "read-only"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.sandbox == "read-only"
 
 
 def test_resolve_runtime_context_code_sandbox_from_profile(tmp_path: Path) -> None:
@@ -618,8 +618,8 @@ def test_resolve_runtime_context_code_sandbox_from_profile(tmp_path: Path) -> No
         config_file=str(config_file),
     )
 
-    assert resolved.extensions.codex is not None
-    assert resolved.extensions.codex.sandbox == "read-only"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.sandbox == "read-only"
 
 
 def test_resolve_runtime_context_rejects_codex_options_without_codex_harness() -> None:
@@ -639,10 +639,10 @@ def test_resolve_runtime_context_accepts_codex_options_with_code_harness() -> No
     )
 
     assert resolved.runtime_config.harness == "code"
-    assert resolved.extensions.codex is not None
-    assert resolved.extensions.codex.sandbox == "workspace-write"
-    assert resolved.extensions.codex.add_dirs == ("../shared",)
-    assert resolved.extensions.codex.config_overrides == {
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.sandbox == "workspace-write"
+    assert resolved.provider.config.add_dirs == ("../shared",)
+    assert resolved.provider.config.config_overrides == {
         "sandbox_policy.network_access": "enabled"
     }
 
@@ -684,9 +684,9 @@ def test_resolve_runtime_context_uses_disable_extensions_precedence_from_profile
     )
 
     assert resolved_from_config.runtime_config.disable_extensions is True
-    assert resolved_from_config.extensions.disable_extensions is True
+    assert resolved_from_config.provider.disable_extensions is True
     assert resolved_explicit.runtime_config.disable_extensions is False
-    assert resolved_explicit.extensions.disable_extensions is False
+    assert resolved_explicit.provider.disable_extensions is False
 
 
 def test_resolve_runtime_context_uses_shared_session_mode_precedence_from_profile(
@@ -713,11 +713,11 @@ def test_resolve_runtime_context_uses_shared_session_mode_precedence_from_profil
     )
 
     assert resolved_from_config.runtime_config.session_mode == "harnessbridge"
-    assert resolved_from_config.extensions.codex is not None
-    assert resolved_from_config.extensions.codex.ephemeral is True
+    assert resolved_from_config.provider.config is not None
+    assert resolved_from_config.provider.config.ephemeral is True
     assert resolved_explicit.runtime_config.session_mode == "native"
-    assert resolved_explicit.extensions.codex is not None
-    assert resolved_explicit.extensions.codex.ephemeral is False
+    assert resolved_explicit.provider.config is not None
+    assert resolved_explicit.provider.config.ephemeral is False
 
 
 def test_resolve_runtime_context_rejects_pi_no_session_config(
@@ -763,9 +763,9 @@ def test_resolve_runtime_context_canonicalizes_pi_provider_model_from_profile(
     )
 
     assert resolved.runtime_config.model == "openai/gpt-5"
-    assert resolved.extensions.pi is not None
-    assert resolved.extensions.pi.provider == "openai"
-    assert resolved.extensions.pi.resolved_model == "openai/gpt-5"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.provider == "openai"
+    assert resolved.provider.config.resolved_model == "openai/gpt-5"
 
 
 def test_resolve_runtime_context_rejects_conflicting_pi_provider_and_model() -> None:
@@ -784,8 +784,8 @@ def test_resolve_runtime_context_uses_pi_continue_precedence_from_cli() -> None:
     )
 
     assert resolved.runtime_config.session_mode == "native"
-    assert resolved.extensions.pi is not None
-    assert resolved.extensions.pi.continue_last is True
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.continue_last is True
 
 
 def test_resolve_runtime_context_rejects_harnessbridge_with_pi_native_selector() -> (
@@ -809,8 +809,8 @@ def test_resolve_runtime_context_infers_native_from_copilot_resume_selector() ->
     )
 
     assert resolved.runtime_config.session_mode == "native"
-    assert resolved.extensions.copilot is not None
-    assert resolved.extensions.copilot.resume == "session-1"
+    assert resolved.provider.config is not None
+    assert resolved.provider.config.resume == "session-1"
 
 
 def test_resolve_ctx_rejects_hbridge_with_copilot_native_selector() -> None:

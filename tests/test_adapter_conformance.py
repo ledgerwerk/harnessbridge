@@ -4,7 +4,7 @@ import pytest
 
 from harnessbridge.adapters import get_harness, iter_harnesses
 from harnessbridge.adapters.base import BaseHarness
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import HarnessCapabilities
 
@@ -21,7 +21,7 @@ def assert_harness_contract(harness) -> None:
             live_output=False,
             structured_output=False,
             final_message_path=None,
-            extensions=HarnessExtensions(disable_extensions=True),
+            extensions=ResolvedProvider(disable_extensions=True),
         )
     except Exception as exc:  # noqa: BLE001
         pytest.fail(f"{harness.name} failed conformance command construction: {exc}")
@@ -60,5 +60,5 @@ def test_unsupported_option_failure_is_clear() -> None:
         _UnsupportedAgentHarness().build_command(
             "hello",
             agent_name="agent",
-            extensions=HarnessExtensions(),
+            extensions=ResolvedProvider(),
         )

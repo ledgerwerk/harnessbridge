@@ -15,7 +15,7 @@ from harnessbridge.models import (
 )
 
 if TYPE_CHECKING:
-    from harnessbridge.config import HarnessExtensions
+    from harnessbridge.config import ResolvedProvider
 
 
 class Harness(Protocol):
@@ -35,7 +35,7 @@ class Harness(Protocol):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]: ...
 
@@ -48,7 +48,7 @@ class Harness(Protocol):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]: ...
 
@@ -83,7 +83,7 @@ class Harness(Protocol):
     def config_env(self, *, primary_config_root: Path | None) -> dict[str, str]: ...
 
     def runtime_env(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, str]: ...
 
     def resolve_session_title(
@@ -91,11 +91,11 @@ class Harness(Protocol):
         *,
         prompt: str,
         prompt_hash: str,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> str | None: ...
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, Any] | None: ...
 
     def prompt_via_stdin(self) -> bool: ...
@@ -123,7 +123,7 @@ class BaseHarness:
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del (
@@ -158,7 +158,7 @@ class BaseHarness:
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del messages, model, agent_name, variant, extensions, cwd
@@ -241,7 +241,7 @@ class BaseHarness:
         return {}
 
     def runtime_env(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, str]:
         del extensions
         return {}
@@ -251,13 +251,13 @@ class BaseHarness:
         *,
         prompt: str,
         prompt_hash: str,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> str | None:
         del prompt, prompt_hash, extensions
         return None
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, Any] | None:
         del extensions
         return None

@@ -15,7 +15,7 @@ from harnessbridge.config.discovery import PROFILE_DIR_NAME
 from harnessbridge.config.discovery import validate_profile_name
 from harnessbridge.config.models import (
     ConfigLayer,
-    HarnessExtensions,
+    ResolvedProvider,
     MergedConfig,
     ProfileInfo,
     ResolvedRuntimeContext,
@@ -76,15 +76,15 @@ def discover_profiles(*, config_file: str | None = None) -> tuple[ProfileInfo, .
 
 
 __all__ = [
-    "ConfigLayer",
     "DEFAULT_CONFIG_FILE",
     "DEFAULT_CONFIG_ROOT",
     "HARNESSBRIDGE_HOME_ENV",
-    "HarnessExtensions",
     "LOCAL_CONFIG_DIR_NAME",
-    "MergedConfig",
     "PROFILE_DIR_NAME",
+    "ConfigLayer",
+    "MergedConfig",
     "ProfileInfo",
+    "ResolvedProvider",
     "ResolvedRuntimeContext",
     "RuntimeConfig",
     "SessionLedgerConfig",

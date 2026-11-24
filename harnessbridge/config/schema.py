@@ -3,21 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from harnessbridge.config.providers import (
-    validate_codex_config_section as _validate_codex_config_section,
-)
-from harnessbridge.config.providers import (
-    validate_copilot_config_section as _validate_copilot_config_section,
-)
-from harnessbridge.config.providers import (
-    validate_custom_config_section as _validate_custom_config_section,
-)
-from harnessbridge.config.providers import (
-    validate_opencode_config_section as _validate_opencode_config_section,
-)
-from harnessbridge.config.providers import (
-    validate_pi_config_section as _validate_pi_config_section,
-)
 from harnessbridge.config.validation import (
     require_optional_bool as _require_optional_bool,
 )
@@ -45,7 +30,8 @@ from harnessbridge.config.validation import (
 from harnessbridge.config.validation import (
     require_optional_string_table as _require_optional_string_table,
 )
-from harnessbridge.errors import LaunchError
+from harnessbridge.errors import LaunchError, UnsupportedHarnessError
+from harnessbridge.plugins.registry import get_plugin
 
 _PROVIDER_TABLE_KEY = "harness"
 _REMOVED_PROVIDER_TABLE_KEY = "harnesses"
@@ -192,36 +178,12 @@ def _validate_harness_table(data: dict[str, Any], config_path: Path) -> None:
             source=source,
             string_keys=_HARNESSED_STRING_KEYS,
         )
-        if harness_name == "opencode":
-            _validate_opencode_config_section(
-                harness_config,
-                source=source,
-                required=True,
-            )
-        if harness_name == "copilot":
-            _validate_copilot_config_section(
-                harness_config,
-                source=source,
-                required=True,
-            )
-        if harness_name == "pi":
-            _validate_pi_config_section(
-                harness_config,
-                source=source,
-                required=True,
-            )
-        if harness_name in {"codex", "code"}:
-            _validate_codex_config_section(
-                harness_config,
-                source=source,
-                required=True,
-            )
-        if harness_name == "custom":
-            _validate_custom_config_section(
-                harness_config,
-                source=source,
-                required=True,
-            )
+        try:
+            plugin = get_plugin(harness_name)
+        except UnsupportedHarnessError:
+            continue
+        if plugin.config is not None:
+            plugin.config.validate(harness_config, source=source)
 
 
 def _validate_session_ledger_table(data: dict[str, Any], config_path: Path) -> None:

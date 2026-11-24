@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from harnessbridge.adapters.code import CodeHarness
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus
 
 
@@ -16,9 +16,10 @@ def test_code_build_command_reuses_codex_exec_shape() -> None:
         variant="high",
         structured_output=True,
         final_message_path="/tmp/final.txt",
-        extensions=HarnessExtensions(
+        extensions=ResolvedProvider(
             disable_extensions=True,
-            codex=CodexRuntimeConfig(
+            name="codex",
+            config=CodexRuntimeConfig(
                 ephemeral=True,
                 sandbox="workspace-write",
                 profile="default",

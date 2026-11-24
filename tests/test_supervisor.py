@@ -18,7 +18,7 @@ from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.pi import PiHarness
-from harnessbridge.config import HarnessExtensions, SessionLedgerConfig
+from harnessbridge.config import ResolvedProvider, SessionLedgerConfig
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
     HarnessbridgeSessionRef,
@@ -330,7 +330,6 @@ class FakeCapture:
 
     def collected_events(self, collect_events: bool) -> None:
         del collect_events
-        return None
 
     def byte_counts(self) -> tuple[int, int]:
         return (
@@ -348,7 +347,7 @@ class FakeCapture:
 def _resolved_runtime_context(**runtime_overrides: Any) -> object:
     primary_config_root = runtime_overrides.pop("primary_config_root", None)
     discovered_config_files = runtime_overrides.pop("discovered_config_files", ())
-    extensions = runtime_overrides.pop("extensions", HarnessExtensions())
+    extensions = runtime_overrides.pop("extensions", ResolvedProvider())
     selected_profile = runtime_overrides.pop("selected_profile", None)
     session_ledger = runtime_overrides.pop("session_ledger", SessionLedgerConfig())
     runtime_config = type(
@@ -2754,7 +2753,7 @@ def test_run_once_discovers_copilot_session_and_writes_metadata(
             harness="copilot",
             model="gpt-5",
             primary_config_root=tmp_path,
-            extensions=HarnessExtensions(copilot=CopilotRuntimeConfig()),
+            extensions=ResolvedProvider(name="copilot", config=CopilotRuntimeConfig()),
         ),
     )
     monkeypatch.setattr(
@@ -2810,7 +2809,7 @@ def test_run_once_ignores_copilot_metadata_write_failures(
         lambda **kwargs: _resolved_runtime_context(
             harness="copilot",
             primary_config_root=tmp_path,
-            extensions=HarnessExtensions(copilot=CopilotRuntimeConfig()),
+            extensions=ResolvedProvider(name="copilot", config=CopilotRuntimeConfig()),
         ),
     )
     monkeypatch.setattr(
@@ -2975,7 +2974,7 @@ def test_run_once_runs_copilot_cleanup_after_metadata_persistence(
         f"{_SUP_MOD}.resolve_runtime_context",
         lambda **kwargs: _resolved_runtime_context(
             harness="copilot",
-            extensions=HarnessExtensions(copilot=CopilotRuntimeConfig()),
+            extensions=ResolvedProvider(name="copilot", config=CopilotRuntimeConfig()),
         ),
     )
     monkeypatch.setattr(

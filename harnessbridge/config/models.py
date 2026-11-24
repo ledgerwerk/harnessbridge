@@ -4,11 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from harnessbridge.adapters.codex_support import CodexRuntimeConfig
-from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.adapters.custom_support import CustomRuntimeConfig
-from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
-from harnessbridge.adapters.pi_support import PiRuntimeConfig
 from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.models import CaptureStrategy, SessionMode
 
@@ -76,13 +71,10 @@ class MergedConfig:
 
 
 @dataclass(slots=True, frozen=True)
-class HarnessExtensions:
+class ResolvedProvider:
+    name: str | None = None
+    config: Any | None = None
     disable_extensions: bool | None = None
-    custom: CustomRuntimeConfig | None = None
-    codex: CodexRuntimeConfig | None = None
-    opencode: OpenCodeRuntimeConfig | None = None
-    copilot: CopilotRuntimeConfig | None = None
-    pi: PiRuntimeConfig | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -90,8 +82,12 @@ class ResolvedRuntimeContext:
     runtime_config: RuntimeConfig
     merged_config: MergedConfig
     resolved_value_sources: dict[str, ResolvedValueSource]
-    extensions: HarnessExtensions
+    provider: ResolvedProvider
     session_ledger: SessionLedgerConfig
+
+    @property
+    def extensions(self) -> ResolvedProvider:
+        return self.provider
 
     def source_for(self, key: str) -> Path | None:
         source = self.resolved_value_sources.get(key)

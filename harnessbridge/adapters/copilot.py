@@ -16,7 +16,7 @@ from harnessbridge.adapters.copilot_support import (
 from harnessbridge.adapters.copilot_support import (
     session_update_from_event as _session_update_from_event,
 )
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 
@@ -35,7 +35,7 @@ class CopilotHarness(BaseHarness):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del final_message_path, session_title, cwd
@@ -54,8 +54,8 @@ class CopilotHarness(BaseHarness):
         if variant:
             command.extend(["--effort", variant])
         copilot_config = (
-            extensions.copilot
-            if extensions is not None and extensions.copilot is not None
+            extensions.config
+            if extensions is not None and extensions.config is not None
             else CopilotRuntimeConfig()
         )
         command.extend(_build_command_flags(copilot_config))
@@ -101,11 +101,11 @@ class CopilotHarness(BaseHarness):
         *,
         prompt: str,
         prompt_hash: str,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> str | None:
         config = (
-            extensions.copilot
-            if extensions is not None and extensions.copilot is not None
+            extensions.config
+            if extensions is not None and extensions.config is not None
             else CopilotRuntimeConfig()
         )
         return _resolve_session_title(
@@ -115,11 +115,11 @@ class CopilotHarness(BaseHarness):
         )
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, object] | None:
         config = (
-            extensions.copilot
-            if extensions is not None and extensions.copilot is not None
+            extensions.config
+            if extensions is not None and extensions.config is not None
             else CopilotRuntimeConfig()
         )
         return _provider_metadata(config)

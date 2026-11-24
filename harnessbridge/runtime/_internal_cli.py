@@ -1070,18 +1070,18 @@ def resolved_opencode_title_prefix(options: CLIOptions) -> str | None:
     runtime_context = resolve_runtime_context(
         **options.runtime_kwargs(harness="opencode")
     )
-    if runtime_context.extensions.opencode is None:
+    if runtime_context.provider.config is None:
         return None
-    return runtime_context.extensions.opencode.title_prefix
+    return runtime_context.provider.config.title_prefix
 
 
 def resolved_copilot_title_prefix(options: CLIOptions) -> str | None:
     runtime_context = resolve_runtime_context(
         **options.runtime_kwargs(harness="copilot")
     )
-    if runtime_context.extensions.copilot is None:
+    if runtime_context.provider.config is None:
         return None
-    return runtime_context.extensions.copilot.title_prefix
+    return runtime_context.provider.config.title_prefix
 
 
 def format_age_seconds(value: object) -> str:

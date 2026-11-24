@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from harnessbridge.adapters import get_harness
 from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.config import (
-    HarnessExtensions,
+    ResolvedProvider,
     ResolvedRuntimeContext,
     provider_settings_payload,
     resolve_runtime_context,
@@ -217,7 +217,7 @@ def _prepare_pi_utility_command(
     utility_name: str,
     runtime_context: ResolvedRuntimeContext,
     harness: PiHarness,
-    extensions: HarnessExtensions,
+    extensions: ResolvedProvider,
     argv: list[str],
     harness_env: dict[str, str] | None = None,
 ) -> PreparedPiUtilityCommand:
@@ -269,9 +269,9 @@ def _interactive_extensions(
     session_dir: str | None,
     continue_last: bool | None,
     resume: str | None,
-) -> HarnessExtensions:
+) -> ResolvedProvider:
     extensions = runtime_context.extensions
-    pi_config = extensions.pi
+    pi_config = extensions.config
     if pi_config is None:
         return extensions
     if any(

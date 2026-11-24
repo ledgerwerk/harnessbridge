@@ -7,42 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from harnessbridge.config.models import (
-    HarnessExtensions,
     MergedConfig,
+    ResolvedProvider,
     ResolvedRuntimeContext,
     RuntimeConfig,
     SessionLedgerConfig,
-)
-from harnessbridge.config.providers import (
-    build_codex_runtime_config as _build_codex_runtime_config,
-)
-from harnessbridge.config.providers import (
-    build_copilot_runtime_config as _build_copilot_runtime_config,
-)
-from harnessbridge.config.providers import (
-    build_custom_runtime_config as _build_custom_runtime_config,
-)
-from harnessbridge.config.providers import (
-    build_opencode_runtime_config as _build_opencode_runtime_config,
-)
-from harnessbridge.config.providers import (
-    build_pi_runtime_config as _build_pi_runtime_config,
-)
-from harnessbridge.config.providers import (
-    codex_config_payload as _codex_config_payload,
-)
-from harnessbridge.config.providers import (
-    copilot_config_payload as _copilot_config_payload,
-)
-from harnessbridge.config.providers import (
-    custom_config_payload as _custom_config_payload,
-)
-from harnessbridge.config.providers import (
-    opencode_config_payload as _opencode_config_payload,
-)
-from harnessbridge.config.providers import pi_config_payload as _pi_config_payload
-from harnessbridge.config.providers import (
-    require_provider_harness as _require_provider_harness,
 )
 from harnessbridge.config.resolution import ResolvedValueSource
 from harnessbridge.config.resolution import harness_config as _harness_config
@@ -64,6 +33,7 @@ from harnessbridge.config.validation import (
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
 from harnessbridge.paths import HARNESSBRIDGE_SESSION_LEDGER_ENV
+from harnessbridge.plugins.registry import get_plugin, iter_plugins
 from harnessbridge.sessions.modes import (
     resolve_session_mode as _resolve_session_mode,
 )
@@ -147,10 +117,10 @@ _RUNTIME_FIELDS: tuple[RuntimeField, ...] = (
 
 
 def _with_common_extensions(
-    extensions: HarnessExtensions,
+    extensions: ResolvedProvider,
     *,
     runtime_config: RuntimeConfig,
-) -> HarnessExtensions:
+) -> ResolvedProvider:
     return replace(extensions, disable_extensions=runtime_config.disable_extensions)
 
 
@@ -164,10 +134,15 @@ def _resolve_codex_extensions(
     codex_config_overrides: dict[str, str] | None = None,
     codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
     **_: Any,
-) -> tuple[HarnessExtensions, RuntimeConfig]:
+) -> tuple[ResolvedProvider, RuntimeConfig]:
+    from harnessbridge.config.provider_codex import (
+        build_codex_runtime_config as _build_codex_runtime_config,
+    )
+
     return (
-        HarnessExtensions(
-            codex=_build_codex_runtime_config(
+        ResolvedProvider(
+            name="codex",
+            config=_build_codex_runtime_config(
                 ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
                 sandbox=codex_sandbox,
                 profile=codex_profile,
@@ -175,7 +150,7 @@ def _resolve_codex_extensions(
                 config_overrides=codex_config_overrides,
                 dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
                 selected_harness_config=selected_harness_config,
-            )
+            ),
         ),
         runtime_config,
     )
@@ -197,10 +172,15 @@ def _resolve_copilot_extensions(
     continue_last: bool | None,
     copilot_resume: str | None,
     **_: Any,
-) -> tuple[HarnessExtensions, RuntimeConfig]:
+) -> tuple[ResolvedProvider, RuntimeConfig]:
+    from harnessbridge.config.provider_copilot import (
+        build_copilot_runtime_config as _build_copilot_runtime_config,
+    )
+
     return (
-        HarnessExtensions(
-            copilot=_build_copilot_runtime_config(
+        ResolvedProvider(
+            name="copilot",
+            config=_build_copilot_runtime_config(
                 title=title,
                 permission_preset=permission_preset,
                 add_dirs=add_dirs,
@@ -213,7 +193,7 @@ def _resolve_copilot_extensions(
                 continue_last=continue_last,
                 resume=copilot_resume,
                 selected_harness_config=selected_harness_config,
-            )
+            ),
         ),
         runtime_config,
     )
@@ -232,10 +212,15 @@ def _resolve_opencode_extensions(
     disable_default_plugins: bool | None,
     permission_json: str | None,
     **_: Any,
-) -> tuple[HarnessExtensions, RuntimeConfig]:
+) -> tuple[ResolvedProvider, RuntimeConfig]:
+    from harnessbridge.config.provider_opencode import (
+        build_opencode_runtime_config as _build_opencode_runtime_config,
+    )
+
     return (
-        HarnessExtensions(
-            opencode=_build_opencode_runtime_config(
+        ResolvedProvider(
+            name="opencode",
+            config=_build_opencode_runtime_config(
                 title=title,
                 auto_title=auto_title,
                 title_prefix=title_prefix,
@@ -245,7 +230,7 @@ def _resolve_opencode_extensions(
                 disable_default_plugins=disable_default_plugins,
                 permission_json=permission_json,
                 selected_harness_config=selected_harness_config,
-            )
+            ),
         ),
         runtime_config,
     )
@@ -267,13 +252,18 @@ def _resolve_pi_extensions(
     pi_resume: str | None,
     offline: bool | None,
     **_: Any,
-) -> tuple[HarnessExtensions, RuntimeConfig]:
+) -> tuple[ResolvedProvider, RuntimeConfig]:
+    from harnessbridge.config.provider_pi import (
+        build_pi_runtime_config as _build_pi_runtime_config,
+    )
+
     session_mode_source = resolved_value_sources.get("session_mode")
     session_mode_is_explicit = (
         session_mode_source is not None and session_mode_source.origin != "default"
     )
-    extensions = HarnessExtensions(
-        pi=_build_pi_runtime_config(
+    extensions = ResolvedProvider(
+        name="pi",
+        config=_build_pi_runtime_config(
             model=runtime_config.model,
             variant=variant,
             resolved_variant=runtime_config.variant,
@@ -291,15 +281,17 @@ def _resolve_pi_extensions(
             resume=pi_resume,
             offline=offline,
             selected_harness_config=selected_harness_config,
-        )
+        ),
     )
-    if extensions.pi is not None:
+    if extensions.config is not None:
         runtime_config = replace(
             runtime_config,
-            session_mode=("harnessbridge" if extensions.pi.no_session else "native"),
+            session_mode=(
+                "harnessbridge" if extensions.config.no_session else "native"
+            ),
         )
-    if extensions.pi is not None and extensions.pi.variant is not None:
-        if extensions.pi.model_thinking is not None:
+    if extensions.config is not None and extensions.config.variant is not None:
+        if extensions.config.model_thinking is not None:
             model_source = resolved_value_sources.get("model")
             if model_source is not None:
                 resolved_value_sources["variant"] = model_source
@@ -307,9 +299,9 @@ def _resolve_pi_extensions(
             resolved_value_sources["variant"] = _config_source(
                 None, section=f"harness.{selected_harness}"
             )
-        runtime_config = replace(runtime_config, variant=extensions.pi.variant)
-    if extensions.pi is not None and extensions.pi.resolved_model is not None:
-        runtime_config = replace(runtime_config, model=extensions.pi.resolved_model)
+        runtime_config = replace(runtime_config, variant=extensions.config.variant)
+    if extensions.config is not None and extensions.config.resolved_model is not None:
+        runtime_config = replace(runtime_config, model=extensions.config.resolved_model)
     return extensions, runtime_config
 
 
@@ -319,26 +311,18 @@ def _resolve_custom_extensions(
     runtime_config: RuntimeConfig,
     custom_profile: str | None = None,
     **_: Any,
-) -> tuple[HarnessExtensions, RuntimeConfig]:
+) -> tuple[ResolvedProvider, RuntimeConfig]:
+    from harnessbridge.config.provider_custom import (
+        build_custom_runtime_config as _build_custom_runtime_config,
+    )
+
     custom = _build_custom_runtime_config(
         profile=custom_profile,
         selected_harness_config=selected_harness_config,
     )
     if runtime_config.model is None and custom.model is not None:
         runtime_config = replace(runtime_config, model=custom.model)
-    return HarnessExtensions(custom=custom), runtime_config
-
-
-_PROVIDER_RESOLVERS: dict[
-    str, Callable[..., tuple[HarnessExtensions, RuntimeConfig]]
-] = {
-    "code": _resolve_codex_extensions,
-    "codex": _resolve_codex_extensions,
-    "custom": _resolve_custom_extensions,
-    "copilot": _resolve_copilot_extensions,
-    "opencode": _resolve_opencode_extensions,
-    "pi": _resolve_pi_extensions,
-}
+    return ResolvedProvider(name="custom", config=custom), runtime_config
 
 
 def _resolved_bool(section: dict[str, Any], key: str, default: bool) -> bool:
@@ -671,109 +655,102 @@ def resolve_runtime_context(
         )
     )
 
-    explicit_codex_values = (
-        codex_sandbox,
-        codex_profile,
-        codex_add_dirs,
-        codex_config_overrides,
-        codex_dangerously_bypass_approvals_and_sandbox,
-    )
-    _require_provider_harness(
-        provider="codex",
-        selected_harness=selected_harness,
-        explicit_values=explicit_codex_values,
-    )
+    provider_options = {
+        "codex_sandbox": codex_sandbox,
+        "codex_profile": codex_profile,
+        "codex_add_dirs": codex_add_dirs,
+        "codex_config_overrides": codex_config_overrides,
+        "codex_dangerously_bypass_approvals_and_sandbox": (
+            codex_dangerously_bypass_approvals_and_sandbox
+        ),
+        "copilot_permission_preset": copilot_permission_preset,
+        "copilot_add_dirs": copilot_add_dirs,
+        "copilot_allow_all_paths": copilot_allow_all_paths,
+        "copilot_allow_tools": copilot_allow_tools,
+        "copilot_deny_tools": copilot_deny_tools,
+        "copilot_allow_urls": copilot_allow_urls,
+        "copilot_deny_urls": copilot_deny_urls,
+        "copilot_allow_all_urls": copilot_allow_all_urls,
+        "copilot_continue": copilot_continue,
+        "copilot_resume": copilot_resume,
+        "opencode_auto_title": opencode_auto_title,
+        "opencode_title_prefix": opencode_title_prefix,
+        "opencode_disable_prune": opencode_disable_prune,
+        "opencode_disable_autocompact": opencode_disable_autocompact,
+        "opencode_disable_claude_code_skills": opencode_disable_claude_code_skills,
+        "opencode_disable_default_plugins": opencode_disable_default_plugins,
+        "opencode_permission_json": opencode_permission_json,
+        "pi_provider": pi_provider,
+        "pi_thinking": pi_thinking,
+        "pi_tools": pi_tools,
+        "pi_no_tools": pi_no_tools,
+        "pi_session_dir": pi_session_dir,
+        "pi_continue": pi_continue,
+        "pi_resume": pi_resume,
+        "pi_offline": pi_offline,
+        "custom_profile": custom_profile,
+    }
+    for installed_plugin in iter_plugins():
+        if installed_plugin.config is not None:
+            installed_plugin.config.validate_options(
+                provider_options,
+                selected_harness=selected_harness,
+            )
 
-    explicit_copilot_values = (
-        copilot_permission_preset,
-        copilot_add_dirs,
-        copilot_allow_all_paths,
-        copilot_allow_tools,
-        copilot_deny_tools,
-        copilot_allow_urls,
-        copilot_deny_urls,
-        copilot_allow_all_urls,
-        copilot_continue,
-        copilot_resume,
+    extensions = ResolvedProvider(
+        name=selected_harness,
+        disable_extensions=runtime_config.disable_extensions,
     )
-    _require_provider_harness(
-        provider="copilot",
-        selected_harness=selected_harness,
-        explicit_values=explicit_copilot_values,
-    )
-
-    explicit_opencode_values = (
-        opencode_auto_title,
-        opencode_title_prefix,
-        opencode_disable_prune,
-        opencode_disable_autocompact,
-        opencode_disable_claude_code_skills,
-        opencode_disable_default_plugins,
-        opencode_permission_json,
-    )
-    _require_provider_harness(
-        provider="opencode",
-        selected_harness=selected_harness,
-        explicit_values=explicit_opencode_values,
-    )
-    explicit_pi_values = (
-        pi_provider,
-        pi_thinking,
-        pi_tools,
-        pi_no_tools,
-        pi_session_dir,
-        pi_continue,
-        pi_resume,
-        pi_offline,
-    )
-    _require_provider_harness(
-        provider="pi",
-        selected_harness=selected_harness,
-        explicit_values=explicit_pi_values,
-    )
-
-    extensions = HarnessExtensions(disable_extensions=runtime_config.disable_extensions)
-    if selected_harness in _PROVIDER_RESOLVERS:
-        extensions, runtime_config = _PROVIDER_RESOLVERS[selected_harness](
-            selected_harness=selected_harness,
-            selected_harness_config=selected_harness_config,
-            runtime_config=runtime_config,
-            resolved_value_sources=resolved_value_sources,
-            title=title,
-            codex_sandbox=codex_sandbox,
-            codex_profile=codex_profile,
-            codex_add_dirs=codex_add_dirs,
-            codex_config_overrides=codex_config_overrides,
-            codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
-            permission_preset=copilot_permission_preset,
-            add_dirs=copilot_add_dirs,
-            allow_all_paths=copilot_allow_all_paths,
-            allow_tools=copilot_allow_tools,
-            deny_tools=copilot_deny_tools,
-            allow_urls=copilot_allow_urls,
-            deny_urls=copilot_deny_urls,
-            allow_all_urls=copilot_allow_all_urls,
-            continue_last=(
-                pi_continue if selected_harness == "pi" else copilot_continue
-            ),
-            copilot_resume=copilot_resume,
-            auto_title=opencode_auto_title,
-            title_prefix=opencode_title_prefix,
-            disable_prune=opencode_disable_prune,
-            disable_autocompact=opencode_disable_autocompact,
-            disable_claude_code_skills=opencode_disable_claude_code_skills,
-            disable_default_plugins=opencode_disable_default_plugins,
-            permission_json=opencode_permission_json,
-            variant=variant,
-            provider=pi_provider,
-            thinking=pi_thinking,
-            tools=pi_tools,
-            no_tools=pi_no_tools,
-            session_dir=pi_session_dir,
-            pi_resume=pi_resume,
-            offline=pi_offline,
-            custom_profile=custom_profile,
-        )
+    if selected_harness is not None:
+        plugin = get_plugin(selected_harness)
+        if plugin.config is not None:
+            provider_result = plugin.config.resolve(
+                section=selected_harness_config,
+                explicit=provider_options,
+                runtime_config=runtime_config,
+                context={
+                    "selected_harness": selected_harness,
+                    "resolved_value_sources": resolved_value_sources,
+                    "title": title,
+                    "codex_sandbox": codex_sandbox,
+                    "codex_profile": codex_profile,
+                    "codex_add_dirs": codex_add_dirs,
+                    "codex_config_overrides": codex_config_overrides,
+                    "codex_dangerously_bypass_approvals_and_sandbox": (
+                        codex_dangerously_bypass_approvals_and_sandbox
+                    ),
+                    "permission_preset": copilot_permission_preset,
+                    "add_dirs": copilot_add_dirs,
+                    "allow_all_paths": copilot_allow_all_paths,
+                    "allow_tools": copilot_allow_tools,
+                    "deny_tools": copilot_deny_tools,
+                    "allow_urls": copilot_allow_urls,
+                    "deny_urls": copilot_deny_urls,
+                    "allow_all_urls": copilot_allow_all_urls,
+                    "continue_last": pi_continue
+                    if selected_harness == "pi"
+                    else copilot_continue,
+                    "copilot_resume": copilot_resume,
+                    "auto_title": opencode_auto_title,
+                    "title_prefix": opencode_title_prefix,
+                    "disable_prune": opencode_disable_prune,
+                    "disable_autocompact": opencode_disable_autocompact,
+                    "disable_claude_code_skills": opencode_disable_claude_code_skills,
+                    "disable_default_plugins": opencode_disable_default_plugins,
+                    "permission_json": opencode_permission_json,
+                    "variant": variant,
+                    "provider": pi_provider,
+                    "thinking": pi_thinking,
+                    "tools": pi_tools,
+                    "no_tools": pi_no_tools,
+                    "session_dir": pi_session_dir,
+                    "pi_resume": pi_resume,
+                    "offline": pi_offline,
+                    "custom_profile": custom_profile,
+                },
+            )
+            if provider_result is not None:
+                extensions, runtime_config = provider_result
         extensions = _with_common_extensions(
             extensions,
             runtime_config=runtime_config,
@@ -782,7 +759,7 @@ def resolve_runtime_context(
         runtime_config=runtime_config,
         merged_config=merged_config,
         resolved_value_sources=resolved_value_sources,
-        extensions=extensions,
+        provider=extensions,
         session_ledger=_resolve_session_ledger_config(config),
     )
 
@@ -802,19 +779,15 @@ def value_source_to_dict(
 def provider_settings_payload(
     harness_name: str | None,
     *,
-    extensions: HarnessExtensions,
+    extensions: ResolvedProvider,
 ) -> dict[str, object] | None:
-    if harness_name in {"codex", "code"}:
-        return _codex_config_payload(extensions.codex)
-    if harness_name == "opencode":
-        return _opencode_config_payload(extensions.opencode)
-    if harness_name == "copilot":
-        return _copilot_config_payload(extensions.copilot)
-    if harness_name == "pi":
-        return _pi_config_payload(extensions.pi)
-    if harness_name == "custom":
-        return _custom_config_payload(extensions.custom)
-    return None
+    if harness_name is None:
+        return None
+    plugin = get_plugin(harness_name)
+    if plugin.config is None:
+        return None
+    payload = plugin.config.payload(extensions.config)
+    return dict(payload) if payload is not None else None
 
 
 def _config_source(path: Path | None, *, section: str | None) -> ResolvedValueSource:

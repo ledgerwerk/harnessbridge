@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus
 
 
@@ -70,8 +70,9 @@ def test_copilot_build_command() -> None:
 
 def test_copilot_build_command_supports_permission_and_resume_flags() -> None:
     harness = CopilotHarness()
-    extensions = HarnessExtensions(
-        copilot=CopilotRuntimeConfig(
+    extensions = ResolvedProvider(
+        name="copilot",
+        config=CopilotRuntimeConfig(
             permission_preset="allow-all",
             add_dirs=("/tmp/workspace", "/tmp/shared"),
             allow_all_paths=True,
@@ -81,7 +82,7 @@ def test_copilot_build_command_supports_permission_and_resume_flags() -> None:
             deny_urls=("malicious-site.com",),
             allow_all_urls=True,
             continue_last=True,
-        )
+        ),
     )
 
     assert harness.build_command("fix tests", extensions=extensions) == [
@@ -110,9 +111,11 @@ def test_copilot_build_command_supports_permission_and_resume_flags() -> None:
 def test_copilot_build_command_supports_resume_picker_and_session_id() -> None:
     harness = CopilotHarness()
 
-    picker_extensions = HarnessExtensions(copilot=CopilotRuntimeConfig(resume="picker"))
-    session_extensions = HarnessExtensions(
-        copilot=CopilotRuntimeConfig(resume="1234-session")
+    picker_extensions = ResolvedProvider(
+        name="copilot", config=CopilotRuntimeConfig(resume="picker")
+    )
+    session_extensions = ResolvedProvider(
+        name="copilot", config=CopilotRuntimeConfig(resume="1234-session")
     )
 
     assert "--resume" in harness.build_command(

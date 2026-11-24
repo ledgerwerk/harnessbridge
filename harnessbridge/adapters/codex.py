@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from harnessbridge.adapters.base import BaseHarness
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 
@@ -23,7 +23,7 @@ class CodexHarness(BaseHarness):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del live_output, session_title
@@ -31,7 +31,7 @@ class CodexHarness(BaseHarness):
         command = [self.executable, "exec"]
         if cwd:
             command.extend(["-C", cwd])
-        codex_config = extensions.codex if extensions is not None else None
+        codex_config = extensions.config if extensions is not None else None
         if extensions is not None and extensions.disable_extensions:
             command.extend(["--disable", "plugins"])
         if codex_config is not None and codex_config.sandbox:
@@ -71,12 +71,12 @@ class CodexHarness(BaseHarness):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         self.require_no_agent_name(agent_name)
         command = [self.executable]
-        codex_config = extensions.codex if extensions is not None else None
+        codex_config = extensions.config if extensions is not None else None
         if cwd:
             command.extend(["-C", cwd])
         if extensions is not None and extensions.disable_extensions:

@@ -41,7 +41,7 @@ from harnessbridge.adapters.opencode_sessions import (
     delete_session as _delete_opencode_session,
 )
 from harnessbridge.config import (
-    HarnessExtensions,
+    ResolvedProvider,
     ResolvedRuntimeContext,
     RuntimeConfig,
     SessionLedgerConfig,
@@ -215,7 +215,7 @@ class _RunInterrupted(_BaseRunInterrupted):
 class PreparedRun:
     runtime_config: RuntimeConfig
     session_ledger_config: SessionLedgerConfig
-    harness_extensions: HarnessExtensions
+    harness_extensions: ResolvedProvider
     harness: Harness
     run_cwd: str | None
     resolved_done_file: str | None
@@ -1689,7 +1689,7 @@ def prepare_run(
         config_profile=config_profile,
         config_file=config_file,
     )
-    extensions = getattr(runtime_context, "extensions", HarnessExtensions())
+    extensions = getattr(runtime_context, "extensions", ResolvedProvider())
     runtime_config = runtime_context.runtime_config
     selected_harness = runtime_config.harness
     if not selected_harness:
@@ -1945,7 +1945,7 @@ def _overlay_slash_prompt_runtime_context(
         runtime_config=final_runtime_config,
         merged_config=initial_context.merged_config,
         resolved_value_sources=final_value_sources,
-        extensions=overlay_context.extensions,
+        provider=overlay_context.provider,
         session_ledger=initial_context.session_ledger,
     )
 

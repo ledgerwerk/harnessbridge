@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.opencode_support import OpenCodeRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus
 
 
@@ -57,7 +57,7 @@ def test_opencode_build_interactive_command() -> None:
         agent_name="architect",
         variant="high",
         cwd="/repo",
-        extensions=HarnessExtensions(disable_extensions=True),
+        extensions=ResolvedProvider(disable_extensions=True),
     ) == [
         "opencode",
         "--dir",
@@ -78,7 +78,7 @@ def test_opencode_build_command_disables_extensions() -> None:
 
     assert harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(disable_extensions=True),
+        extensions=ResolvedProvider(disable_extensions=True),
     ) == ["opencode", "run", "--pure", "fix tests"]
 
 
@@ -154,12 +154,13 @@ def test_opencode_config_env_omits_missing_harness_root(tmp_path) -> None:
 
 def test_opencode_runtime_env_uses_provider_settings() -> None:
     env = OpenCodeHarness().runtime_env(
-        extensions=HarnessExtensions(
-            opencode=OpenCodeRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="opencode",
+            config=OpenCodeRuntimeConfig(
                 disable_prune=True,
                 disable_autocompact=False,
                 permission_json='{"mode":"accept"}',
-            )
+            ),
         )
     )
 

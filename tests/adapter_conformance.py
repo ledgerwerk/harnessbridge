@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from harnessbridge.adapters.base import Harness
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import HarnessCapabilities
 
 
@@ -20,7 +20,7 @@ def assert_harness_contract(harness: Harness) -> None:
             live_output=False,
             structured_output=False,
             final_message_path=None,
-            extensions=HarnessExtensions(disable_extensions=True),
+            extensions=ResolvedProvider(disable_extensions=True),
         )
     except Exception as exc:  # noqa: BLE001
         pytest.fail(f"{harness.name} failed conformance command construction: {exc}")

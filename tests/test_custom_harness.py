@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 
 from harnessbridge.adapters.custom import CustomHarness
 from harnessbridge.adapters.custom_support import CustomRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.runtime._internal_cli_root import app
 from harnessbridge.runtime._internal_supervisor import build_preview
 
@@ -19,8 +19,9 @@ def test_custom_harness_builds_prompt_as_single_argv_element() -> None:
     command = harness.build_command(
         prompt,
         model="fast",
-        extensions=HarnessExtensions(
-            custom=CustomRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="custom",
+            config=CustomRuntimeConfig(
                 profile="local",
                 command="my-agent",
                 model=None,
@@ -30,7 +31,7 @@ def test_custom_harness_builds_prompt_as_single_argv_element() -> None:
                 model_arg="--model",
                 structured_output="none",
                 availability_arg=None,
-            )
+            ),
         ),
     )
 

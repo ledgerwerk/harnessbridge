@@ -4,7 +4,7 @@ import pytest
 
 from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.codex_support import CodexRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus
 
@@ -36,7 +36,9 @@ def test_codex_build_command() -> None:
         variant="high",
         structured_output=True,
         final_message_path="/tmp/final.txt",
-        extensions=HarnessExtensions(codex=CodexRuntimeConfig(ephemeral=True)),
+        extensions=ResolvedProvider(
+            name="codex", config=CodexRuntimeConfig(ephemeral=True)
+        ),
     ) == [
         "codex",
         "exec",
@@ -52,7 +54,9 @@ def test_codex_build_command() -> None:
     ]
     assert harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(codex=CodexRuntimeConfig(ephemeral=False)),
+        extensions=ResolvedProvider(
+            name="codex", config=CodexRuntimeConfig(ephemeral=False)
+        ),
     ) == ["codex", "exec", "fix tests"]
 
 
@@ -67,7 +71,9 @@ def test_codex_build_interactive_command() -> None:
         model="gpt-5",
         variant="high",
         cwd="/repo",
-        extensions=HarnessExtensions(codex=CodexRuntimeConfig(profile="readonly")),
+        extensions=ResolvedProvider(
+            name="codex", config=CodexRuntimeConfig(profile="readonly")
+        ),
     ) == [
         "codex",
         "-C",
@@ -87,7 +93,7 @@ def test_codex_build_command_disables_plugins() -> None:
 
     assert harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(disable_extensions=True),
+        extensions=ResolvedProvider(disable_extensions=True),
     ) == ["codex", "exec", "--disable", "plugins", "fix tests"]
 
 
@@ -164,9 +170,10 @@ def test_codex_build_command_full_flag_order() -> None:
         variant="high",
         structured_output=True,
         final_message_path="/tmp/final.txt",
-        extensions=HarnessExtensions(
+        extensions=ResolvedProvider(
             disable_extensions=True,
-            codex=CodexRuntimeConfig(
+            name="codex",
+            config=CodexRuntimeConfig(
                 ephemeral=True,
                 sandbox="network-disabled",
                 profile="strict",
@@ -216,8 +223,9 @@ def test_codex_build_command_dangerously_bypass() -> None:
 
     cmd = harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(
-            codex=CodexRuntimeConfig(dangerously_bypass_approvals_and_sandbox=True)
+        extensions=ResolvedProvider(
+            name="codex",
+            config=CodexRuntimeConfig(dangerously_bypass_approvals_and_sandbox=True),
         ),
     )
 
@@ -230,8 +238,9 @@ def test_codex_build_command_multiple_add_dirs() -> None:
 
     cmd = harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(
-            codex=CodexRuntimeConfig(add_dirs=("/dir1", "/dir2", "/dir3"))
+        extensions=ResolvedProvider(
+            name="codex",
+            config=CodexRuntimeConfig(add_dirs=("/dir1", "/dir2", "/dir3")),
         ),
     )
 
@@ -246,8 +255,11 @@ def test_codex_build_command_config_overrides() -> None:
 
     cmd = harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(
-            codex=CodexRuntimeConfig(config_overrides={"key1": "val1", "key2": "val2"})
+        extensions=ResolvedProvider(
+            name="codex",
+            config=CodexRuntimeConfig(
+                config_overrides={"key1": "val1", "key2": "val2"}
+            ),
         ),
     )
 

@@ -15,7 +15,7 @@ from harnessbridge.adapters.pi_support import (
     normalize_thinking_level as _normalize_thinking_level,
 )
 from harnessbridge.adapters.pi_support import provider_metadata as _provider_metadata
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus, RuntimeEventPayload, StructuredOutputMode
 
@@ -27,9 +27,9 @@ class PiHarness(BaseHarness):
     def _runtime_config_with_variant(
         self,
         variant: str | None,
-        extensions: HarnessExtensions | None,
+        extensions: ResolvedProvider | None,
     ) -> PiRuntimeConfig | None:
-        pi_config = extensions.pi if extensions is not None else None
+        pi_config = extensions.config if extensions is not None else None
         if variant is None:
             return pi_config
         resolved_variant = _normalize_thinking_level(variant)
@@ -57,7 +57,7 @@ class PiHarness(BaseHarness):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del live_output, final_message_path, session_title, cwd
@@ -83,13 +83,13 @@ class PiHarness(BaseHarness):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del cwd
         self.require_no_agent_name(agent_name)
         pi_config = self._runtime_config_with_variant(variant, extensions)
-        if extensions is None or extensions.pi is None:
+        if extensions is None or extensions.config is None:
             pi_config = (
                 PiRuntimeConfig(no_session=False)
                 if pi_config is None
@@ -114,7 +114,7 @@ class PiHarness(BaseHarness):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> list[str]:
         del model
         self.require_no_agent_name(agent_name)
@@ -137,7 +137,7 @@ class PiHarness(BaseHarness):
         *,
         local: bool = False,
         agent_name: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> list[str]:
         del extensions
         self.require_no_agent_name(agent_name)
@@ -187,11 +187,11 @@ class PiHarness(BaseHarness):
         return {"PI_CODING_AGENT_DIR": str(harness_root)}
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, object] | None:
         if extensions is None:
             return None
-        return _provider_metadata(extensions.pi)
+        return _provider_metadata(extensions.config)
 
     def prompt_via_stdin(self) -> bool:
         return True

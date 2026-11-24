@@ -14,7 +14,7 @@ from harnessbridge.adapters.opencode_support import runtime_env as _runtime_env
 from harnessbridge.adapters.opencode_support import (
     session_update_from_event as _session_update_from_event,
 )
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.models import RunStatus, RuntimeEventPayload
 
 
@@ -33,7 +33,7 @@ class OpenCodeHarness(BaseHarness):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del live_output, final_message_path
@@ -68,7 +68,7 @@ class OpenCodeHarness(BaseHarness):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         command = [self.executable]
@@ -115,33 +115,33 @@ class OpenCodeHarness(BaseHarness):
         return {"OPENCODE_CONFIG_DIR": str(harness_root)}
 
     def runtime_env(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, str]:
         if extensions is None:
             return {}
-        return _runtime_env(extensions.opencode)
+        return _runtime_env(extensions.config)
 
     def resolve_session_title(
         self,
         *,
         prompt: str,
         prompt_hash: str,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
     ) -> str | None:
-        if extensions is None or extensions.opencode is None:
+        if extensions is None or extensions.config is None:
             return None
         return _resolve_session_title(
             prompt=prompt,
             prompt_hash=prompt_hash,
-            config=extensions.opencode,
+            config=extensions.config,
         )
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, object] | None:
         if extensions is None:
             return None
-        return _provider_metadata(extensions.opencode)
+        return _provider_metadata(extensions.config)
 
     def session_update_from_event(self, event: RuntimeEventPayload) -> dict[str, str]:
         return _session_update_from_event(event)

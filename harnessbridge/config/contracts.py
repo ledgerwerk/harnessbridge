@@ -1,9 +1,9 @@
 """Stable config contracts."""
 
 from harnessbridge.config import (
-    HarnessExtensions,
+    ResolvedProvider,
     ResolvedRuntimeContext,
     RuntimeConfig,
 )
 
-__all__ = ["HarnessExtensions", "ResolvedRuntimeContext", "RuntimeConfig"]
+__all__ = ["ResolvedProvider", "ResolvedRuntimeContext", "RuntimeConfig"]

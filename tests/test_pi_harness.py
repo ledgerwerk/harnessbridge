@@ -4,7 +4,7 @@ import pytest
 
 from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.adapters.pi_support import PiRuntimeConfig
-from harnessbridge.config import HarnessExtensions
+from harnessbridge.config import ResolvedProvider
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import RunStatus
 
@@ -42,7 +42,7 @@ def test_pi_build_command_disables_extensions() -> None:
 
     assert harness.build_command(
         "fix tests",
-        extensions=HarnessExtensions(disable_extensions=True),
+        extensions=ResolvedProvider(disable_extensions=True),
     ) == ["pi", "-p", "--mode", "text", "--no-extensions", "--no-session"]
 
 
@@ -52,15 +52,16 @@ def test_pi_build_command_does_not_duplicate_provider_in_prefixed_model() -> Non
     command = harness.build_command(
         "fix tests",
         model="openai/gpt-5",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="pi",
+            config=PiRuntimeConfig(
                 provider="openai",
                 variant="high",
                 thinking="high",
                 tools=("read", "grep"),
                 no_session=True,
                 offline=True,
-            )
+            ),
         ),
     )
 
@@ -86,13 +87,14 @@ def test_pi_build_command_uses_provider_flag_for_bare_model() -> None:
     command = harness.build_command(
         "fix tests",
         model="gpt-5",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="pi",
+            config=PiRuntimeConfig(
                 provider="openai",
                 variant="high",
                 thinking="high",
                 no_session=True,
-            )
+            ),
         ),
     )
 
@@ -116,12 +118,13 @@ def test_pi_build_command_supports_session_resume_modes() -> None:
 
     command = harness.build_command(
         "summarize the latest changes",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="pi",
+            config=PiRuntimeConfig(
                 no_session=False,
                 continue_last=True,
                 session_dir="/tmp/pi-sessions",
-            )
+            ),
         ),
     )
 
@@ -159,11 +162,12 @@ def test_pi_build_command_rejects_conflicting_variant_and_legacy_thinking() -> N
         harness.build_command(
             "fix tests",
             variant="high",
-            extensions=HarnessExtensions(
-                pi=PiRuntimeConfig(
+            extensions=ResolvedProvider(
+                name="pi",
+                config=PiRuntimeConfig(
                     variant="low",
                     thinking="low",
-                )
+                ),
             ),
         )
 
@@ -173,11 +177,12 @@ def test_pi_build_command_emits_resume_flag() -> None:
 
     command = harness.build_command(
         "resume the previous work",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="pi",
+            config=PiRuntimeConfig(
                 no_session=False,
                 resume="session-123",
-            )
+            ),
         ),
     )
 
@@ -209,13 +214,14 @@ def test_pi_build_interactive_command_supports_provider_flags() -> None:
     command = harness.build_interactive_command(
         ["/login"],
         model="gpt-5",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(
+        extensions=ResolvedProvider(
+            name="pi",
+            config=PiRuntimeConfig(
                 provider="openai",
                 thinking="high",
                 variant="high",
                 no_session=False,
-            )
+            ),
         ),
     )
 
@@ -246,8 +252,8 @@ def test_pi_build_list_models_command_supports_provider() -> None:
 
     command = harness.build_list_models_command(
         "gpt",
-        extensions=HarnessExtensions(
-            pi=PiRuntimeConfig(provider="openai", no_session=False)
+        extensions=ResolvedProvider(
+            name="pi", config=PiRuntimeConfig(provider="openai", no_session=False)
         ),
     )
 

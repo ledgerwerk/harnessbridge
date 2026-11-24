@@ -11,19 +11,19 @@ from harnessbridge.errors import LaunchError
 from harnessbridge.models import StructuredOutputMode
 
 if TYPE_CHECKING:
-    from harnessbridge.config import HarnessExtensions
+    from harnessbridge.config import ResolvedProvider
 
 
 class CustomHarness(BaseHarness):
     name = "custom"
     executable = "custom"
 
-    def _config(self, extensions: HarnessExtensions | None) -> CustomRuntimeConfig:
-        if extensions is None or extensions.custom is None:
+    def _config(self, extensions: ResolvedProvider | None) -> CustomRuntimeConfig:
+        if extensions is None or extensions.config is None:
             raise LaunchError(
                 "Custom harness requires [harness.custom] config or --profile."
             )
-        return extensions.custom
+        return extensions.config
 
     def is_available(self) -> bool:
         return True
@@ -39,7 +39,7 @@ class CustomHarness(BaseHarness):
         structured_output: bool = False,
         final_message_path: str | None = None,
         session_title: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del live_output, structured_output, final_message_path, session_title, cwd
@@ -67,7 +67,7 @@ class CustomHarness(BaseHarness):
         model: str | None = None,
         agent_name: str | None = None,
         variant: str | None = None,
-        extensions: HarnessExtensions | None = None,
+        extensions: ResolvedProvider | None = None,
         cwd: str | None = None,
     ) -> list[str]:
         del agent_name, variant, cwd
@@ -88,7 +88,7 @@ class CustomHarness(BaseHarness):
         return "none"
 
     def provider_metadata(
-        self, *, extensions: HarnessExtensions | None = None
+        self, *, extensions: ResolvedProvider | None = None
     ) -> dict[str, object] | None:
         config = self._config(extensions)
         return {
