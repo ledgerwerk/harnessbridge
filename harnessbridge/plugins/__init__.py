@@ -2,6 +2,7 @@ from harnessbridge.plugins.contracts import (
     PLUGIN_API_VERSION,
     ProviderConfigHooks,
     ProviderLifecycleHooks,
+    ProviderEventHooks,
     ProviderPlugin,
     ProviderSessionBackend,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "PLUGIN_API_VERSION",
     "PluginLoadFailure",
     "ProviderConfigHooks",
+    "ProviderEventHooks",
     "ProviderLifecycleHooks",
     "ProviderPlugin",
     "ProviderSessionBackend",

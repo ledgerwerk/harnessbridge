@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Literal, cast
 
-from harnessbridge.adapters.pi_events import normalize_pi_event
 from harnessbridge.events import event_name as _event_name
 from harnessbridge.events import extract_event_text
 from harnessbridge.models import AssistantFrame, RuntimeEventPayload, TokenUsage
+from harnessbridge.plugins.registry import iter_plugins
 
 LiveEventKind = Literal[
     "session_started",
@@ -73,6 +74,78 @@ def new_live_presentation_state(
     return LivePresentationState(harness=harness, model=model)
 
 
+def has_provider_live_events(
+    event: RuntimeEventPayload,
+    *,
+    harness: str | None,
+) -> bool:
+    payload = cast_event_payload(event)
+    for plugin in iter_plugins():
+        if plugin.events is None:
+            continue
+        if harness is not None and plugin.name == harness:
+            return True
+        if harness is None and plugin.events.matches(payload):
+            return True
+    return False
+
+
+def _provider_string(
+    payload: Mapping[str, object], key: str
+) -> str | None:
+    value = payload.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _normalize_provider_live_event(
+    event: RuntimeEventPayload,
+    payload: dict[str, object],
+    *,
+    timestamp: datetime,
+    harness: str | None,
+) -> tuple[bool, LiveEvent | None]:
+    for plugin in iter_plugins():
+        hook = plugin.events
+        if hook is None or (harness is not None and plugin.name != harness):
+            continue
+        if harness is None and not hook.matches(payload):
+            continue
+        normalized = hook.normalize_live_event(payload)
+        if normalized is None:
+            return True, None
+        kind = normalized.get("kind")
+        if not isinstance(kind, str):
+            return True, None
+        event_name = _provider_string(normalized, "event_name")
+        text = _provider_string(normalized, "text")
+        status = _provider_string(normalized, "status")
+        session_id = _provider_string(normalized, "session_id")
+        session_title = _provider_string(normalized, "session_title")
+        command = _provider_string(normalized, "command")
+        assistant_frame = normalized.get("assistant_frame")
+        if not isinstance(assistant_frame, AssistantFrame):
+            assistant_frame = None
+        usage = normalized.get("usage")
+        if not isinstance(usage, TokenUsage):
+            usage = None
+        usage_source = _provider_string(normalized, "usage_source")
+        return True, LiveEvent(
+            timestamp=timestamp,
+            kind=cast(LiveEventKind, kind),
+            event_name=event_name,
+            text=text,
+            status=status,
+            session_id=session_id,
+            session_title=session_title,
+            command=command,
+            assistant_frame=assistant_frame,
+            usage=usage,
+            usage_source=usage_source,
+            metadata={"raw_event": event},
+        )
+    return False, None
+
+
 def normalize_live_event(
     event: RuntimeEventPayload,
     *,
@@ -80,24 +153,15 @@ def normalize_live_event(
     harness: str | None = None,
 ) -> LiveEvent | None:
     now = timestamp or datetime.now(timezone.utc)
-    if harness == "pi" or _looks_like_pi_event(event):
-        normalized_pi = normalize_pi_event(cast_event_payload(event))
-        if normalized_pi is None or normalized_pi.live_kind is None:
-            return None
-        return LiveEvent(
-            timestamp=now,
-            kind=cast(LiveEventKind, normalized_pi.live_kind),
-            event_name=normalized_pi.event_type,
-            text=normalized_pi.live_text,
-            status=normalized_pi.status,
-            session_id=normalized_pi.session_id,
-            session_title=normalized_pi.session_title,
-            command=normalized_pi.command,
-            assistant_frame=normalized_pi.assistant_frame,
-            usage=normalized_pi.usage,
-            usage_source=normalized_pi.usage_source,
-            metadata={"raw_event": event},
-        )
+    payload = cast_event_payload(event)
+    matched_provider, provider_event = _normalize_provider_live_event(
+        event,
+        payload,
+        timestamp=now,
+        harness=harness,
+    )
+    if matched_provider:
+        return provider_event
     if harness == "copilot" or _looks_like_copilot_event(event):
         return _normalize_copilot_event(event, timestamp=now)
     name = _event_name(cast_event_payload(event))
@@ -309,7 +373,7 @@ def apply_live_event(  # noqa: C901
                 state.recent_messages,
                 current_text,
                 limit=max_messages,
-                replace_if_prefix=_is_pi_message_update(state, event),
+                replace_if_prefix=_is_message_update(state, event),
             )
         return
     if event.kind == "assistant_message_completed":
@@ -447,8 +511,8 @@ def _append_limited(
         del items[0 : len(items) - limit]
 
 
-def _is_pi_message_update(state: LivePresentationState, event: LiveEvent) -> bool:
-    return state.harness == "pi" and event.event_name == "message_update"
+def _is_message_update(state: LivePresentationState, event: LiveEvent) -> bool:
+    return event.event_name == "message_update"
 
 
 def _is_start_event(lowered: str) -> bool:
@@ -495,33 +559,15 @@ def _find_nested_string(
     if isinstance(value, dict):
         for key in keys:
             candidate = value.get(key)
-            if isinstance(candidate, str):
-                if prefixes is None or candidate.startswith(prefixes):
-                    return candidate
+            if isinstance(candidate, str) and (
+                prefixes is None or candidate.startswith(prefixes)
+            ):
+                return candidate
         for nested in value.values():
             found = _find_nested_string(nested, keys=keys, prefixes=prefixes)
             if found is not None:
                 return found
     return None
-
-
-def _looks_like_pi_event(event: RuntimeEventPayload) -> bool:
-    event_type = event.get("type")
-    if not isinstance(event_type, str):
-        return False
-    return event_type in {
-        "session",
-        "agent_start",
-        "agent_end",
-        "turn_start",
-        "turn_end",
-        "message_start",
-        "message_update",
-        "message_end",
-        "tool_execution_start",
-        "tool_execution_update",
-        "tool_execution_end",
-    }
 
 
 _COPILOT_EVENT_TYPES = frozenset(

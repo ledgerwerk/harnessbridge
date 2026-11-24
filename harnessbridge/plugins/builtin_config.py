@@ -3,19 +3,19 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Any, cast
 
+from harnessbridge.config.models import ResolvedProvider, RuntimeConfig
 from harnessbridge.config.provider_shared import provider_option_is_explicit
 from harnessbridge.config.providers import (
     codex_config_payload,
     copilot_config_payload,
     custom_config_payload,
     opencode_config_payload,
-    pi_config_payload,
     validate_codex_config_section,
     validate_copilot_config_section,
     validate_custom_config_section,
     validate_opencode_config_section,
-    validate_pi_config_section,
 )
 from harnessbridge.errors import LaunchError
 from harnessbridge.plugins.contracts import ProviderConfigHooks
@@ -25,8 +25,8 @@ from harnessbridge.plugins.contracts import ProviderConfigHooks
 class _BuiltinConfigHooks(ProviderConfigHooks):
     name: str
     validator: Callable[..., None]
-    payload_builder: Callable[[object | None], Mapping[str, object] | None]
-    runtime_resolver: Callable[..., object] | None = None
+    payload_builder: Callable[[Any], Mapping[str, object] | None]
+    runtime_resolver: Callable[..., Any] | None = None
     option_names: tuple[str, ...] = ()
     supported_harnesses: tuple[str, ...] = ()
     provider_label: str = ""
@@ -55,19 +55,22 @@ class _BuiltinConfigHooks(ProviderConfigHooks):
         *,
         section: Mapping[str, object],
         explicit: Mapping[str, object],
-        runtime_config: object,
-        context: object,
-    ) -> object | None:
+        runtime_config: RuntimeConfig,
+        context: Mapping[str, object],
+    ) -> tuple[ResolvedProvider, RuntimeConfig] | None:
         if self.runtime_resolver is None:
             return None
-        return self.runtime_resolver(
-            selected_harness_config=dict(section),
-            runtime_config=runtime_config,
-            **dict(context),
+        return cast(
+            tuple[ResolvedProvider, RuntimeConfig] | None,
+            self.runtime_resolver(
+                selected_harness_config=dict(section),
+                runtime_config=runtime_config,
+                **dict(context),
+            ),
         )
 
     def payload(self, resolved: object | None) -> Mapping[str, object] | None:
-        return self.payload_builder(resolved)
+        return self.payload_builder(cast(Any, resolved))
 
     def apply_spec(
         self,
@@ -103,20 +106,11 @@ def _apply_provider_profile(
 def _apply_tool_policy(
     name: str, spec: object, common_kwargs: dict[str, object]
 ) -> None:
-    provider = getattr(spec, "provider", None)
-    thinking = getattr(spec, "thinking", None)
-    if name == "pi":
-        if provider:
-            common_kwargs["pi_provider"] = provider
-        if thinking:
-            common_kwargs["pi_thinking"] = thinking
 
     tool_policy = getattr(spec, "tool_policy", None)
     allow_tools = getattr(spec, "allow_tools", None)
     if allow_tools is None and tool_policy is not None:
         allow_tools = tool_policy.enabled
-    if name == "pi" and isinstance(allow_tools, bool):
-        common_kwargs["pi_no_tools"] = not allow_tools
     if name == "copilot" and tool_policy is not None:
         if tool_policy.allow:
             common_kwargs["copilot_allow_tools"] = tuple(tool_policy.allow)
@@ -172,7 +166,6 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
         _resolve_copilot_extensions,
         _resolve_custom_extensions,
         _resolve_opencode_extensions,
-        _resolve_pi_extensions,
     )
 
     codex_options = (
@@ -202,16 +195,6 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
         "opencode_disable_claude_code_skills",
         "opencode_disable_default_plugins",
         "opencode_permission_json",
-    )
-    pi_options = (
-        "pi_provider",
-        "pi_thinking",
-        "pi_tools",
-        "pi_no_tools",
-        "pi_session_dir",
-        "pi_continue",
-        "pi_resume",
-        "pi_offline",
     )
     return {
         "code": _BuiltinConfigHooks(
@@ -258,14 +241,5 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
             option_names=opencode_options,
             supported_harnesses=("opencode",),
             provider_label="OpenCode",
-        ),
-        "pi": _BuiltinConfigHooks(
-            "pi",
-            validate_pi_config_section,
-            pi_config_payload,
-            _resolve_pi_extensions,
-            option_names=pi_options,
-            supported_harnesses=("pi",),
-            provider_label="PI",
         ),
     }

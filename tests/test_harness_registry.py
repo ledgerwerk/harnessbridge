@@ -51,7 +51,7 @@ def test_registry_discovers_provider_and_legacy_entry_points(monkeypatch) -> Non
         registration.name: registration for registration in iter_harnesses()
     }
 
-    assert "pi" in registrations
+    assert "pi" not in registrations
     assert registrations["plugin"].source == "plugin"
     assert registrations["legacy"].source == "plugin"
     assert get_harness("plugin").name == "plugin"
@@ -59,10 +59,10 @@ def test_registry_discovers_provider_and_legacy_entry_points(monkeypatch) -> Non
 
 
 def test_registry_reports_plugin_load_and_duplicate_failures(monkeypatch) -> None:
-    duplicate = ProviderPlugin(PLUGIN_API_VERSION, "pi", PluginHarness)
+    duplicate = ProviderPlugin(PLUGIN_API_VERSION, "codex", PluginHarness)
     entries = {
         "harnessbridge.providers": [
-            DummyEntryPoint("pi", lambda: duplicate),
+            DummyEntryPoint("codex", lambda: duplicate),
             DummyEntryPoint("broken", RuntimeError("broken import")),
         ],
         "harnessbridge.adapters": [],
@@ -74,7 +74,7 @@ def test_registry_reports_plugin_load_and_duplicate_failures(monkeypatch) -> Non
 
     failures = {failure.name: failure for failure in load_failures()}
 
-    assert failures["pi"].error_type == "ValueError"
-    assert "Duplicate provider" in failures["pi"].message
+    assert failures["codex"].error_type == "ValueError"
+    assert "Duplicate provider" in failures["codex"].message
     assert failures["broken"].error_type == "RuntimeError"
     assert failures["broken"].message == "broken import"

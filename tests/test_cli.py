@@ -11,6 +11,7 @@ from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import pytest
+from harnessbridge_pi.harness import PiHarness
 from typer.testing import CliRunner
 
 import harnessbridge.config as config_module
@@ -22,7 +23,6 @@ from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_sessions import CopilotSession
 from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.adapters.opencode_support import OpenCodeSession
-from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.cli.cli_options import CLIOptions
 from harnessbridge.errors import LaunchError, UnsupportedHarnessError
 from harnessbridge.models import (
@@ -768,8 +768,7 @@ def test_thread_set_updates_active_thread_settings() -> None:
 
     assert result.exit_code == 0
     assert (
-        store.get_active_required().settings["model"]
-        == "opencode-go/deepseek-v4-flash"
+        store.get_active_required().settings["model"] == "opencode-go/deepseek-v4-flash"
     )
 
 
@@ -4474,7 +4473,7 @@ def test_pi_interactive_dry_run_builds_native_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4507,7 +4506,7 @@ def test_pi_interactive_default_does_not_emit_no_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4526,7 +4525,7 @@ def test_pi_interactive_rejects_removed_no_session_option(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4548,7 +4547,7 @@ def test_pi_list_models_dry_run_builds_search_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4566,7 +4565,7 @@ def test_pi_install_dry_run_builds_install_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4597,7 +4596,7 @@ def test_pi_install_local_dry_run_builds_project_local_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 
@@ -4629,17 +4628,18 @@ def test_pi_interactive_runs_with_inherited_stdio(
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run(argv, *, cwd=None, env=None):
+    def fake_run(argv, *, cwd=None, env=None, check=False):
+        del check
         captured["argv"] = argv
         captured["cwd"] = cwd
         captured["env"] = env
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
-    monkeypatch.setattr("harnessbridge.runtime.pi_utility.subprocess.run", fake_run)
+    monkeypatch.setattr("harnessbridge_pi.utility.subprocess.run", fake_run)
 
     result = runner.invoke(app, ["pi", "interactive", "/login"])
 
@@ -4652,17 +4652,18 @@ def test_pi_install_runs_with_inherited_stdio(
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run(argv, *, cwd=None, env=None):
+    def fake_run(argv, *, cwd=None, env=None, check=False):
+        del check
         captured["argv"] = argv
         captured["cwd"] = cwd
         captured["env"] = env
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
-    monkeypatch.setattr("harnessbridge.runtime.pi_utility.subprocess.run", fake_run)
+    monkeypatch.setattr("harnessbridge_pi.utility.subprocess.run", fake_run)
 
     result = runner.invoke(app, ["pi", "install", "npm:@foo/bar"])
 
@@ -4675,7 +4676,7 @@ def test_pi_install_dry_run_targets_active_harness_config_dir(
     tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
     config_file = _write_cli_profiled_config(
@@ -4714,7 +4715,7 @@ def test_pi_install_env_can_override_target_dir(
     tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
     custom_dir = tmp_path / "custom-pi-agent"
@@ -4758,6 +4759,10 @@ def test_build_dry_run_payload_environment_precedence(monkeypatch) -> None:
             return ["envtest", prompt]
 
     env_harness = EnvHarness()
+    from harnessbridge.plugins.contracts import PLUGIN_API_VERSION, ProviderPlugin
+
+    plugin = ProviderPlugin(PLUGIN_API_VERSION, "envtest", lambda: env_harness)
+    monkeypatch.setattr("harnessbridge.config.resolver.get_plugin", lambda name: plugin)
     get_harness_path = "harnessbridge.runtime._internal_supervisor.get_harness"
     monkeypatch.setattr(get_harness_path, lambda name: env_harness)
     prepared = prepare_run(

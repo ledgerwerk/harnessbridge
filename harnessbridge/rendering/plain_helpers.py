@@ -8,6 +8,7 @@ import typer
 
 from harnessbridge.config import RuntimeConfig
 from harnessbridge.models import AssistantFrame, RunResult, RunStatus, TokenUsage
+from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.rendering.common import (
     describe_stop_reason,
     event_name,
@@ -257,11 +258,10 @@ def render_result_body(
     *,
     hide_stdout: bool,
 ) -> str | None:
-    if result.final_message:
-        if live_renderer is None or not live_renderer.has_seen_text(
-            result.final_message
-        ):
-            return result.final_message
+    if result.final_message and (
+        live_renderer is None or not live_renderer.has_seen_text(result.final_message)
+    ):
+        return result.final_message
     normalized_assistant_output = _normalized_assistant_output(result, live_renderer)
     if normalized_assistant_output is not None:
         return normalized_assistant_output
@@ -653,8 +653,7 @@ def _notice_lines(
                 notices.append(f"stderr preview: {stderr_preview}")
             if result.stdout_truncated or result.stderr_truncated:
                 notices.append("output: truncated")
-    for warning in result.runtime_warnings or []:
-        notices.append(warning)
+    notices.extend(result.runtime_warnings or [])
     if (
         bool(event_summary["compaction_occurred"])
         and "session compacted" not in notices
@@ -873,34 +872,14 @@ def _parse_json_line(line: str) -> dict[str, object] | None:
     return None
 
 
-def _extract_pi_assistant_text(payload: dict[str, object]) -> str | None:
-    event_type = payload.get("type")
-    if not isinstance(event_type, str):
-        return None
-    if event_type in {"session", "agent_start", "agent_end", "turn_start", "turn_end"}:
-        return None
-    if event_type == "message_end":
-        return _assistant_message_text(payload.get("message"))
-    if event_type == "message_update":
-        # PI emits many snapshot-style message_update events where content is the
-        # full partial assistant message. Final output should use message_end.
-        return None
-    if event_type == "message_start":
-        return _assistant_message_text(payload.get("message"))
-    if "error" in event_type or "fail" in event_type:
-        error_text = find_event_text(payload, preferred_keys={"error", "message"})
-        if error_text is not None:
-            return error_text
-    return None
-
-
 def _extract_structured_assistant_text(
     payload: dict[str, object],
     *,
     harness: str,
 ) -> str | None:
-    if harness == "pi":
-        return _extract_pi_assistant_text(payload)
+    plugin = get_plugin(harness)
+    if plugin.events is not None:
+        return plugin.events.extract_assistant_text(payload)
     if harness == "opencode":
         return _extract_opencode_assistant_text(payload)
     return None
@@ -994,24 +973,15 @@ def _append_filtered_chunks(
         normalized = chunk.strip()
         if not normalized:
             continue
-        if harness == "pi":
-            _append_pi_progressive_chunk(items, normalized)
+        plugin = get_plugin(harness)
+        if (
+            plugin.events is not None
+            and plugin.events.append_text_chunk(items, normalized)
+        ):
             continue
         items.append(normalized)
 
 
-def _append_pi_progressive_chunk(items: list[str], value: str) -> None:
-    if not items:
-        items.append(value)
-        return
-    previous = items[-1]
-    if value == previous:
-        return
-    # PI emits assistant partial snapshots where each update extends the prior line.
-    if value.startswith(previous) and len(value) > len(previous):
-        items[-1] = value
-        return
-    items.append(value)
 
 
 def _limited_output_lines(text: str, *, max_lines: int = 3) -> list[str]:

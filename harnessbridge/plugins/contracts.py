@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from harnessbridge.adapters.base import Harness
-
+    from harnessbridge.config.models import ResolvedProvider, RuntimeConfig
 PLUGIN_API_VERSION = 1
 
 
@@ -18,9 +18,9 @@ class ProviderConfigHooks(Protocol):
         *,
         section: Mapping[str, object],
         explicit: Mapping[str, object],
-        runtime_config: object,
-        context: object,
-    ) -> object | None: ...
+        runtime_config: RuntimeConfig,
+        context: Mapping[str, object],
+    ) -> tuple[ResolvedProvider, RuntimeConfig] | None: ...
 
     def payload(self, resolved: object | None) -> Mapping[str, object] | None: ...
 
@@ -33,6 +33,23 @@ class ProviderConfigHooks(Protocol):
         selected_harness: str | None,
     ) -> None: ...
 
+
+
+class ProviderEventHooks(Protocol):
+    def matches(self, payload: Mapping[str, object]) -> bool: ...
+
+    def normalize_structured_event(
+        self, payload: Mapping[str, object]
+    ) -> Mapping[str, object] | None: ...
+
+    def normalize_live_event(
+        self, payload: Mapping[str, object]
+    ) -> Mapping[str, object] | None: ...
+
+    def extract_assistant_text(self, payload: Mapping[str, object]) -> str | None: ...
+
+
+    def append_text_chunk(self, items: list[str], value: str) -> bool: ...
 
 class ProviderSessionBackend(Protocol):
     def list_sessions(self) -> list[object]: ...
@@ -52,6 +69,8 @@ class ProviderPlugin:
     config: ProviderConfigHooks | None = None
     sessions_factory: Callable[[], ProviderSessionBackend] | None = None
     lifecycle: ProviderLifecycleHooks | None = None
+    events: ProviderEventHooks | None = None
+    utilities: object | None = None
 
 
 @dataclass(frozen=True)

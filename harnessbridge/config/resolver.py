@@ -40,9 +40,6 @@ from harnessbridge.sessions.modes import (
 from harnessbridge.sessions.modes import (
     session_mode_to_codex_ephemeral as _session_mode_to_codex_ephemeral,
 )
-from harnessbridge.sessions.modes import (
-    session_mode_to_pi_no_session as _session_mode_to_pi_no_session,
-)
 
 _NATIVE_SESSION_OPTION_ERROR = (
     'Native session options require session_mode = "native". '
@@ -234,75 +231,6 @@ def _resolve_opencode_extensions(
         ),
         runtime_config,
     )
-
-
-def _resolve_pi_extensions(
-    *,
-    selected_harness: str | None,
-    selected_harness_config: dict[str, Any],
-    runtime_config: RuntimeConfig,
-    resolved_value_sources: dict[str, ResolvedValueSource],
-    variant: str | None,
-    provider: str | None,
-    thinking: str | None,
-    tools: tuple[str, ...] | None,
-    no_tools: bool | None,
-    session_dir: str | None,
-    continue_last: bool | None,
-    pi_resume: str | None,
-    offline: bool | None,
-    **_: Any,
-) -> tuple[ResolvedProvider, RuntimeConfig]:
-    from harnessbridge.config.provider_pi import (
-        build_pi_runtime_config as _build_pi_runtime_config,
-    )
-
-    session_mode_source = resolved_value_sources.get("session_mode")
-    session_mode_is_explicit = (
-        session_mode_source is not None and session_mode_source.origin != "default"
-    )
-    extensions = ResolvedProvider(
-        name="pi",
-        config=_build_pi_runtime_config(
-            model=runtime_config.model,
-            variant=variant,
-            resolved_variant=runtime_config.variant,
-            provider=provider,
-            thinking=thinking,
-            tools=tools,
-            no_tools=no_tools,
-            no_session=(
-                _session_mode_to_pi_no_session(runtime_config.session_mode)
-                if session_mode_is_explicit
-                else None
-            ),
-            session_dir=session_dir,
-            continue_last=continue_last,
-            resume=pi_resume,
-            offline=offline,
-            selected_harness_config=selected_harness_config,
-        ),
-    )
-    if extensions.config is not None:
-        runtime_config = replace(
-            runtime_config,
-            session_mode=(
-                "harnessbridge" if extensions.config.no_session else "native"
-            ),
-        )
-    if extensions.config is not None and extensions.config.variant is not None:
-        if extensions.config.model_thinking is not None:
-            model_source = resolved_value_sources.get("model")
-            if model_source is not None:
-                resolved_value_sources["variant"] = model_source
-        elif selected_harness is not None:
-            resolved_value_sources["variant"] = _config_source(
-                None, section=f"harness.{selected_harness}"
-            )
-        runtime_config = replace(runtime_config, variant=extensions.config.variant)
-    if extensions.config is not None and extensions.config.resolved_model is not None:
-        runtime_config = replace(runtime_config, model=extensions.config.resolved_model)
-    return extensions, runtime_config
 
 
 def _resolve_custom_extensions(
@@ -643,9 +571,8 @@ def resolve_runtime_context(
         selected_harness=selected_harness,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
-        continue_last=(pi_continue if selected_harness == "pi" else copilot_continue),
-        resume=pi_resume if selected_harness == "pi" else copilot_resume,
-        session_dir=pi_session_dir if selected_harness == "pi" else None,
+        continue_last=copilot_continue,
+        resume=copilot_resume,
     )
     runtime_config, resolved_value_sources["session_mode"] = (
         _apply_native_session_selector_mode(
@@ -727,9 +654,8 @@ def resolve_runtime_context(
                     "allow_urls": copilot_allow_urls,
                     "deny_urls": copilot_deny_urls,
                     "allow_all_urls": copilot_allow_all_urls,
-                    "continue_last": pi_continue
-                    if selected_harness == "pi"
-                    else copilot_continue,
+                    "continue_last": copilot_continue,
+                    "pi_continue": pi_continue,
                     "copilot_resume": copilot_resume,
                     "auto_title": opencode_auto_title,
                     "title_prefix": opencode_title_prefix,
@@ -803,7 +729,7 @@ def _native_session_selector_source(
     resume: str | None,
     session_dir: str | None = None,
 ) -> ResolvedValueSource | None:
-    if selected_harness not in {"copilot", "pi"}:
+    if selected_harness != "copilot":
         return None
     if session_dir is not None:
         return ResolvedValueSource(origin="cli")
@@ -812,14 +738,6 @@ def _native_session_selector_source(
     if resume is not None:
         return ResolvedValueSource(origin="cli")
 
-    if (
-        selected_harness == "pi"
-        and _optional_string(selected_harness_config, "session_dir") is not None
-    ):
-        return _config_source(
-            source_map.get(("harness", selected_harness, "session_dir")),
-            section=f"harness.{selected_harness}",
-        )
     if _optional_bool(selected_harness_config, "continue_last") is True:
         return _config_source(
             source_map.get(("harness", selected_harness, "continue_last")),

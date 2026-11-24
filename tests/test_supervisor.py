@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from harnessbridge_pi.harness import PiHarness
 
 from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.adapters.opencode import OpenCodeHarness
-from harnessbridge.adapters.pi import PiHarness
 from harnessbridge.config import ResolvedProvider, SessionLedgerConfig
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (

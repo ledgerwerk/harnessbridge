@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from harnessbridge_pi.utility import prepare_pi_interactive_command
 
 import harnessbridge.config as config_module
 from harnessbridge.config import (
@@ -16,7 +17,6 @@ from harnessbridge.config import (
 )
 from harnessbridge.errors import LaunchError
 from harnessbridge.paths import HARNESSBRIDGE_SESSION_LEDGER_ENV
-from harnessbridge.runtime.pi_utility import prepare_pi_interactive_command
 
 
 @pytest.fixture(autouse=True)
@@ -839,7 +839,7 @@ def test_prepare_pi_interactive_command_uses_configured_session_dir(
         """,
     )
     monkeypatch.setattr(
-        "harnessbridge.runtime.pi_utility.PiHarness.is_available",
+        "harnessbridge_pi.harness.PiHarness.is_available",
         lambda self: True,
     )
 

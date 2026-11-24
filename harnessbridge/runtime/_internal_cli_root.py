@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import typer
 
@@ -113,6 +113,7 @@ from harnessbridge.cli.cli_prompts import prompts_app
 from harnessbridge.config import DEFAULT_CONFIG_FILE as _DEFAULT_CONFIG_FILE
 from harnessbridge.errors import HarnessError, LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
+from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.rendering.json_payloads import render_payload_json
 from harnessbridge.rendering.rich_optional import rich_available
 from harnessbridge.runtime import cli_root_registry as _cli_root_registry
@@ -150,14 +151,6 @@ from harnessbridge.runtime.native_launch import (
     prepare_native_interactive_command,
     run_native_command,
 )
-from harnessbridge.runtime.pi_utility import (
-    PreparedPiUtilityCommand,
-    build_pi_utility_dry_run_payload,
-    prepare_pi_install_command,
-    prepare_pi_interactive_command,
-    prepare_pi_list_models_command,
-    run_pi_utility_command,
-)
 from harnessbridge.runtime.provider_run_dispatch import (
     CodexRunCliValues,
     CommonRunCliValues,
@@ -171,6 +164,37 @@ from harnessbridge.shell import run_shell as _run_shell
 from harnessbridge.versioning import get_version
 
 __version__ = get_version()
+
+
+def _pi_utility(name: str) -> Any:
+    utilities = get_plugin("pi").utilities
+    if utilities is None:
+        raise LaunchError("The PI provider does not expose utility commands.")
+    return getattr(utilities, name)
+
+
+def prepare_pi_interactive_command(*args: Any, **kwargs: Any) -> Any:
+    return _pi_utility("prepare_pi_interactive_command")(*args, **kwargs)
+
+
+def prepare_pi_list_models_command(*args: Any, **kwargs: Any) -> Any:
+    return _pi_utility("prepare_pi_list_models_command")(*args, **kwargs)
+
+
+def prepare_pi_install_command(*args: Any, **kwargs: Any) -> Any:
+    return _pi_utility("prepare_pi_install_command")(*args, **kwargs)
+
+
+def build_pi_utility_dry_run_payload(prepared: object) -> dict[str, object]:
+    return cast(
+        dict[str, object],
+        _pi_utility("build_pi_utility_dry_run_payload")(prepared),
+    )
+
+
+def run_pi_utility_command(prepared: object) -> int:
+    return cast(int, _pi_utility("run_pi_utility_command")(prepared))
+
 
 app = typer.Typer(
     add_completion=False,
@@ -314,7 +338,7 @@ def _render_pi_utility_dry_run_human(payload: dict[str, Any]) -> str:
 
 
 def _emit_pi_utility_dry_run(
-    prepared: PreparedPiUtilityCommand,
+    prepared: object,
     *,
     options: CLIOptions,
 ) -> None:
@@ -686,12 +710,13 @@ def thread_dry_run_command(
 ) -> None:
     _thread_commands.thread_dry_run(ctx, prompt=prompt or "", thread_ref=thread_ref)
 
+
 __all__ = [
-    "CLIOptions",
     "DEFAULT_CONFIG_FILE",
+    "CLIOptions",
+    "_should_use_rich_output",
     "app",
     "cli_main",
-    "_should_use_rich_output",
 ]
 
 

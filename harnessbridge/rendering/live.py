@@ -12,8 +12,8 @@ from harnessbridge.models import RuntimeEventPayload
 from harnessbridge.rendering.common import event_matches_filter, find_event_text
 from harnessbridge.rendering.live_events import (
     _looks_like_copilot_event,
-    _looks_like_pi_event,
     format_live_event_line,
+    has_provider_live_events,
     normalize_live_event,
 )
 
@@ -69,8 +69,8 @@ class LiveRenderer:
         del raw_line
         if not event_matches_filter(event, self.event_filter):
             return
-        if self.harness == "pi" or _looks_like_pi_event(event):
-            self._on_pi_event(event)
+        if has_provider_live_events(event, harness=self.harness):
+            self._on_provider_event(event)
             return
         if self.harness == "copilot" or _looks_like_copilot_event(event):
             self._on_copilot_event(event)
@@ -126,7 +126,7 @@ class LiveRenderer:
             self._emit(text, err=self.json_output) or self.stdout_streamed
         )
 
-    def _on_pi_event(self, event: RuntimeEventPayload) -> None:
+    def _on_provider_event(self, event: RuntimeEventPayload) -> None:
         normalized = normalize_live_event(event, harness=self.harness)
         if normalized is None:
             return

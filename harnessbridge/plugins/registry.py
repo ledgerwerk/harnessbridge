@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from importlib.metadata import EntryPoint, entry_points
 from typing import cast
 
@@ -23,7 +23,6 @@ def _builtin_plugins() -> tuple[ProviderPlugin, ...]:
     from harnessbridge.adapters.copilot import CopilotHarness
     from harnessbridge.adapters.custom import CustomHarness
     from harnessbridge.adapters.opencode import OpenCodeHarness
-    from harnessbridge.adapters.pi import PiHarness
 
     return tuple(
         ProviderPlugin(
@@ -38,7 +37,6 @@ def _builtin_plugins() -> tuple[ProviderPlugin, ...]:
             ("custom", CustomHarness),
             ("copilot", CopilotHarness),
             ("opencode", OpenCodeHarness),
-            ("pi", PiHarness),
         )
     )
 
@@ -75,6 +73,10 @@ def _coerce_legacy_harness(loaded: object) -> Harness:
             "Legacy harness entry point must resolve to a harness instance."
         )
     return cast(Harness, harness)
+def _fixed_harness_factory(harness: Harness) -> Callable[[], Harness]:
+    return lambda: harness
+
+
 
 
 def _load_registry() -> tuple[
@@ -110,7 +112,7 @@ def _load_registry() -> tuple[
                     plugin = ProviderPlugin(
                         api_version=PLUGIN_API_VERSION,
                         name=entry_point.name,
-                        harness_factory=lambda harness=harness: harness,
+                        harness_factory=_fixed_harness_factory(harness),
                     )
                 if plugin.name in registrations:
                     existing = registrations[plugin.name]
