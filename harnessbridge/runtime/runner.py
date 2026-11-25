@@ -48,16 +48,7 @@ class Runner:
     codex_add_dirs: tuple[str, ...] | None = None
     codex_config_overrides: dict[str, str] | None = None
     codex_dangerously_bypass_approvals_and_sandbox: bool | None = None
-    copilot_permission_preset: str | None = None
-    copilot_add_dirs: tuple[str, ...] | None = None
-    copilot_allow_all_paths: bool | None = None
-    copilot_allow_tools: tuple[str, ...] | None = None
-    copilot_deny_tools: tuple[str, ...] | None = None
-    copilot_allow_urls: tuple[str, ...] | None = None
-    copilot_deny_urls: tuple[str, ...] | None = None
-    copilot_allow_all_urls: bool | None = None
-    copilot_continue: bool | None = None
-    copilot_resume: str | None = None
+    provider_options: dict[str, Any] | None = None
     opencode_auto_title: bool | None = None
     opencode_title_prefix: str | None = None
     opencode_disable_prune: bool | None = None
@@ -182,16 +173,6 @@ class Runner:
             "codex_dangerously_bypass_approvals_and_sandbox": (
                 self.codex_dangerously_bypass_approvals_and_sandbox
             ),
-            "copilot_permission_preset": self.copilot_permission_preset,
-            "copilot_add_dirs": self.copilot_add_dirs,
-            "copilot_allow_all_paths": self.copilot_allow_all_paths,
-            "copilot_allow_tools": self.copilot_allow_tools,
-            "copilot_deny_tools": self.copilot_deny_tools,
-            "copilot_allow_urls": self.copilot_allow_urls,
-            "copilot_deny_urls": self.copilot_deny_urls,
-            "copilot_allow_all_urls": self.copilot_allow_all_urls,
-            "copilot_continue": self.copilot_continue,
-            "copilot_resume": self.copilot_resume,
             "opencode_auto_title": self.opencode_auto_title,
             "opencode_title_prefix": self.opencode_title_prefix,
             "opencode_disable_prune": self.opencode_disable_prune,
@@ -220,5 +201,6 @@ class Runner:
             "event_transcript_path": self.event_transcript_path,
             "live_output": self.live_output,
         }
+        values["provider_options"] = self.provider_options
         values.update(overrides)
         return values

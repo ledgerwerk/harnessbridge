@@ -252,7 +252,7 @@ class HarnessClient:
                 raise LaunchError(
                     "RunRequest.session is reserved for a future generic request "
                     "protocol. For 0.1.x, use harness-specific resume options "
-                    "(for example pi_resume or copilot_resume)."
+                    "(use provider-specific resume options instead)."
                 )
             if request.timeout is not None:
                 if isinstance(request.timeout, timedelta):

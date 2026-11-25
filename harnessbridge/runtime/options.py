@@ -51,16 +51,7 @@ class ProviderRunOptions:
     codex_add_dirs: tuple[str, ...] | None
     codex_config_overrides: dict[str, str] | None
     codex_dangerously_bypass_approvals_and_sandbox: bool | None
-    copilot_permission_preset: str | None
-    copilot_add_dirs: tuple[str, ...] | None
-    copilot_allow_all_paths: bool | None
-    copilot_allow_tools: tuple[str, ...] | None
-    copilot_deny_tools: tuple[str, ...] | None
-    copilot_allow_urls: tuple[str, ...] | None
-    copilot_deny_urls: tuple[str, ...] | None
-    copilot_allow_all_urls: bool | None
-    copilot_continue: bool | None
-    copilot_resume: str | None
+    extension_options: dict[str, Any]
     opencode_auto_title: bool | None
     opencode_title_prefix: str | None
     opencode_disable_prune: bool | None
@@ -76,7 +67,6 @@ class ProviderRunOptions:
     pi_continue: bool | None
     pi_resume: str | None
     pi_offline: bool | None
-    custom_profile: str | None
 
 
 @dataclass(slots=True, frozen=True)
@@ -132,16 +122,7 @@ def run_options_from_cli(
             codex_dangerously_bypass_approvals_and_sandbox=(
                 options.codex_dangerously_bypass_approvals_and_sandbox
             ),
-            copilot_permission_preset=options.copilot_permission_preset,
-            copilot_add_dirs=options.copilot_add_dirs,
-            copilot_allow_all_paths=options.copilot_allow_all_paths,
-            copilot_allow_tools=options.copilot_allow_tools,
-            copilot_deny_tools=options.copilot_deny_tools,
-            copilot_allow_urls=options.copilot_allow_urls,
-            copilot_deny_urls=options.copilot_deny_urls,
-            copilot_allow_all_urls=options.copilot_allow_all_urls,
-            copilot_continue=options.copilot_continue,
-            copilot_resume=options.copilot_resume,
+            extension_options=options.provider_options,
             opencode_auto_title=options.opencode_auto_title,
             opencode_title_prefix=options.opencode_title_prefix,
             opencode_disable_prune=options.opencode_disable_prune,
@@ -157,7 +138,6 @@ def run_options_from_cli(
             pi_continue=options.pi_continue,
             pi_resume=options.pi_resume,
             pi_offline=options.pi_offline,
-            custom_profile=options.custom_profile,
         ),
         json_output=options.json_output,
     )
@@ -204,16 +184,7 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "codex_dangerously_bypass_approvals_and_sandbox": (
             options.provider.codex_dangerously_bypass_approvals_and_sandbox
         ),
-        "copilot_permission_preset": options.provider.copilot_permission_preset,
-        "copilot_add_dirs": options.provider.copilot_add_dirs,
-        "copilot_allow_all_paths": options.provider.copilot_allow_all_paths,
-        "copilot_allow_tools": options.provider.copilot_allow_tools,
-        "copilot_deny_tools": options.provider.copilot_deny_tools,
-        "copilot_allow_urls": options.provider.copilot_allow_urls,
-        "copilot_deny_urls": options.provider.copilot_deny_urls,
-        "copilot_allow_all_urls": options.provider.copilot_allow_all_urls,
-        "copilot_continue": options.provider.copilot_continue,
-        "copilot_resume": options.provider.copilot_resume,
+        "provider_options": options.provider.extension_options,
         "opencode_auto_title": options.provider.opencode_auto_title,
         "opencode_title_prefix": options.provider.opencode_title_prefix,
         "opencode_disable_prune": options.provider.opencode_disable_prune,
@@ -229,7 +200,6 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "pi_continue": options.provider.pi_continue,
         "pi_resume": options.provider.pi_resume,
         "pi_offline": options.provider.pi_offline,
-        "custom_profile": options.provider.custom_profile,
         "config_file": options.process.config_file,
         "config_profile": options.process.config_profile,
         "cwd": options.process.cwd,

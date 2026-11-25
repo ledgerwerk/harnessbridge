@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 
+from harnessbridge_cli.root import app
+from harnessbridge_custom.harness import CustomHarness
+from harnessbridge_custom.runtime_config import CustomRuntimeConfig
 from typer.testing import CliRunner
 
-from harnessbridge.adapters.custom import CustomHarness
-from harnessbridge.adapters.custom_support import CustomRuntimeConfig
 from harnessbridge.config import ResolvedProvider
-from harnessbridge.runtime._internal_cli_root import app
 from harnessbridge.runtime._internal_supervisor import build_preview
 
 runner = CliRunner()

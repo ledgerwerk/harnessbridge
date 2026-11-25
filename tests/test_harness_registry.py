@@ -63,6 +63,7 @@ def test_registry_reports_plugin_load_and_duplicate_failures(monkeypatch) -> Non
     entries = {
         "harnessbridge.providers": [
             DummyEntryPoint("copilot", lambda: duplicate),
+            DummyEntryPoint("copilot", lambda: duplicate),
             DummyEntryPoint("broken", RuntimeError("broken import")),
         ],
         "harnessbridge.adapters": [],

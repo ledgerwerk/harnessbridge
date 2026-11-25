@@ -124,24 +124,6 @@ def _with_common_extensions(
 
 
 
-def _resolve_custom_extensions(
-    *,
-    selected_harness_config: dict[str, Any],
-    runtime_config: RuntimeConfig,
-    custom_profile: str | None = None,
-    **_: Any,
-) -> tuple[ResolvedProvider, RuntimeConfig]:
-    from harnessbridge.config.provider_custom import (
-        build_custom_runtime_config as _build_custom_runtime_config,
-    )
-
-    custom = _build_custom_runtime_config(
-        profile=custom_profile,
-        selected_harness_config=selected_harness_config,
-    )
-    if runtime_config.model is None and custom.model is not None:
-        runtime_config = replace(runtime_config, model=custom.model)
-    return ResolvedProvider(name="custom", config=custom), runtime_config
 
 
 def _resolved_bool(section: dict[str, Any], key: str, default: bool) -> bool:
@@ -202,16 +184,6 @@ def resolve_runtime_config(
     codex_add_dirs: tuple[str, ...] | None = None,
     codex_config_overrides: dict[str, str] | None = None,
     codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
-    copilot_permission_preset: str | None = None,
-    copilot_add_dirs: tuple[str, ...] | None = None,
-    copilot_allow_all_paths: bool | None = None,
-    copilot_allow_tools: tuple[str, ...] | None = None,
-    copilot_deny_tools: tuple[str, ...] | None = None,
-    copilot_allow_urls: tuple[str, ...] | None = None,
-    copilot_deny_urls: tuple[str, ...] | None = None,
-    copilot_allow_all_urls: bool | None = None,
-    copilot_continue: bool | None = None,
-    copilot_resume: str | None = None,
     opencode_auto_title: bool | None = None,
     opencode_title_prefix: str | None = None,
     opencode_disable_prune: bool | None = None,
@@ -227,9 +199,10 @@ def resolve_runtime_config(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
-    custom_profile: str | None = None,
     config_profile: str | None = None,
     config_file: str | None = None,
+    provider_options: dict[str, Any] | None = None,
+    **extension_options: Any,
 ) -> RuntimeConfig:
     del read_roots, write_roots
     return resolve_runtime_context(
@@ -260,16 +233,6 @@ def resolve_runtime_config(
         codex_add_dirs=codex_add_dirs,
         codex_config_overrides=codex_config_overrides,
         codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
-        copilot_permission_preset=copilot_permission_preset,
-        copilot_add_dirs=copilot_add_dirs,
-        copilot_allow_all_paths=copilot_allow_all_paths,
-        copilot_allow_tools=copilot_allow_tools,
-        copilot_deny_tools=copilot_deny_tools,
-        copilot_allow_urls=copilot_allow_urls,
-        copilot_deny_urls=copilot_deny_urls,
-        copilot_allow_all_urls=copilot_allow_all_urls,
-        copilot_continue=copilot_continue,
-        copilot_resume=copilot_resume,
         opencode_auto_title=opencode_auto_title,
         opencode_title_prefix=opencode_title_prefix,
         opencode_disable_prune=opencode_disable_prune,
@@ -285,9 +248,10 @@ def resolve_runtime_config(
         pi_continue=pi_continue,
         pi_resume=pi_resume,
         pi_offline=pi_offline,
-        custom_profile=custom_profile,
         config_profile=config_profile,
         config_file=config_file,
+        provider_options=provider_options,
+        **extension_options,
     ).runtime_config
 
 
@@ -324,16 +288,6 @@ def resolve_runtime_context(
     codex_add_dirs: tuple[str, ...] | None = None,
     codex_config_overrides: dict[str, str] | None = None,
     codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
-    copilot_permission_preset: str | None = None,
-    copilot_add_dirs: tuple[str, ...] | None = None,
-    copilot_allow_all_paths: bool | None = None,
-    copilot_allow_tools: tuple[str, ...] | None = None,
-    copilot_deny_tools: tuple[str, ...] | None = None,
-    copilot_allow_urls: tuple[str, ...] | None = None,
-    copilot_deny_urls: tuple[str, ...] | None = None,
-    copilot_allow_all_urls: bool | None = None,
-    copilot_continue: bool | None = None,
-    copilot_resume: str | None = None,
     opencode_auto_title: bool | None = None,
     opencode_title_prefix: str | None = None,
     opencode_disable_prune: bool | None = None,
@@ -349,9 +303,10 @@ def resolve_runtime_context(
     pi_continue: bool | None = None,
     pi_resume: str | None = None,
     pi_offline: bool | None = None,
-    custom_profile: str | None = None,
     config_profile: str | None = None,
     config_file: str | None = None,
+    provider_options: dict[str, Any] | None = None,
+    **extension_options: Any,
 ) -> ResolvedRuntimeContext:
     del read_roots, write_roots, thread_file, thread_max_chars
     merged_config = _load_merged_config(
@@ -462,8 +417,7 @@ def resolve_runtime_context(
         selected_harness=selected_harness,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
-        continue_last=copilot_continue,
-        resume=copilot_resume,
+        provider_options={**(provider_options or {}), **extension_options},
     )
     runtime_config, resolved_value_sources["session_mode"] = (
         _apply_native_session_selector_mode(
@@ -473,7 +427,7 @@ def resolve_runtime_context(
         )
     )
 
-    provider_options = {
+    resolved_provider_options = {
         "codex_sandbox": codex_sandbox,
         "codex_profile": codex_profile,
         "codex_add_dirs": codex_add_dirs,
@@ -481,16 +435,6 @@ def resolve_runtime_context(
         "codex_dangerously_bypass_approvals_and_sandbox": (
             codex_dangerously_bypass_approvals_and_sandbox
         ),
-        "copilot_permission_preset": copilot_permission_preset,
-        "copilot_add_dirs": copilot_add_dirs,
-        "copilot_allow_all_paths": copilot_allow_all_paths,
-        "copilot_allow_tools": copilot_allow_tools,
-        "copilot_deny_tools": copilot_deny_tools,
-        "copilot_allow_urls": copilot_allow_urls,
-        "copilot_deny_urls": copilot_deny_urls,
-        "copilot_allow_all_urls": copilot_allow_all_urls,
-        "copilot_continue": copilot_continue,
-        "copilot_resume": copilot_resume,
         "opencode_auto_title": opencode_auto_title,
         "opencode_title_prefix": opencode_title_prefix,
         "opencode_disable_prune": opencode_disable_prune,
@@ -506,12 +450,13 @@ def resolve_runtime_context(
         "pi_continue": pi_continue,
         "pi_resume": pi_resume,
         "pi_offline": pi_offline,
-        "custom_profile": custom_profile,
     }
+    resolved_provider_options.update(provider_options or {})
+    resolved_provider_options.update(extension_options)
     for installed_plugin in iter_plugins():
         if installed_plugin.config is not None:
             installed_plugin.config.validate_options(
-                provider_options,
+                resolved_provider_options,
                 selected_harness=selected_harness,
             )
 
@@ -524,7 +469,7 @@ def resolve_runtime_context(
         if plugin.config is not None:
             provider_result = plugin.config.resolve(
                 section=selected_harness_config,
-                explicit=provider_options,
+                explicit=resolved_provider_options,
                 runtime_config=runtime_config,
                 context={
                     "selected_harness": selected_harness,
@@ -537,17 +482,7 @@ def resolve_runtime_context(
                     "codex_dangerously_bypass_approvals_and_sandbox": (
                         codex_dangerously_bypass_approvals_and_sandbox
                     ),
-                    "permission_preset": copilot_permission_preset,
-                    "add_dirs": copilot_add_dirs,
-                    "allow_all_paths": copilot_allow_all_paths,
-                    "allow_tools": copilot_allow_tools,
-                    "deny_tools": copilot_deny_tools,
-                    "allow_urls": copilot_allow_urls,
-                    "deny_urls": copilot_deny_urls,
-                    "allow_all_urls": copilot_allow_all_urls,
-                    "continue_last": copilot_continue,
                     "pi_continue": pi_continue,
-                    "copilot_resume": copilot_resume,
                     "auto_title": opencode_auto_title,
                     "title_prefix": opencode_title_prefix,
                     "disable_prune": opencode_disable_prune,
@@ -563,7 +498,6 @@ def resolve_runtime_context(
                     "session_dir": pi_session_dir,
                     "pi_resume": pi_resume,
                     "offline": pi_offline,
-                    "custom_profile": custom_profile,
                 },
             )
             if provider_result is not None:
@@ -616,9 +550,7 @@ def _provider_native_session_selector_source(
     selected_harness: str | None,
     selected_harness_config: dict[str, Any],
     source_map: dict[tuple[str, ...], Path],
-    continue_last: bool | None,
-    resume: str | None,
-    session_dir: str | None = None,
+    provider_options: dict[str, Any],
 ) -> ResolvedValueSource | None:
     if selected_harness is None:
         return None
@@ -629,9 +561,7 @@ def _provider_native_session_selector_source(
     return resolve_selector(
         selected_harness_config=selected_harness_config,
         source_map=source_map,
-        continue_last=continue_last,
-        resume=resume,
-        session_dir=session_dir,
+        provider_options=provider_options,
     )
 
 

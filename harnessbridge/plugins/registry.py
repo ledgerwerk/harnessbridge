@@ -15,20 +15,7 @@ from harnessbridge.plugins.contracts import (
 
 
 def _builtin_plugins() -> tuple[ProviderPlugin, ...]:
-    from harnessbridge.plugins.builtin_config import builtin_config_hooks
-
-    config_hooks = builtin_config_hooks()
-    from harnessbridge.adapters.custom import CustomHarness
-
-    return tuple(
-        ProviderPlugin(
-            PLUGIN_API_VERSION,
-            name,
-            factory,
-            config=config_hooks.get(name),
-        )
-        for name, factory in (("custom", CustomHarness),)
-    )
+    return ()
 
 
 def _entry_points(group: str) -> Iterable[EntryPoint]:
