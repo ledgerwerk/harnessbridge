@@ -37,9 +37,6 @@ from harnessbridge.plugins.registry import get_plugin, iter_plugins
 from harnessbridge.sessions.modes import (
     resolve_session_mode as _resolve_session_mode,
 )
-from harnessbridge.sessions.modes import (
-    session_mode_to_codex_ephemeral as _session_mode_to_codex_ephemeral,
-)
 
 _NATIVE_SESSION_OPTION_ERROR = (
     'Native session options require session_mode = "native". '
@@ -121,36 +118,6 @@ def _with_common_extensions(
     return replace(extensions, disable_extensions=runtime_config.disable_extensions)
 
 
-def _resolve_codex_extensions(
-    *,
-    selected_harness_config: dict[str, Any],
-    runtime_config: RuntimeConfig,
-    codex_sandbox: str | None = None,
-    codex_profile: str | None = None,
-    codex_add_dirs: tuple[str, ...] | None = None,
-    codex_config_overrides: dict[str, str] | None = None,
-    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
-    **_: Any,
-) -> tuple[ResolvedProvider, RuntimeConfig]:
-    from harnessbridge.config.provider_codex import (
-        build_codex_runtime_config as _build_codex_runtime_config,
-    )
-
-    return (
-        ResolvedProvider(
-            name="codex",
-            config=_build_codex_runtime_config(
-                ephemeral=_session_mode_to_codex_ephemeral(runtime_config.session_mode),
-                sandbox=codex_sandbox,
-                profile=codex_profile,
-                add_dirs=codex_add_dirs,
-                config_overrides=codex_config_overrides,
-                dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
-                selected_harness_config=selected_harness_config,
-            ),
-        ),
-        runtime_config,
-    )
 
 
 def _resolve_copilot_extensions(

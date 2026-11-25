@@ -15,11 +15,9 @@ from harnessbridge.plugins.contracts import (
 
 
 def _builtin_plugins() -> tuple[ProviderPlugin, ...]:
-    from harnessbridge.adapters.code import CodeHarness
     from harnessbridge.plugins.builtin_config import builtin_config_hooks
 
     config_hooks = builtin_config_hooks()
-    from harnessbridge.adapters.codex import CodexHarness
     from harnessbridge.adapters.copilot import CopilotHarness
     from harnessbridge.adapters.custom import CustomHarness
     from harnessbridge.adapters.opencode import OpenCodeHarness
@@ -32,8 +30,6 @@ def _builtin_plugins() -> tuple[ProviderPlugin, ...]:
             config=config_hooks.get(name),
         )
         for name, factory in (
-            ("code", CodeHarness),
-            ("codex", CodexHarness),
             ("custom", CustomHarness),
             ("copilot", CopilotHarness),
             ("opencode", OpenCodeHarness),

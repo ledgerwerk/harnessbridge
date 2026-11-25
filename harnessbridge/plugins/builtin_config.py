@@ -8,11 +8,9 @@ from typing import Any, cast
 from harnessbridge.config.models import ResolvedProvider, RuntimeConfig
 from harnessbridge.config.provider_shared import provider_option_is_explicit
 from harnessbridge.config.providers import (
-    codex_config_payload,
     copilot_config_payload,
     custom_config_payload,
     opencode_config_payload,
-    validate_codex_config_section,
     validate_copilot_config_section,
     validate_custom_config_section,
     validate_opencode_config_section,
@@ -90,13 +88,11 @@ def _apply_provider_profile(
     if (
         provider_profile is None
         and profile
-        and name in {"codex", "code", "copilot", "custom"}
+        and name in {"copilot", "custom"}
     ):
         provider_profile = profile
     if not provider_profile:
         return
-    if name in {"codex", "code"}:
-        common_kwargs["codex_profile"] = provider_profile
     elif name == "copilot":
         common_kwargs["copilot_permission_preset"] = provider_profile
     elif name == "custom":
@@ -124,16 +120,6 @@ def _apply_access_policy(
     access = getattr(spec, "access", None)
     if access is None:
         return
-    if name in {"codex", "code"}:
-        if access.sandbox is not None:
-            common_kwargs["codex_sandbox"] = access.sandbox
-        add_dirs = tuple(
-            str(path) for path in (*access.write_roots, *access.extra_write_roots)
-        )
-        if add_dirs:
-            common_kwargs["codex_add_dirs"] = add_dirs
-        if access.danger_bypass:
-            common_kwargs["codex_dangerously_bypass_approvals_and_sandbox"] = True
     elif name == "copilot":
         approval = access.approval or access.permissions_profile
         if approval is not None:
@@ -162,19 +148,11 @@ def _apply_access_policy(
 
 def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
     from harnessbridge.config.resolver import (
-        _resolve_codex_extensions,
         _resolve_copilot_extensions,
         _resolve_custom_extensions,
         _resolve_opencode_extensions,
     )
 
-    codex_options = (
-        "codex_sandbox",
-        "codex_profile",
-        "codex_add_dirs",
-        "codex_config_overrides",
-        "codex_dangerously_bypass_approvals_and_sandbox",
-    )
     copilot_options = (
         "copilot_permission_preset",
         "copilot_add_dirs",
@@ -197,24 +175,6 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
         "opencode_permission_json",
     )
     return {
-        "code": _BuiltinConfigHooks(
-            "code",
-            validate_codex_config_section,
-            codex_config_payload,
-            _resolve_codex_extensions,
-            option_names=codex_options,
-            supported_harnesses=("codex", "code"),
-            provider_label="Codex",
-        ),
-        "codex": _BuiltinConfigHooks(
-            "codex",
-            validate_codex_config_section,
-            codex_config_payload,
-            _resolve_codex_extensions,
-            option_names=codex_options,
-            supported_harnesses=("codex", "code"),
-            provider_label="Codex",
-        ),
         "copilot": _BuiltinConfigHooks(
             "copilot",
             validate_copilot_config_section,

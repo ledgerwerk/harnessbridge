@@ -18,8 +18,6 @@ class ResolvedSessionMode:
     source: ResolvedValueSource
 
 
-def session_mode_to_codex_ephemeral(mode: SessionMode) -> bool:
-    return mode == "harnessbridge"
 
 
 def session_mode_to_pi_no_session(mode: SessionMode) -> bool:
