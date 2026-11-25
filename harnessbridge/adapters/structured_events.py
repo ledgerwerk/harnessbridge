@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from harnessbridge.errors import UnsupportedHarnessError
-from harnessbridge.models import AssistantFrame, TokenCost, TokenUsage
+from harnessbridge.models import AssistantFrame, TokenUsage
 from harnessbridge.plugins.registry import get_plugin
 
 
@@ -45,8 +45,6 @@ def normalize_structured_event(
             )
     if harness_name in {"codex", "code"}:
         return _normalize_codex_event(payload)
-    if harness_name == "opencode":
-        return _normalize_opencode_event(payload)
     if harness_name == "copilot":
         return _normalize_copilot_event(payload)
     return StructuredEventData()
@@ -115,70 +113,6 @@ def _codex_usage(payload: dict[str, Any]) -> TokenUsage | None:
     return usage
 
 
-def _normalize_opencode_event(payload: dict[str, Any]) -> StructuredEventData:
-    event_type = payload.get("type")
-    assistant_frame = _opencode_assistant_frame(payload, event_type)
-    if event_type != "step_finish":
-        return StructuredEventData(assistant_frame=assistant_frame)
-    part = payload.get("part")
-    if not isinstance(part, dict):
-        return StructuredEventData(assistant_frame=assistant_frame)
-    tokens = part.get("tokens")
-    if not isinstance(tokens, dict):
-        return StructuredEventData(assistant_frame=assistant_frame)
-    usage = _opencode_usage(tokens, part.get("cost"))
-    return StructuredEventData(
-        assistant_frame=assistant_frame,
-        usage=usage,
-        usage_raw={"tokens": dict(tokens), "cost": part.get("cost")},
-        usage_source="step_finish",
-    )
-
-
-def _opencode_assistant_frame(
-    payload: dict[str, Any],
-    event_type: object,
-) -> AssistantFrame | None:
-    if event_type != "text":
-        return None
-    part = payload.get("part")
-    if not isinstance(part, dict) or part.get("type") != "text":
-        return None
-    text = part.get("text")
-    if not isinstance(text, str) or not text.strip():
-        return None
-    return AssistantFrame(
-        source_event_type="text",
-        text=text,
-        is_partial=False,
-        is_final=True,
-    )
-
-
-def _opencode_usage(tokens: dict[str, Any], raw_cost: object) -> TokenUsage | None:
-    cache = tokens.get("cache")
-    cache_read_tokens = None
-    cache_write_tokens = None
-    if isinstance(cache, dict):
-        cache_read_tokens = _optional_int(cache.get("read"))
-        cache_write_tokens = _optional_int(cache.get("write"))
-    cost = None
-    if isinstance(raw_cost, dict):
-        cost = TokenCost(total=_optional_float(raw_cost.get("total")))
-    elif isinstance(raw_cost, int | float) and not isinstance(raw_cost, bool):
-        cost = TokenCost(total=float(raw_cost))
-    usage = TokenUsage(
-        input_tokens=_optional_int(tokens.get("input")),
-        output_tokens=_optional_int(tokens.get("output")),
-        reasoning_tokens=_optional_int(tokens.get("reasoning")),
-        cache_read_tokens=cache_read_tokens,
-        cache_write_tokens=cache_write_tokens,
-        total_tokens=_optional_int(tokens.get("total")),
-        cost=(cost if cost != TokenCost() else None),
-    )
-    if _usage_is_empty(usage):
-        return None
-    return usage
 
 
 def _normalize_copilot_event(payload: dict[str, Any]) -> StructuredEventData:
@@ -270,9 +204,3 @@ def _optional_int(value: object) -> int | None:
     return None
 
 
-def _optional_float(value: object) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int | float):
-        return float(value)
-    return None

@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from harnessbridge.adapters.opencode_support import collapse_title_text, truncate_title
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import RuntimeEventPayload
+from harnessbridge.text import collapse_title_text, truncate_title
 
 _DEFAULT_TITLE_LIMIT = 80
 _ALLOWED_PERMISSION_PRESETS = frozenset({"allow-all-tools", "allow-all"})

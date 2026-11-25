@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
@@ -10,10 +9,8 @@ from harnessbridge.config.provider_shared import provider_option_is_explicit
 from harnessbridge.config.providers import (
     copilot_config_payload,
     custom_config_payload,
-    opencode_config_payload,
     validate_copilot_config_section,
     validate_custom_config_section,
-    validate_opencode_config_section,
 )
 from harnessbridge.errors import LaunchError
 from harnessbridge.plugins.contracts import ProviderConfigHooks
@@ -130,27 +127,12 @@ def _apply_access_policy(
             common_kwargs["copilot_allow_urls"] = tuple(access.allow_urls)
         if access.deny_urls:
             common_kwargs["copilot_deny_urls"] = tuple(access.deny_urls)
-    elif name == "opencode":
-        permission_payload: dict[str, object] = {}
-        if access.sandbox is not None:
-            permission_payload["sandbox"] = access.sandbox
-        if access.approval is not None:
-            permission_payload["approval"] = access.approval
-        if access.network is not None:
-            permission_payload["network"] = access.network
-        if access.permissions_profile is not None:
-            permission_payload["profile"] = access.permissions_profile
-        if permission_payload:
-            common_kwargs["opencode_permission_json"] = json.dumps(
-                permission_payload, separators=(",", ":"), sort_keys=True
-            )
 
 
 def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
     from harnessbridge.config.resolver import (
         _resolve_copilot_extensions,
         _resolve_custom_extensions,
-        _resolve_opencode_extensions,
     )
 
     copilot_options = (
@@ -164,15 +146,6 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
         "copilot_allow_all_urls",
         "copilot_continue",
         "copilot_resume",
-    )
-    opencode_options = (
-        "opencode_auto_title",
-        "opencode_title_prefix",
-        "opencode_disable_prune",
-        "opencode_disable_autocompact",
-        "opencode_disable_claude_code_skills",
-        "opencode_disable_default_plugins",
-        "opencode_permission_json",
     )
     return {
         "copilot": _BuiltinConfigHooks(
@@ -192,14 +165,5 @@ def builtin_config_hooks() -> dict[str, ProviderConfigHooks]:
             option_names=("custom_profile",),
             supported_harnesses=("custom",),
             provider_label="Custom",
-        ),
-        "opencode": _BuiltinConfigHooks(
-            "opencode",
-            validate_opencode_config_section,
-            opencode_config_payload,
-            _resolve_opencode_extensions,
-            option_names=opencode_options,
-            supported_harnesses=("opencode",),
-            provider_label="OpenCode",
         ),
     }

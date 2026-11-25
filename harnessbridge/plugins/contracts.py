@@ -71,6 +71,8 @@ class ProviderPlugin:
     lifecycle: ProviderLifecycleHooks | None = None
     events: ProviderEventHooks | None = None
     utilities: object | None = None
+    launch_error_fallback: Callable[..., list[str] | None] | None = None
+    doctor_checks: Callable[..., list[object]] | None = None
 
 
 @dataclass(frozen=True)

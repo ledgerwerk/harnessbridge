@@ -5,8 +5,8 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
-from harnessbridge.adapters.opencode_support import session_update_from_event
 from harnessbridge.models import RuntimeEventPayload
+from harnessbridge.plugins.registry import iter_plugins
 from harnessbridge.rendering.common import event_matches_filter, find_event_text
 from harnessbridge.rendering.live_events import (
     _looks_like_copilot_event,
@@ -73,9 +73,6 @@ class LiveRenderer:
         if self.harness == "copilot" or _looks_like_copilot_event(event):
             self._on_copilot_event(event)
             return
-        if self.harness == "opencode":
-            self._on_opencode_event(event)
-            return
         text = (
             live_event_text(event)
             if self.mode == "spinner"
@@ -89,20 +86,6 @@ class LiveRenderer:
             self._emit(text, err=self.json_output) or self.stdout_streamed
         )
 
-    def _on_opencode_event(self, event: RuntimeEventPayload) -> None:
-        normalized = normalize_live_event(event, harness=self.harness)
-        if normalized is None:
-            return
-        text = normalized.text
-        if text is None:
-            return
-        if self.mode == "spinner":
-            self._render_status("event", text)
-            if normalized.kind == "assistant_message_delta":
-                return
-        self.stdout_streamed = (
-            self._emit(text, err=self.json_output) or self.stdout_streamed
-        )
 
     def _on_copilot_event(self, event: RuntimeEventPayload) -> None:
         normalized = normalize_live_event(event, harness=self.harness)
@@ -208,7 +191,11 @@ def live_event_text(event: RuntimeEventPayload) -> str | None:
     if isinstance(event_type, str) and event_type in IGNORED_LIVE_EVENT_TYPES:
         return None
     if event_type == "session.created":
-        update = session_update_from_event(event)
+        update = {}
+        for plugin in iter_plugins():
+            update = plugin.harness_factory().session_update_from_event(event)
+            if update:
+                break
         title = update.get("session_title")
         session_id = update.get("session_id")
         parts = ["session created"]

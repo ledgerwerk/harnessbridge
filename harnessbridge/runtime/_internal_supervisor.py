@@ -37,9 +37,7 @@ from harnessbridge.adapters.copilot_sessions import (
 from harnessbridge.adapters.copilot_sessions import (
     write_session_metadata as _write_copilot_session_metadata,
 )
-from harnessbridge.adapters.opencode_sessions import (
-    delete_session as _delete_opencode_session,
-)
+from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.config import (
     ResolvedProvider,
     ResolvedRuntimeContext,
@@ -839,7 +837,10 @@ def _execute_run(  # noqa: C901
         cwd=run_cwd,
         prompt_hash=prompt_hash_value,
         provider=(
-            selected_harness if selected_harness in {"opencode", "copilot"} else None
+            selected_harness
+            if selected_harness == "copilot"
+            or get_plugin(selected_harness).sessions_factory is not None
+            else None
         ),
         session_title=prepared.session_title,
         started_at=started_at,
@@ -2304,7 +2305,7 @@ def _cleanup_native_session_for_harnessbridge_mode(
         prepared=prepared,
         resolved_session_id=resolved_session_id,
         default_copilot_home=_default_copilot_home,
-        delete_opencode_session=_delete_opencode_session,
+
         delete_copilot_session=_delete_copilot_session,
         logger=logger,
     )

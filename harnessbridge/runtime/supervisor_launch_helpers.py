@@ -9,6 +9,9 @@ if TYPE_CHECKING:
     from harnessbridge.runtime._internal_supervisor import PreparedRun
 
 
+from harnessbridge.plugins.registry import get_plugin
+
+
 def stdin_fallback_command_for_launch_error(
     *,
     harness_name: str,
@@ -17,15 +20,12 @@ def stdin_fallback_command_for_launch_error(
     launch_error: OSError,
     prompt_stdin: str | None,
 ) -> list[str] | None:
-    if launch_error.errno != errno.E2BIG:
+    if launch_error.errno != errno.E2BIG or prompt_stdin is not None:
         return None
-    if prompt_stdin is not None:
+    fallback = get_plugin(harness_name).launch_error_fallback
+    if fallback is None:
         return None
-    if harness_name != "opencode":
-        return None
-    if not command or command[-1] != prompt:
-        return None
-    return [*command[:-1], "-"]
+    return fallback(command=command, prompt=prompt)
 
 
 def format_stdin_write_error(

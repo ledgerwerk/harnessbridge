@@ -163,41 +163,6 @@ def _resolve_copilot_extensions(
     )
 
 
-def _resolve_opencode_extensions(
-    *,
-    selected_harness_config: dict[str, Any],
-    runtime_config: RuntimeConfig,
-    title: str | None,
-    auto_title: bool | None,
-    title_prefix: str | None,
-    disable_prune: bool | None,
-    disable_autocompact: bool | None,
-    disable_claude_code_skills: bool | None,
-    disable_default_plugins: bool | None,
-    permission_json: str | None,
-    **_: Any,
-) -> tuple[ResolvedProvider, RuntimeConfig]:
-    from harnessbridge.config.provider_opencode import (
-        build_opencode_runtime_config as _build_opencode_runtime_config,
-    )
-
-    return (
-        ResolvedProvider(
-            name="opencode",
-            config=_build_opencode_runtime_config(
-                title=title,
-                auto_title=auto_title,
-                title_prefix=title_prefix,
-                disable_prune=disable_prune,
-                disable_autocompact=disable_autocompact,
-                disable_claude_code_skills=disable_claude_code_skills,
-                disable_default_plugins=disable_default_plugins,
-                permission_json=permission_json,
-                selected_harness_config=selected_harness_config,
-            ),
-        ),
-        runtime_config,
-    )
 
 
 def _resolve_custom_extensions(

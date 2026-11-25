@@ -824,7 +824,7 @@ def _structured_live_presentation_filter_active(
 ) -> bool:
     return (
         isinstance(live_renderer, LivePresentationRenderer)
-        and result.harness in {"pi", "opencode"}
+        and get_plugin(result.harness).events is not None
         and result.structured_output
     )
 
@@ -883,62 +883,9 @@ def _extract_structured_assistant_text(
     plugin = get_plugin(harness)
     if plugin.events is not None:
         return plugin.events.extract_assistant_text(payload)
-    if harness == "opencode":
-        return _extract_opencode_assistant_text(payload)
     return None
 
 
-def _extract_opencode_assistant_text(payload: dict[str, object]) -> str | None:
-    event_type = payload.get("type")
-    if not isinstance(event_type, str):
-        return None
-    if event_type in {"step_start", "step_finish"}:
-        return None
-    if event_type == "text":
-        part = payload.get("part")
-        if isinstance(part, dict):
-            text = part.get("text")
-            if isinstance(text, str):
-                cleaned = text.strip()
-                return cleaned or None
-        return None
-    if event_type == "tool_use":
-        return _extract_opencode_tool_use(payload.get("part"))
-    if "error" in event_type or "fail" in event_type:
-        error_text = find_event_text(
-            payload,
-            preferred_keys={"error", "message", "text", "output"},
-        )
-        return error_text
-    return None
-
-
-def _extract_opencode_tool_use(value: object) -> str | None:
-    if not isinstance(value, dict):
-        return None
-    if value.get("type") != "tool":
-        return None
-    state = value.get("state")
-    if not isinstance(state, dict):
-        return None
-    lines: list[str] = []
-    input_payload = state.get("input")
-    if isinstance(input_payload, dict):
-        command = input_payload.get("command")
-        if isinstance(command, str) and command.strip():
-            lines.append(f"$ {command.strip()}")
-    output_payload = state.get("output")
-    if isinstance(output_payload, str) and output_payload.strip():
-        lines.extend(_limited_output_lines(output_payload))
-    if not lines:
-        metadata = state.get("metadata")
-        if isinstance(metadata, dict):
-            metadata_output = metadata.get("output")
-            if isinstance(metadata_output, str) and metadata_output.strip():
-                lines.extend(_limited_output_lines(metadata_output))
-    if not lines:
-        return None
-    return "\n".join(lines)
 
 
 def _assistant_message_text(value: object) -> str | None:
@@ -987,9 +934,3 @@ def _append_filtered_chunks(
 
 
 
-def _limited_output_lines(text: str, *, max_lines: int = 3) -> list[str]:
-    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
-    if not lines:
-        return []
-    tail = lines[-max_lines:]
-    return [line if len(line) <= 200 else f"{line[:197]}..." for line in tail]

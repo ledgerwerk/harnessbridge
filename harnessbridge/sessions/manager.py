@@ -8,6 +8,7 @@ from harnessbridge.adapters.copilot_sessions import (
 )
 from harnessbridge.errors import LaunchError, UnsupportedCapabilityError
 from harnessbridge.models import SessionMode
+from harnessbridge.plugins.registry import get_plugin
 
 
 @dataclass(slots=True, frozen=True)
@@ -33,24 +34,22 @@ class SessionManager:
         )
 
     def list_sessions(self) -> list[SessionInfo]:
-        if self.harness == "opencode":
-            from harnessbridge.adapters.opencode_sessions import (
-                list_sessions as list_opencode_sessions,
-            )
-
-            sessions = list_opencode_sessions()
+        plugin = get_plugin(self.harness)
+        if plugin.sessions_factory is not None:
+            sessions = plugin.sessions_factory().list_sessions()
             return [
                 SessionInfo(
                     session_id=session.session_id,
                     title=session.title,
-                    harness="opencode",
-                    path=session.directory,
-                    created=session.created,
-                    updated=session.updated,
+                    harness=self.harness,
+                    path=getattr(session, "path", None)
+                    or getattr(session, "directory", None),
+                    created=getattr(session, "created", None),
+                    updated=getattr(session, "updated", None)
+                    or getattr(session, "modified", None),
                 )
                 for session in sessions
             ]
-
         if self.harness == "copilot":
             from harnessbridge.adapters.copilot_sessions import (
                 list_sessions as list_copilot_sessions,
@@ -85,13 +84,11 @@ class SessionManager:
         )
 
     def delete(self, session_id: str) -> None:
-        if self.harness == "opencode":
-            from harnessbridge.adapters.opencode_sessions import (
-                delete_session as delete_opencode_session,
-            )
-
-            delete_opencode_session(session_id)
+        plugin = get_plugin(self.harness)
+        if plugin.sessions_factory is not None:
+            plugin.sessions_factory().delete_session(session_id)
             return
+
 
         if self.harness == "copilot":
             from harnessbridge.adapters.copilot_sessions import (

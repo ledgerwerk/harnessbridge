@@ -4,10 +4,12 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import SessionCleanup, SessionMode
+from harnessbridge.plugins.registry import get_plugin
 
 
 def persist_copilot_session_metadata(
@@ -102,7 +104,6 @@ def cleanup_native_session_for_harnessbridge_mode(
     prepared: Any,
     resolved_session_id: str | None,
     default_copilot_home: Callable[[Path | None], Path | None],
-    delete_opencode_session: Callable[[str], None],
     delete_copilot_session: Callable[..., None],
     logger: logging.Logger,
 ) -> SessionCleanup:
@@ -114,31 +115,18 @@ def cleanup_native_session_for_harnessbridge_mode(
     )
     if session_mode != "harnessbridge":
         return cleanup
-    if selected_harness == "opencode":
-        if resolved_session_id is None:
-            return cleanup
-        try:
-            delete_opencode_session(resolved_session_id)
-        except LaunchError as exc:
-            logger.exception(
-                "Failed to delete OpenCode session %s for harnessbridge mode",
-                resolved_session_id,
-            )
-            return SessionCleanup(
-                requested=True,
-                mode=session_mode,
-                performed=True,
-                deleted=False,
-                warning=(
-                    f"failed to delete OpenCode session {resolved_session_id}: {exc}"
-                ),
-            )
-        return SessionCleanup(
-            requested=True,
-            mode=session_mode,
-            performed=True,
-            deleted=True,
+    plugin = get_plugin(selected_harness)
+    if plugin.lifecycle is not None:
+        result = SimpleNamespace(
+            session_id=resolved_session_id,
+            session_mode=session_mode,
         )
+        lifecycle_cleanup = plugin.lifecycle.cleanup_after_run(
+            prepared=prepared,
+            result=result,
+        )
+        if isinstance(lifecycle_cleanup, SessionCleanup):
+            return lifecycle_cleanup
     if selected_harness != "copilot":
         return cleanup
 

@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from harnessbridge_codex.harness import CodexHarness
+from harnessbridge_opencode.harness import OpenCodeHarness
 from harnessbridge_pi.harness import PiHarness
 
 from harnessbridge.adapters.base import BaseHarness
-from harnessbridge.adapters.codex import CodexHarness
 from harnessbridge.adapters.copilot import CopilotHarness
 from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
-from harnessbridge.adapters.opencode import OpenCodeHarness
 from harnessbridge.config import ResolvedProvider, SessionLedgerConfig
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
@@ -2835,10 +2835,14 @@ def test_run_once_ignores_copilot_metadata_write_failures(
     assert result.session_id == "session-123"
 
 
-def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session() -> (
-    None
-):
+def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     deleted: list[str] = []
+    monkeypatch.setattr(
+        "harnessbridge_opencode.lifecycle.delete_session",
+        lambda session_id: deleted.append(session_id),
+    )
     prepared = type(
         "Prepared",
         (),
@@ -2854,7 +2858,7 @@ def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
-        delete_opencode_session=lambda session_id: deleted.append(session_id),
+
         delete_copilot_session=lambda **kwargs: None,
         logger=logging.getLogger(__name__),
     )
@@ -2868,7 +2872,9 @@ def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
     )
 
 
-def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail() -> None:
+def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     prepared = type(
         "Prepared",
         (),
@@ -2881,13 +2887,14 @@ def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail() -> None:
     def fail_delete(session_id: str) -> None:
         raise LaunchError(session_id)
 
+    monkeypatch.setattr("harnessbridge_opencode.lifecycle.delete_session", fail_delete)
     cleanup = cleanup_native_session_for_harnessbridge_mode(
         selected_harness="opencode",
         session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
-        delete_opencode_session=fail_delete,
+
         delete_copilot_session=lambda **kwargs: None,
         logger=logging.getLogger(__name__),
     )
@@ -2918,7 +2925,7 @@ def test_cleanup_native_session_for_harnessbridge_mode_derives_copilot_home(
         prepared=prepared,
         resolved_session_id="session-123",
         default_copilot_home=lambda root: root / "harnesses" / "copilot",
-        delete_opencode_session=lambda session_id: None,
+
         delete_copilot_session=lambda **kwargs: deleted.append(
             (kwargs["copilot_home"], kwargs["session_id"])
         ),
@@ -2946,7 +2953,7 @@ def test_cleanup_native_session_for_harnessbridge_mode_skips_native_runs() -> No
         prepared=prepared,
         resolved_session_id="ses_123",
         default_copilot_home=lambda root: root,
-        delete_opencode_session=lambda session_id: deleted.append(session_id),
+
         delete_copilot_session=lambda **kwargs: None,
         logger=logging.getLogger(__name__),
     )
