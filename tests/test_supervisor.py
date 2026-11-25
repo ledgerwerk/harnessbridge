@@ -3,7 +3,6 @@ from __future__ import annotations
 import errno
 import io
 import json
-import logging
 import signal
 import subprocess
 from datetime import datetime, timezone
@@ -12,12 +11,12 @@ from typing import Any
 
 import pytest
 from harnessbridge_codex.harness import CodexHarness
+from harnessbridge_copilot.harness import CopilotHarness
+from harnessbridge_copilot.runtime_config import CopilotRuntimeConfig
 from harnessbridge_opencode.harness import OpenCodeHarness
 from harnessbridge_pi.harness import PiHarness
 
 from harnessbridge.adapters.base import BaseHarness
-from harnessbridge.adapters.copilot import CopilotHarness
-from harnessbridge.adapters.copilot_support import CopilotRuntimeConfig
 from harnessbridge.config import ResolvedProvider, SessionLedgerConfig
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import (
@@ -2761,16 +2760,16 @@ def test_run_once_discovers_copilot_session_and_writes_metadata(
     )
     monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
-        f"{_SUP_MOD}._newest_copilot_session_dir",
+        "harnessbridge_copilot.lifecycle.newest_session_dir",
         lambda **kwargs: session_dir,
     )
     deleted: list[tuple[str, str]] = []
 
-    def fake_delete_session(*, copilot_home: str, session_id: str) -> None:
-        deleted.append((copilot_home, session_id))
+    def fake_delete_session(*, copilot_home: Path, session_id: str) -> None:
+        deleted.append((str(copilot_home), session_id))
 
     monkeypatch.setattr(
-        f"{_SUP_MOD}._delete_copilot_session",
+        "harnessbridge_copilot.lifecycle.delete_session",
         fake_delete_session,
     )
 
@@ -2817,7 +2816,7 @@ def test_run_once_ignores_copilot_metadata_write_failures(
     )
     monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
-        f"{_SUP_MOD}._newest_copilot_session_dir",
+        "harnessbridge_copilot.lifecycle.newest_session_dir",
         lambda **kwargs: session_dir,
     )
 
@@ -2825,7 +2824,7 @@ def test_run_once_ignores_copilot_metadata_write_failures(
         raise OSError("boom")
 
     monkeypatch.setattr(
-        f"{_SUP_MOD}._write_copilot_session_metadata",
+        "harnessbridge_copilot.lifecycle.write_session_metadata",
         fail_write,
     )
 
@@ -2857,10 +2856,6 @@ def test_cleanup_native_session_for_harnessbridge_mode_deletes_opencode_session(
         session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="ses_123",
-        default_copilot_home=lambda root: root,
-
-        delete_copilot_session=lambda **kwargs: None,
-        logger=logging.getLogger(__name__),
     )
 
     assert deleted == ["ses_123"]
@@ -2893,10 +2888,6 @@ def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail(
         session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="ses_123",
-        default_copilot_home=lambda root: root,
-
-        delete_copilot_session=lambda **kwargs: None,
-        logger=logging.getLogger(__name__),
     )
 
     assert cleanup.requested is True
@@ -2907,9 +2898,18 @@ def test_cleanup_native_session_hbridge_warns_on_opencode_delete_fail(
 
 
 def test_cleanup_native_session_for_harnessbridge_mode_derives_copilot_home(
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     deleted: list[tuple[str, str]] = []
+
+    def fake_delete_session(*, copilot_home: Path, session_id: str) -> None:
+        deleted.append((str(copilot_home), session_id))
+
+    monkeypatch.setattr(
+        "harnessbridge_copilot.lifecycle.delete_session",
+        fake_delete_session,
+    )
     prepared = type(
         "Prepared",
         (),
@@ -2924,17 +2924,10 @@ def test_cleanup_native_session_for_harnessbridge_mode_derives_copilot_home(
         session_mode="harnessbridge",
         prepared=prepared,
         resolved_session_id="session-123",
-        default_copilot_home=lambda root: root / "harnesses" / "copilot",
-
-        delete_copilot_session=lambda **kwargs: deleted.append(
-            (kwargs["copilot_home"], kwargs["session_id"])
-        ),
-        logger=logging.getLogger(__name__),
     )
 
     assert deleted == [(str(tmp_path / "harnesses" / "copilot"), "session-123")]
     assert cleanup.deleted is True
-
 
 def test_cleanup_native_session_for_harnessbridge_mode_skips_native_runs() -> None:
     deleted: list[str] = []
@@ -2952,10 +2945,6 @@ def test_cleanup_native_session_for_harnessbridge_mode_skips_native_runs() -> No
         session_mode="native",
         prepared=prepared,
         resolved_session_id="ses_123",
-        default_copilot_home=lambda root: root,
-
-        delete_copilot_session=lambda **kwargs: None,
-        logger=logging.getLogger(__name__),
     )
 
     assert deleted == []
@@ -2989,7 +2978,7 @@ def test_run_once_runs_copilot_cleanup_after_metadata_persistence(
     )
     monkeypatch.setattr(f"{_SUP_MOD}.subprocess.Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
-        f"{_SUP_MOD}._persist_copilot_session_metadata",
+        f"{_SUP_MOD}._persist_provider_session_metadata",
         lambda **kwargs: (
             call_order.append("persist") or ("session-123", "copilot title")
         ),

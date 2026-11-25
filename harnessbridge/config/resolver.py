@@ -120,47 +120,6 @@ def _with_common_extensions(
 
 
 
-def _resolve_copilot_extensions(
-    *,
-    selected_harness_config: dict[str, Any],
-    runtime_config: RuntimeConfig,
-    title: str | None,
-    permission_preset: str | None,
-    add_dirs: tuple[str, ...] | None,
-    allow_all_paths: bool | None,
-    allow_tools: tuple[str, ...] | None,
-    deny_tools: tuple[str, ...] | None,
-    allow_urls: tuple[str, ...] | None,
-    deny_urls: tuple[str, ...] | None,
-    allow_all_urls: bool | None,
-    continue_last: bool | None,
-    copilot_resume: str | None,
-    **_: Any,
-) -> tuple[ResolvedProvider, RuntimeConfig]:
-    from harnessbridge.config.provider_copilot import (
-        build_copilot_runtime_config as _build_copilot_runtime_config,
-    )
-
-    return (
-        ResolvedProvider(
-            name="copilot",
-            config=_build_copilot_runtime_config(
-                title=title,
-                permission_preset=permission_preset,
-                add_dirs=add_dirs,
-                allow_all_paths=allow_all_paths,
-                allow_tools=allow_tools,
-                deny_tools=deny_tools,
-                allow_urls=allow_urls,
-                deny_urls=deny_urls,
-                allow_all_urls=allow_all_urls,
-                continue_last=continue_last,
-                resume=copilot_resume,
-                selected_harness_config=selected_harness_config,
-            ),
-        ),
-        runtime_config,
-    )
 
 
 
@@ -499,7 +458,7 @@ def resolve_runtime_context(
     )
     runtime_config = replace(runtime_config, session_mode=session_mode_resolution.value)
     resolved_value_sources["session_mode"] = session_mode_resolution.source
-    native_selector_source = _native_session_selector_source(
+    native_selector_source = _provider_native_session_selector_source(
         selected_harness=selected_harness,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
@@ -652,7 +611,7 @@ def _config_source(path: Path | None, *, section: str | None) -> ResolvedValueSo
     return ResolvedValueSource(origin="config", path=path, section=section)
 
 
-def _native_session_selector_source(
+def _provider_native_session_selector_source(
     *,
     selected_harness: str | None,
     selected_harness_config: dict[str, Any],
@@ -661,26 +620,19 @@ def _native_session_selector_source(
     resume: str | None,
     session_dir: str | None = None,
 ) -> ResolvedValueSource | None:
-    if selected_harness != "copilot":
+    if selected_harness is None:
         return None
-    if session_dir is not None:
-        return ResolvedValueSource(origin="cli")
-    if continue_last:
-        return ResolvedValueSource(origin="cli")
-    if resume is not None:
-        return ResolvedValueSource(origin="cli")
-
-    if _optional_bool(selected_harness_config, "continue_last") is True:
-        return _config_source(
-            source_map.get(("harness", selected_harness, "continue_last")),
-            section=f"harness.{selected_harness}",
-        )
-    if _optional_string(selected_harness_config, "resume") is not None:
-        return _config_source(
-            source_map.get(("harness", selected_harness, "resume")),
-            section=f"harness.{selected_harness}",
-        )
-    return None
+    config_hooks = get_plugin(selected_harness).config
+    resolve_selector = getattr(config_hooks, "native_session_selector_source", None)
+    if resolve_selector is None:
+        return None
+    return resolve_selector(
+        selected_harness_config=selected_harness_config,
+        source_map=source_map,
+        continue_last=continue_last,
+        resume=resume,
+        session_dir=session_dir,
+    )
 
 
 def _apply_native_session_selector_mode(

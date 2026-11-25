@@ -53,7 +53,7 @@ def stderr_tail(process: subprocess.Popen[str], *, max_chars: int = 800) -> str 
         return None
     try:
         text = process.stderr.read()
-    except Exception:
+    except (OSError, ValueError):
         return None
     if not text:
         return None

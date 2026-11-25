@@ -19,24 +19,6 @@ from typing import Literal
 
 from harnessbridge.adapters import get_harness
 from harnessbridge.adapters.base import Harness
-from harnessbridge.adapters.copilot_sessions import (
-    default_copilot_home as _default_copilot_home,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    delete_session as _delete_copilot_session,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    newest_session_dir as _newest_copilot_session_dir,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    read_session_metadata as _read_copilot_session_metadata,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    session_state_root as _copilot_session_state_root,
-)
-from harnessbridge.adapters.copilot_sessions import (
-    write_session_metadata as _write_copilot_session_metadata,
-)
 from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.config import (
     ResolvedProvider,
@@ -158,9 +140,7 @@ from harnessbridge.runtime.supervisor_results import (
 from harnessbridge.runtime.supervisor_sessions import (
     cleanup_native_session_for_harnessbridge_mode,
 )
-from harnessbridge.runtime.supervisor_sessions import (
-    persist_copilot_session_metadata as _persist_copilot_session_metadata_impl,
-)
+from harnessbridge.runtime.supervisor_sessions import persist_provider_session_metadata
 from harnessbridge.runtime.supervisor_signals import (
     RunInterrupted as _BaseRunInterrupted,
 )
@@ -838,8 +818,7 @@ def _execute_run(  # noqa: C901
         prompt_hash=prompt_hash_value,
         provider=(
             selected_harness
-            if selected_harness == "copilot"
-            or get_plugin(selected_harness).sessions_factory is not None
+            if get_plugin(selected_harness).sessions_factory is not None
             else None
         ),
         session_title=prepared.session_title,
@@ -963,7 +942,7 @@ def _execute_run(  # noqa: C901
 
     yield from _drain_stream_items(item_queue)
 
-    resolved_session_id, resolved_session_title = _persist_copilot_session_metadata(
+    resolved_session_id, resolved_session_title = _persist_provider_session_metadata(
         selected_harness=selected_harness,
         prepared=prepared,
         runtime_config=runtime_config,
@@ -2258,7 +2237,7 @@ def build_preview(
     )
 
 
-def _persist_copilot_session_metadata(
+def _persist_provider_session_metadata(
     *,
     selected_harness: str,
     prepared: PreparedRun,
@@ -2271,7 +2250,7 @@ def _persist_copilot_session_metadata(
     resolved_session_title: str | None,
     registered_run_id: str | None,
 ) -> tuple[str | None, str | None]:
-    return _persist_copilot_session_metadata_impl(
+    return persist_provider_session_metadata(
         selected_harness=selected_harness,
         prepared=prepared,
         runtime_config=runtime_config,
@@ -2282,11 +2261,6 @@ def _persist_copilot_session_metadata(
         resolved_session_id=resolved_session_id,
         resolved_session_title=resolved_session_title,
         registered_run_id=registered_run_id,
-        default_copilot_home=_default_copilot_home,
-        copilot_session_state_root=_copilot_session_state_root,
-        newest_copilot_session_dir=_newest_copilot_session_dir,
-        read_copilot_session_metadata=_read_copilot_session_metadata,
-        write_copilot_session_metadata=_write_copilot_session_metadata,
         update_registered_run_metadata=_update_registered_run_metadata,
         logger=logger,
     )
@@ -2304,10 +2278,6 @@ def _cleanup_native_session_for_harnessbridge_mode(
         session_mode=session_mode,
         prepared=prepared,
         resolved_session_id=resolved_session_id,
-        default_copilot_home=_default_copilot_home,
-
-        delete_copilot_session=_delete_copilot_session,
-        logger=logger,
     )
 
 

@@ -45,8 +45,6 @@ def normalize_structured_event(
             )
     if harness_name in {"codex", "code"}:
         return _normalize_codex_event(payload)
-    if harness_name == "copilot":
-        return _normalize_copilot_event(payload)
     return StructuredEventData()
 
 
@@ -115,61 +113,6 @@ def _codex_usage(payload: dict[str, Any]) -> TokenUsage | None:
 
 
 
-def _normalize_copilot_event(payload: dict[str, Any]) -> StructuredEventData:
-    event_type = payload.get("type")
-    if not isinstance(event_type, str):
-        return StructuredEventData()
-    data = payload.get("data")
-    if not isinstance(data, dict):
-        data = {}
-    if event_type == "assistant.message_delta":
-        delta = data.get("deltaContent")
-        if isinstance(delta, str) and delta.strip():
-            return StructuredEventData(
-                assistant_frame=AssistantFrame(
-                    source_event_type=event_type,
-                    text=delta,
-                    is_partial=True,
-                    is_final=False,
-                )
-            )
-        return StructuredEventData()
-    if event_type == "assistant.message":
-        content = data.get("content")
-        if isinstance(content, str) and content.strip():
-            return StructuredEventData(
-                assistant_frame=AssistantFrame(
-                    source_event_type=event_type,
-                    text=content,
-                    is_partial=False,
-                    is_final=True,
-                )
-            )
-        return StructuredEventData()
-    if event_type != "result":
-        return StructuredEventData()
-    raw_usage = payload.get("usage")
-    if not isinstance(raw_usage, dict):
-        return StructuredEventData()
-    return StructuredEventData(
-        usage=_generic_token_usage(raw_usage),
-        usage_raw=dict(raw_usage),
-        usage_source="result",
-    )
-
-
-def _generic_token_usage(payload: dict[str, Any]) -> TokenUsage | None:
-    usage = TokenUsage(
-        input_tokens=_optional_int(payload.get("input_tokens")),
-        output_tokens=_optional_int(payload.get("output_tokens")),
-        reasoning_tokens=_optional_int(payload.get("reasoning_tokens")),
-        cache_read_tokens=_optional_int(payload.get("cache_read_tokens")),
-        cache_write_tokens=_optional_int(payload.get("cache_write_tokens")),
-        total_tokens=_optional_int(payload.get("total_tokens")),
-    )
-    if _usage_is_empty(usage):
-        return None
-    return usage
 
 
 def _usage_is_empty(usage: TokenUsage) -> bool:
