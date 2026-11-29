@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from harnessbridge.models import RunResult, RunStatus
 from harnessbridge.rendering.output_v2 import (
@@ -90,3 +91,24 @@ def test_result_artifact_commands_include_replay_and_failure_logs() -> None:
     assert artifact_path_lines(
         [("stdout transcript", result.stdout_transcript_path)]
     ) == ["stdout transcript: stdout.log"]
+
+
+def test_opencode_metadata_uses_generic_provider_rows() -> None:
+    from harnessbridge.rendering.plain_helpers import _provider_rows
+
+    result = SimpleNamespace(
+        harness="opencode",
+        provider_metadata={
+            "disable_autocompact": True,
+            "disable_prune": False,
+            "permission_json_set": True,
+        },
+    )
+
+    rows = _provider_rows(result)
+
+    assert [(row.label, row.value) for row in rows if row is not None] == [
+        ("Provider / disable_autocompact", "true"),
+        ("Provider / disable_prune", "false"),
+        ("Provider / permission_json_set", "true"),
+    ]

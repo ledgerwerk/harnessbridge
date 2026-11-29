@@ -4,7 +4,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from harnessbridge.config.models import (
     MergedConfig,
@@ -33,7 +33,7 @@ from harnessbridge.config.validation import (
 from harnessbridge.errors import LaunchError
 from harnessbridge.models import CaptureStrategy, SessionMode
 from harnessbridge.paths import HARNESSBRIDGE_SESSION_LEDGER_ENV
-from harnessbridge.plugins.registry import get_plugin, iter_plugins
+from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.sessions.modes import (
     resolve_session_mode as _resolve_session_mode,
 )
@@ -171,30 +171,9 @@ def resolve_runtime_config(
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
-    codex_sandbox: str | None = None,
-    codex_profile: str | None = None,
-    codex_add_dirs: tuple[str, ...] | None = None,
-    codex_config_overrides: dict[str, str] | None = None,
-    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
-    opencode_auto_title: bool | None = None,
-    opencode_title_prefix: str | None = None,
-    opencode_disable_prune: bool | None = None,
-    opencode_disable_autocompact: bool | None = None,
-    opencode_disable_claude_code_skills: bool | None = None,
-    opencode_disable_default_plugins: bool | None = None,
-    opencode_permission_json: str | None = None,
-    pi_provider: str | None = None,
-    pi_thinking: str | None = None,
-    pi_tools: tuple[str, ...] | None = None,
-    pi_no_tools: bool | None = None,
-    pi_session_dir: str | None = None,
-    pi_continue: bool | None = None,
-    pi_resume: str | None = None,
-    pi_offline: bool | None = None,
     config_profile: str | None = None,
     config_file: str | None = None,
     provider_options: dict[str, Any] | None = None,
-    **extension_options: Any,
 ) -> RuntimeConfig:
     del read_roots, write_roots
     return resolve_runtime_context(
@@ -220,30 +199,9 @@ def resolve_runtime_config(
         env=env,
         json_output=json_output,
         title=title,
-        codex_sandbox=codex_sandbox,
-        codex_profile=codex_profile,
-        codex_add_dirs=codex_add_dirs,
-        codex_config_overrides=codex_config_overrides,
-        codex_dangerously_bypass_approvals_and_sandbox=codex_dangerously_bypass_approvals_and_sandbox,
-        opencode_auto_title=opencode_auto_title,
-        opencode_title_prefix=opencode_title_prefix,
-        opencode_disable_prune=opencode_disable_prune,
-        opencode_disable_autocompact=opencode_disable_autocompact,
-        opencode_disable_claude_code_skills=opencode_disable_claude_code_skills,
-        opencode_disable_default_plugins=opencode_disable_default_plugins,
-        opencode_permission_json=opencode_permission_json,
-        pi_provider=pi_provider,
-        pi_thinking=pi_thinking,
-        pi_tools=pi_tools,
-        pi_no_tools=pi_no_tools,
-        pi_session_dir=pi_session_dir,
-        pi_continue=pi_continue,
-        pi_resume=pi_resume,
-        pi_offline=pi_offline,
         config_profile=config_profile,
         config_file=config_file,
         provider_options=provider_options,
-        **extension_options,
     ).runtime_config
 
 
@@ -275,30 +233,9 @@ def resolve_runtime_context(
     env: dict[str, str] | None = None,
     json_output: bool | None = None,
     title: str | None = None,
-    codex_sandbox: str | None = None,
-    codex_profile: str | None = None,
-    codex_add_dirs: tuple[str, ...] | None = None,
-    codex_config_overrides: dict[str, str] | None = None,
-    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None,
-    opencode_auto_title: bool | None = None,
-    opencode_title_prefix: str | None = None,
-    opencode_disable_prune: bool | None = None,
-    opencode_disable_autocompact: bool | None = None,
-    opencode_disable_claude_code_skills: bool | None = None,
-    opencode_disable_default_plugins: bool | None = None,
-    opencode_permission_json: str | None = None,
-    pi_provider: str | None = None,
-    pi_thinking: str | None = None,
-    pi_tools: tuple[str, ...] | None = None,
-    pi_no_tools: bool | None = None,
-    pi_session_dir: str | None = None,
-    pi_continue: bool | None = None,
-    pi_resume: str | None = None,
-    pi_offline: bool | None = None,
     config_profile: str | None = None,
     config_file: str | None = None,
     provider_options: dict[str, Any] | None = None,
-    **extension_options: Any,
 ) -> ResolvedRuntimeContext:
     del read_roots, write_roots, thread_file, thread_max_chars
     merged_config = _load_merged_config(
@@ -409,7 +346,7 @@ def resolve_runtime_context(
         selected_harness=selected_harness,
         selected_harness_config=selected_harness_config,
         source_map=merged_config.source_map,
-        provider_options={**(provider_options or {}), **extension_options},
+        provider_options=provider_options or {},
     )
     runtime_config, resolved_value_sources["session_mode"] = (
         _apply_native_session_selector_mode(
@@ -419,39 +356,14 @@ def resolve_runtime_context(
         )
     )
 
-    resolved_provider_options = {
-        "codex_sandbox": codex_sandbox,
-        "codex_profile": codex_profile,
-        "codex_add_dirs": codex_add_dirs,
-        "codex_config_overrides": codex_config_overrides,
-        "codex_dangerously_bypass_approvals_and_sandbox": (
-            codex_dangerously_bypass_approvals_and_sandbox
-        ),
-        "opencode_auto_title": opencode_auto_title,
-        "opencode_title_prefix": opencode_title_prefix,
-        "opencode_disable_prune": opencode_disable_prune,
-        "opencode_disable_autocompact": opencode_disable_autocompact,
-        "opencode_disable_claude_code_skills": opencode_disable_claude_code_skills,
-        "opencode_disable_default_plugins": opencode_disable_default_plugins,
-        "opencode_permission_json": opencode_permission_json,
-        "pi_provider": pi_provider,
-        "pi_thinking": pi_thinking,
-        "pi_tools": pi_tools,
-        "pi_no_tools": pi_no_tools,
-        "pi_session_dir": pi_session_dir,
-        "pi_continue": pi_continue,
-        "pi_resume": pi_resume,
-        "pi_offline": pi_offline,
-    }
-    resolved_provider_options.update(provider_options or {})
-    resolved_provider_options.update(extension_options)
-    for installed_plugin in iter_plugins():
-        if installed_plugin.config is not None:
-            installed_plugin.config.validate_options(
+    resolved_provider_options = dict(provider_options or {})
+    if selected_harness is not None:
+        plugin_config = get_plugin(selected_harness).config
+        if plugin_config is not None:
+            plugin_config.validate_options(
                 resolved_provider_options,
                 selected_harness=selected_harness,
             )
-
     extensions = ResolvedProvider(
         name=selected_harness,
         disable_extensions=runtime_config.disable_extensions,
@@ -467,29 +379,7 @@ def resolve_runtime_context(
                     "selected_harness": selected_harness,
                     "resolved_value_sources": resolved_value_sources,
                     "title": title,
-                    "codex_sandbox": codex_sandbox,
-                    "codex_profile": codex_profile,
-                    "codex_add_dirs": codex_add_dirs,
-                    "codex_config_overrides": codex_config_overrides,
-                    "codex_dangerously_bypass_approvals_and_sandbox": (
-                        codex_dangerously_bypass_approvals_and_sandbox
-                    ),
-                    "pi_continue": pi_continue,
-                    "auto_title": opencode_auto_title,
-                    "title_prefix": opencode_title_prefix,
-                    "disable_prune": opencode_disable_prune,
-                    "disable_autocompact": opencode_disable_autocompact,
-                    "disable_claude_code_skills": opencode_disable_claude_code_skills,
-                    "disable_default_plugins": opencode_disable_default_plugins,
-                    "permission_json": opencode_permission_json,
                     "variant": variant,
-                    "provider": pi_provider,
-                    "thinking": pi_thinking,
-                    "tools": pi_tools,
-                    "no_tools": pi_no_tools,
-                    "session_dir": pi_session_dir,
-                    "pi_resume": pi_resume,
-                    "offline": pi_offline,
                 },
             )
             if provider_result is not None:
@@ -550,10 +440,13 @@ def _provider_native_session_selector_source(
     resolve_selector = getattr(config_hooks, "native_session_selector_source", None)
     if resolve_selector is None:
         return None
-    return resolve_selector(
-        selected_harness_config=selected_harness_config,
-        source_map=source_map,
-        provider_options=provider_options,
+    return cast(
+        ResolvedValueSource | None,
+        resolve_selector(
+            selected_harness_config=selected_harness_config,
+            source_map=source_map,
+            provider_options=provider_options,
+        ),
     )
 
 

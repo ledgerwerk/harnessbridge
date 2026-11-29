@@ -111,7 +111,7 @@ class BenchmarkMatrix:
                 duration_seconds=result.duration_seconds,
                 result=result,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return BenchmarkCaseResult(
                 scenario_id=scenario.id,
                 harness=client.harness,

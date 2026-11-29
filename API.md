@@ -145,7 +145,7 @@ The following are not stable import contracts:
 - `harnessbridge.cli.*`
 - `harnessbridge.config.*`, unless a separate config API contract is created
 - `harnessbridge.rendering.*`, except through documented CLI output behavior
-- provider adapters and support modules such as `harnessbridge.adapters.pi`
+- provider implementation internals (use the installed extension and its `provider_options` contract)
 - provider session/event implementation modules
 
 Compatibility facades such as `harnessbridge.runner`, `harnessbridge.supervisor`, `harnessbridge.runtime.supervisor`, and `harnessbridge.runtime.cli` may remain import-compatible, but downstream code should prefer the public surfaces above.
@@ -171,9 +171,11 @@ result = client.run(
     "Run pytest. If one test fails, fix only the first failure.",
     disable_extensions=True,
     collect_events=True,
-    pi_provider="openai",
-    pi_thinking="high",
-    pi_tools=("shell",),
+    provider_options={
+        "provider": "openai",
+        "thinking": "high",
+        "tools": ("shell",),
+    },
 )
 
 if result.status is RunStatus.SUCCEEDED:
@@ -221,7 +223,7 @@ Stable additive spec helpers:
 | `workspace_roots` | `tuple[Path, ...]`                      | Sets both read and write roots when provided.                                                                                  |
 | `metadata`        | `dict[str, object]`                     | Caller-owned metadata propagated to `RunResult.metadata` and harnessbridge session-ledger rows when ledger writing is enabled. |
 
-Use provider-specific resume options such as `pi_resume` or `copilot_resume`; do not rely on `RunRequest.session`.
+Pass provider-native resume selectors through `provider_options` to `HarnessClient.run` or `Runner`. The available keys are defined and validated by the installed provider extension. Do not rely on `RunRequest.session`.
 
 ### HarnessRunSpec
 
@@ -268,18 +270,15 @@ Downstream orchestrators should namespace custom keys or use stable keys such as
 
 Stable keyword groups:
 
-| Group                    | Keywords                                                                                                                                                                                                                           |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Harness selection/config | `harness`, `model`, `agent_name`, `variant`, `session_mode`, `disable_extensions`, `config_file`, `title`                                                                                                                          |
-| Workspace/environment    | `cwd`, `read_roots`, `write_roots`, `env`                                                                                                                                                                                          |
-| Execution control        | `timeout`, `done_file`, `prompt_template_file`, `thread_file`, `thread_max_chars`, `poll_interval_seconds`, `terminate_grace_seconds`, `kill_grace_seconds`, `thread_join_timeout_seconds`                                         |
-| Capture/events/usage     | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events`                                                                                                        |
-| Transcripts              | `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path`                                                                                                                                                        |
-| Live/callback mode       | `live_output`, `on_stdout_line`, `on_stderr_line`, `on_event`                                                                                                                                                                      |
-| Codex-specific           | `codex_sandbox`, `codex_profile`, `codex_add_dirs`, `codex_config_overrides`, `codex_dangerously_bypass_approvals_and_sandbox`                                                                                                     |
-| Copilot-specific         | `copilot_permission_preset`, `copilot_add_dirs`, `copilot_allow_all_paths`, `copilot_allow_tools`, `copilot_deny_tools`, `copilot_allow_urls`, `copilot_deny_urls`, `copilot_allow_all_urls`, `copilot_continue`, `copilot_resume` |
-| OpenCode-specific        | `opencode_auto_title`, `opencode_title_prefix`, `opencode_disable_prune`, `opencode_disable_autocompact`, `opencode_disable_claude_code_skills`, `opencode_disable_default_plugins`, `opencode_permission_json`                    |
-| Pi-specific              | `pi_provider`, `pi_thinking`, `pi_tools`, `pi_no_tools`, `pi_session_dir`, `pi_continue`, `pi_resume`, `pi_offline`                                                                                                                |
+| Group                      | Keywords                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Harness selection/config   | `harness`, `model`, `agent_name`, `variant`, `session_mode`, `disable_extensions`, `config_file`, `title`                                                                                  |
+| Workspace/environment      | `cwd`, `read_roots`, `write_roots`, `env`                                                                                                                                                  |
+| Execution control          | `timeout`, `done_file`, `prompt_template_file`, `thread_file`, `thread_max_chars`, `poll_interval_seconds`, `terminate_grace_seconds`, `kill_grace_seconds`, `thread_join_timeout_seconds` |
+| Capture/events/usage       | `capture_output`, `capture_strategy`, `max_stdout_bytes`, `max_stderr_bytes`, `max_combined_output_bytes`, `collect_events`                                                                |
+| Transcripts                | `stdout_transcript_path`, `stderr_transcript_path`, `event_transcript_path`                                                                                                                |
+| Live/callback mode         | `live_output`, `on_stdout_line`, `on_stderr_line`, `on_event`                                                                                                                              |
+| Provider extension options | `provider_options` (keys are validated and consumed by the selected extension)                                                                                                             |
 
 Behavior contract:
 
@@ -293,7 +292,7 @@ Behavior contract:
 - Structured-capable built-in harnesses use structured transport automatically, and usage metadata is parsed best-effort from structured output when available.
 - `live_output=True` may force structured output on capable harnesses.
 - `disable_extensions=True` maps to provider-specific extension/plugin controls where supported. It is intentionally a no-op for providers without such a switch.
-- `thread_file` is harnessbridge-managed Markdown prompt context. It is separate from provider-native session options such as `pi_session_dir`, `pi_continue`, `pi_resume`, `copilot_continue`, or `copilot_resume`.
+- `thread_file` is harnessbridge-managed Markdown prompt context. It is separate from provider-native session options passed through `provider_options` and interpreted by the selected extension.
 
 ### run_stream
 
@@ -556,7 +555,7 @@ Stable `SessionManager` methods:
 
 Provider notes:
 
-- Pi supports native-session selection at run time through `pi_session_dir`, `pi_continue`, and `pi_resume`, but does not currently expose generic list/delete through `SessionManager`.
+- Pi supports native-session selection at run time through extension-defined `provider_options`; it does not currently expose generic list/delete through `SessionManager`.
 - OpenCode supports list/delete and harnessbridge-owned cleanup by session id/title prefix.
 - Copilot supports list/delete through its state directory and sidecar metadata.
 - Codex currently has no generic session listing/deletion surface.
@@ -660,7 +659,7 @@ Avoid implementation imports:
 
 ```python
 from harnessbridge.runtime._internal_supervisor import run_once
-from harnessbridge.adapters.pi import PiHarness
+# Provider implementation APIs belong to their extension package.
 ```
 
 Store structured payloads:
@@ -722,13 +721,14 @@ pytest tests/test_supervisor.py
 pytest tests/test_cli.py
 ```
 
-For provider-specific changes, also run focused provider tests:
+For provider-specific changes, run the owning extension's tests from that repository:
 
 ```bash
-pytest tests/test_pi_harness.py tests/test_pi_events.py
-pytest tests/test_codex_harness.py
-pytest tests/test_copilot_harness.py tests/test_copilot_live.py tests/test_copilot_sessions.py
-pytest tests/test_opencode_harness.py tests/test_opencode_live.py
+(cd ../harnessbridge-pi && pytest)
+(cd ../harnessbridge-codex && pytest)
+(cd ../harnessbridge-copilot && pytest)
+(cd ../harnessbridge-opencode && pytest)
+(cd ../harnessbridge-custom && pytest)
 ```
 
 For broad API or release work, run:

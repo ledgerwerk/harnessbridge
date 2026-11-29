@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from harnessbridge.models import SessionCleanup, SessionMode
 from harnessbridge.plugins.registry import get_plugin
@@ -15,7 +16,10 @@ def persist_provider_session_metadata(
     **context: Any,
 ) -> tuple[str | None, str | None]:
     lifecycle = get_plugin(selected_harness).lifecycle
-    persist = getattr(lifecycle, "persist_session_metadata", None)
+    persist = cast(
+        Callable[..., tuple[str | None, str | None]] | None,
+        getattr(lifecycle, "persist_session_metadata", None),
+    )
     if persist is None:
         return resolved_session_id, resolved_session_title
     return persist(

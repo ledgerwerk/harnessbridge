@@ -11,8 +11,7 @@ def main() -> int:
         agent_name="build",
         session_mode="harnessbridge",
         disable_extensions=True,
-        opencode_auto_title=True,
-        opencode_title_prefix="hb-demo",
+        provider_options={"auto_title": True, "title_prefix": "hb-demo"},
         collect_events=True,
     )
 

@@ -4,7 +4,7 @@ CLI reference
 The ``hbridge`` command-line tool provides shell access to all harnessbridge functionality.
 
 
-Provider commands are registered by installed extensions. Install ``harnessbridge-cli`` plus the provider packages you need, for example ``pip install harnessbridge-cli harnessbridge-pi``. Commands and provider-specific options are absent when their extension is not installed.
+Provider commands are registered by installed extensions. Install ``harnessbridge-cli`` plus the provider packages you need, for example ``pip install harnessbridge-cli 'harnessbridge-pi[cli]'``. Commands and provider-specific options are absent when their extension is not installed.
 
 .. code-block:: bash
 

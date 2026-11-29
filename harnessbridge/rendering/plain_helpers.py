@@ -552,46 +552,10 @@ def _provider_rows(result: RunResult) -> tuple[PresentationRow | None, ...]:
     metadata = result.provider_metadata or {}
     if not isinstance(metadata, dict) or not metadata:
         return ()
-    rows: list[PresentationRow | None] = []
-    if result.harness == "opencode":
-        if metadata.get("disable_autocompact") is not None:
-            rows.append(
-                _row(
-                    "Autocompact",
-                    (
-                        "disabled"
-                        if bool(metadata.get("disable_autocompact"))
-                        else "enabled"
-                    ),
-                )
-            )
-        if metadata.get("disable_prune") is not None:
-            rows.append(
-                _row(
-                    "Prune",
-                    "disabled" if bool(metadata.get("disable_prune")) else "enabled",
-                )
-            )
-        if "permission_json_set" in metadata:
-            rows.append(
-                _row(
-                    "Permissions",
-                    (
-                        "injected"
-                        if bool(metadata.get("permission_json_set"))
-                        else "default"
-                    ),
-                )
-            )
-    for key, value in sorted(metadata.items()):
-        if result.harness == "opencode" and key in {
-            "disable_autocompact",
-            "disable_prune",
-            "permission_json_set",
-        }:
-            continue
-        rows.append(_row(f"Provider / {key}", _display_object(value)))
-    return tuple(rows)
+    return tuple(
+        _row(f"Provider / {key}", _display_object(value))
+        for key, value in sorted(metadata.items())
+    )
 
 
 def _event_summary_rows(

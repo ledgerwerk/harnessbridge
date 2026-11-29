@@ -55,6 +55,4 @@ def provider_option_is_explicit(value: object) -> bool:
         return False
     if isinstance(value, tuple | list | dict | set) and not value:
         return False
-    if isinstance(value, str) and not value:
-        return False
-    return True
+    return not (isinstance(value, str) and not value)

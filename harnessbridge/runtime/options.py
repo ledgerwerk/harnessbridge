@@ -46,27 +46,7 @@ class CaptureOptions:
 
 @dataclass(slots=True, frozen=True)
 class ProviderRunOptions:
-    codex_sandbox: str | None
-    codex_profile: str | None
-    codex_add_dirs: tuple[str, ...] | None
-    codex_config_overrides: dict[str, str] | None
-    codex_dangerously_bypass_approvals_and_sandbox: bool | None
-    extension_options: dict[str, Any]
-    opencode_auto_title: bool | None
-    opencode_title_prefix: str | None
-    opencode_disable_prune: bool | None
-    opencode_disable_autocompact: bool | None
-    opencode_disable_claude_code_skills: bool | None
-    opencode_disable_default_plugins: bool | None
-    opencode_permission_json: str | None
-    pi_provider: str | None
-    pi_thinking: str | None
-    pi_tools: tuple[str, ...] | None
-    pi_no_tools: bool | None
-    pi_session_dir: str | None
-    pi_continue: bool | None
-    pi_resume: str | None
-    pi_offline: bool | None
+    provider_options: dict[str, Any]
 
 
 @dataclass(slots=True, frozen=True)
@@ -83,6 +63,7 @@ def run_options_from_cli(
     *,
     harness: str | None = None,
     collect_events: bool | None = None,
+    provider_options: dict[str, Any] | None = None,
 ) -> RunOptions:
     return RunOptions(
         selection=RunSelectionOptions(
@@ -115,29 +96,11 @@ def run_options_from_cli(
             collect_events=collect_events,
         ),
         provider=ProviderRunOptions(
-            codex_sandbox=options.codex_sandbox,
-            codex_profile=options.codex_profile,
-            codex_add_dirs=options.codex_add_dirs,
-            codex_config_overrides=options.codex_config_overrides,
-            codex_dangerously_bypass_approvals_and_sandbox=(
-                options.codex_dangerously_bypass_approvals_and_sandbox
-            ),
-            extension_options=options.provider_options,
-            opencode_auto_title=options.opencode_auto_title,
-            opencode_title_prefix=options.opencode_title_prefix,
-            opencode_disable_prune=options.opencode_disable_prune,
-            opencode_disable_autocompact=options.opencode_disable_autocompact,
-            opencode_disable_claude_code_skills=options.opencode_disable_claude_code_skills,
-            opencode_disable_default_plugins=options.opencode_disable_default_plugins,
-            opencode_permission_json=options.opencode_permission_json,
-            pi_provider=options.pi_provider,
-            pi_thinking=options.pi_thinking,
-            pi_tools=options.pi_tools,
-            pi_no_tools=options.pi_no_tools,
-            pi_session_dir=options.pi_session_dir,
-            pi_continue=options.pi_continue,
-            pi_resume=options.pi_resume,
-            pi_offline=options.pi_offline,
+            provider_options=dict(
+                options.provider_options
+                if provider_options is None
+                else provider_options
+            )
         ),
         json_output=options.json_output,
     )
@@ -166,9 +129,6 @@ def execution_kwargs_from_run_options(
 
 
 def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
-    _prov = options.provider
-    _no_default_plugins = _prov.opencode_disable_default_plugins
-    _no_claude_skills = _prov.opencode_disable_claude_code_skills
     return {
         "harness": options.selection.harness,
         "model": options.selection.model,
@@ -177,29 +137,7 @@ def _common_kwargs_from_run_options(options: RunOptions) -> dict[str, Any]:
         "session_mode": options.selection.session_mode,
         "disable_extensions": options.selection.disable_extensions,
         "title": options.selection.title,
-        "codex_sandbox": options.provider.codex_sandbox,
-        "codex_profile": options.provider.codex_profile,
-        "codex_add_dirs": options.provider.codex_add_dirs,
-        "codex_config_overrides": options.provider.codex_config_overrides,
-        "codex_dangerously_bypass_approvals_and_sandbox": (
-            options.provider.codex_dangerously_bypass_approvals_and_sandbox
-        ),
-        "provider_options": options.provider.extension_options,
-        "opencode_auto_title": options.provider.opencode_auto_title,
-        "opencode_title_prefix": options.provider.opencode_title_prefix,
-        "opencode_disable_prune": options.provider.opencode_disable_prune,
-        "opencode_disable_autocompact": options.provider.opencode_disable_autocompact,
-        "opencode_disable_claude_code_skills": _no_claude_skills,
-        "opencode_disable_default_plugins": _no_default_plugins,
-        "opencode_permission_json": options.provider.opencode_permission_json,
-        "pi_provider": options.provider.pi_provider,
-        "pi_thinking": options.provider.pi_thinking,
-        "pi_tools": options.provider.pi_tools,
-        "pi_no_tools": options.provider.pi_no_tools,
-        "pi_session_dir": options.provider.pi_session_dir,
-        "pi_continue": options.provider.pi_continue,
-        "pi_resume": options.provider.pi_resume,
-        "pi_offline": options.provider.pi_offline,
+        "provider_options": options.provider.provider_options,
         "config_file": options.process.config_file,
         "config_profile": options.process.config_profile,
         "cwd": options.process.cwd,

@@ -198,7 +198,7 @@ def _normalize_result_value(value: Any) -> Any:
 
 def _parse_datetime(value: Any) -> datetime:
     if not isinstance(value, str):
-        raise ValueError("timestamp must be an ISO string")
+        raise TypeError("timestamp must be an ISO string")
     return datetime.fromisoformat(value)
 
 

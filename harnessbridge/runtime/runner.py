@@ -43,27 +43,7 @@ class Runner:
     thread_join_timeout_seconds: float | None = None
     env: dict[str, str] | None = None
     title: str | None = None
-    codex_sandbox: str | None = None
-    codex_profile: str | None = None
-    codex_add_dirs: tuple[str, ...] | None = None
-    codex_config_overrides: dict[str, str] | None = None
-    codex_dangerously_bypass_approvals_and_sandbox: bool | None = None
     provider_options: dict[str, Any] | None = None
-    opencode_auto_title: bool | None = None
-    opencode_title_prefix: str | None = None
-    opencode_disable_prune: bool | None = None
-    opencode_disable_autocompact: bool | None = None
-    opencode_disable_claude_code_skills: bool | None = None
-    opencode_disable_default_plugins: bool | None = None
-    opencode_permission_json: str | None = None
-    pi_provider: str | None = None
-    pi_thinking: str | None = None
-    pi_tools: tuple[str, ...] | None = None
-    pi_no_tools: bool | None = None
-    pi_session_dir: str | None = None
-    pi_continue: bool | None = None
-    pi_resume: str | None = None
-    pi_offline: bool | None = None
     capture_output: bool = True
     capture_strategy: CaptureStrategy | None = None
     max_stdout_bytes: int | None = None
@@ -166,30 +146,6 @@ class Runner:
             "thread_join_timeout_seconds": self.thread_join_timeout_seconds,
             "env": self.env,
             "title": self.title,
-            "codex_sandbox": self.codex_sandbox,
-            "codex_profile": self.codex_profile,
-            "codex_add_dirs": self.codex_add_dirs,
-            "codex_config_overrides": self.codex_config_overrides,
-            "codex_dangerously_bypass_approvals_and_sandbox": (
-                self.codex_dangerously_bypass_approvals_and_sandbox
-            ),
-            "opencode_auto_title": self.opencode_auto_title,
-            "opencode_title_prefix": self.opencode_title_prefix,
-            "opencode_disable_prune": self.opencode_disable_prune,
-            "opencode_disable_autocompact": self.opencode_disable_autocompact,
-            "opencode_disable_claude_code_skills": (
-                self.opencode_disable_claude_code_skills
-            ),
-            "opencode_disable_default_plugins": (self.opencode_disable_default_plugins),
-            "opencode_permission_json": self.opencode_permission_json,
-            "pi_provider": self.pi_provider,
-            "pi_thinking": self.pi_thinking,
-            "pi_tools": self.pi_tools,
-            "pi_no_tools": self.pi_no_tools,
-            "pi_session_dir": self.pi_session_dir,
-            "pi_continue": self.pi_continue,
-            "pi_resume": self.pi_resume,
-            "pi_offline": self.pi_offline,
             "capture_output": self.capture_output,
             "capture_strategy": self.capture_strategy,
             "max_stdout_bytes": self.max_stdout_bytes,

@@ -19,19 +19,13 @@ def test_load_slash_prompt_definition_parses_restricted_frontmatter(
 ) -> None:
     command_file = tmp_path / "review.md"
     command_file.write_text(
-        "\n".join(
-            [
-                "---",
-                'description: "Review files"',
-                "agent: review",
-                "model: gpt-5",
-                "---",
-                "Review these files:",
-                "$@",
-                "",
-            ]
-        ),
-        encoding="utf-8",
+        "---\n"
+        'description: "Review files"\n'
+        "agent: review\n"
+        "model: gpt-5\n"
+        "---\n"
+        "Review these files:\n"
+        "$@\n",
     )
 
     definition = load_slash_prompt_definition(command_file)
@@ -76,15 +70,7 @@ def test_load_slash_prompt_definition_rejects_unknown_frontmatter_key(
 ) -> None:
     command_file = tmp_path / "review.md"
     command_file.write_text(
-        "\n".join(
-            [
-                "---",
-                "description: Review files",
-                "unknown: nope",
-                "---",
-                "Body",
-            ]
-        ),
+        "---\ndescription: Review files\nunknown: nope\n---\nBody",
         encoding="utf-8",
     )
 
@@ -151,20 +137,15 @@ def test_expand_slash_prompts_supports_placeholders_and_escape(tmp_path: Path) -
     prompts_dir.mkdir()
     review_file = prompts_dir / "review.md"
     review_file.write_text(
-        "\n".join(
-            [
-                "---",
-                "description: Review selected files",
-                "agent: review",
-                "---",
-                "Files:",
-                "$@",
-                "First: $1",
-                "Count: $#",
-                "Dollar: $$",
-                "",
-            ]
-        ),
+        "---\n"
+        "description: Review selected files\n"
+        "agent: review\n"
+        "---\n"
+        "Files:\n"
+        "$@\n"
+        "First: $1\n"
+        "Count: $#\n"
+        "Dollar: $$\n",
         encoding="utf-8",
     )
 

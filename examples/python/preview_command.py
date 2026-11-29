@@ -11,9 +11,11 @@ def main() -> None:
         "Fix failing tests without editing unrelated files.",
         model="gpt-5.1-codex",
         disable_extensions=True,
-        codex_sandbox="workspace-write",
-        codex_add_dirs=("../shared",),
-        codex_config_overrides={"sandbox_policy.network_access": "enabled"},
+        provider_options={
+            "sandbox": "workspace-write",
+            "add_dirs": ("../shared",),
+            "config_overrides": {"sandbox_policy.network_access": "enabled"},
+        },
     )
 
     print(preview.summary_line)

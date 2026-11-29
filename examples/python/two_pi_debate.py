@@ -492,9 +492,11 @@ def build_overrides(args: argparse.Namespace, role: DebateRole) -> dict[str, obj
     overrides: dict[str, object] = {
         "timeout": args.timeout,
         "collect_events": True,
-        "pi_provider": role.provider,
-        "pi_thinking": role.thinking,
-        "pi_no_tools": not args.allow_tools,
+        "provider_options": {
+            "provider": role.provider,
+            "thinking": role.thinking,
+            "no_tools": not args.allow_tools,
+        },
         "session_mode": args.session_mode,
     }
     if args.disable_extensions is not None:

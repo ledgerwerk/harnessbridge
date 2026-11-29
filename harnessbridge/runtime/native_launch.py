@@ -54,7 +54,7 @@ def prepare_native_interactive_command(
     write_roots: tuple[str, ...] | None = None,
     extra_args: tuple[str, ...] = (),
     command_override: tuple[str, ...] = (),
-    provider_kwargs: dict[str, object] | None = None,
+    provider_options: dict[str, object] | None = None,
 ) -> PreparedNativeCommand:
     runtime_context = resolve_runtime_context(
         harness=harness,
@@ -70,7 +70,7 @@ def prepare_native_interactive_command(
         write_roots=write_roots,
         config_profile=config_profile,
         config_file=config_file,
-        **(provider_kwargs or {}),
+        provider_options=provider_options or {},
     )
     adapter = _require_interactive_harness(harness)
     if command_override:
@@ -103,7 +103,12 @@ def prepare_native_interactive_command(
 
 
 def run_native_command(prepared: PreparedNativeCommand) -> int:
-    completed = subprocess.run(prepared.argv, cwd=prepared.cwd, env=prepared.env)
+    completed = subprocess.run(
+        prepared.argv,
+        check=False,
+        cwd=prepared.cwd,
+        env=prepared.env,
+    )
     return int(completed.returncode)
 
 

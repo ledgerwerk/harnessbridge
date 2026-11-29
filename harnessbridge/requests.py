@@ -205,8 +205,9 @@ def runtime_kwargs_from_spec(spec: HarnessRunSpec) -> dict[str, Any]:
     from harnessbridge.plugins.registry import get_plugin
 
     plugin = get_plugin(harness)
+    provider_options = dict(spec.provider_options)
     if plugin.config is not None:
-        plugin.config.apply_spec(spec, kwargs)
-    if spec.provider_options:
-        kwargs.update(spec.provider_options)
+        plugin.config.apply_spec(spec, provider_options)
+    if provider_options:
+        kwargs["provider_options"] = provider_options
     return kwargs

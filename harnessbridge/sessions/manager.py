@@ -25,7 +25,8 @@ class SessionManager:
     def create(self, *, title: str | None = None) -> SessionInfo:
         del title
         raise UnsupportedCapabilityError(
-            "Session creation is not supported directly. Start a run to create a session."
+            "Session creation is not supported directly. Start a run to "
+            "create a session."
         )
 
     def list_sessions(self) -> list[SessionInfo]:

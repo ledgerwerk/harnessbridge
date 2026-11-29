@@ -17,9 +17,11 @@ def main() -> int:
             timeout=600,
             disable_extensions=True,
             collect_events=True,
-            pi_provider="openai",
-            pi_thinking="high",
-            pi_tools=("shell",),
+            provider_options={
+                "provider": "openai",
+                "thinking": "high",
+                "tools": ("shell",),
+            },
         )
         result.raise_for_status()
     except HarnessError as exc:

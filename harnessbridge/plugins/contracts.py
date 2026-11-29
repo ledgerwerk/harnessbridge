@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 if TYPE_CHECKING:
     from harnessbridge.adapters.base import Harness
     from harnessbridge.config.models import ResolvedProvider, RuntimeConfig
+    from harnessbridge.requests import AccessPolicy
 PLUGIN_API_VERSION = 1
 
 
@@ -24,7 +25,7 @@ class ProviderConfigHooks(Protocol):
 
     def payload(self, resolved: object | None) -> Mapping[str, object] | None: ...
 
-    def apply_spec(self, spec: object, common_kwargs: dict[str, object]) -> None: ...
+    def apply_spec(self, spec: object, provider_options: dict[str, object]) -> None: ...
 
     def validate_options(
         self,
@@ -32,6 +33,23 @@ class ProviderConfigHooks(Protocol):
         *,
         selected_harness: str | None,
     ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderValidationIssue:
+    level: Literal["warn", "error"]
+    code: str
+    message: str
+    field: str | None = None
+
+
+class ProviderAccessPolicyHooks(Protocol):
+    def validate_access_policy(
+        self,
+        access: AccessPolicy,
+        *,
+        harness: str,
+    ) -> tuple[ProviderValidationIssue, ...]: ...
 
 
 class ProviderEventHooks(Protocol):
@@ -50,8 +68,16 @@ class ProviderEventHooks(Protocol):
     def append_text_chunk(self, items: list[str], value: str) -> bool: ...
 
 
+class ProviderSession(Protocol):
+    @property
+    def session_id(self) -> str: ...
+
+    @property
+    def title(self) -> str: ...
+
+
 class ProviderSessionBackend(Protocol):
-    def list_sessions(self) -> list[object]: ...
+    def list_sessions(self) -> Sequence[ProviderSession]: ...
 
     def delete_session(self, session_id: str) -> None: ...
 

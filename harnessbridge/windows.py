@@ -55,7 +55,7 @@ class CodingWindow:
         remaining = self._duration.total_seconds() - elapsed
         return max(0.0, remaining)
 
-    def __enter__(self) -> CodingWindow:
+    def __enter__(self) -> CodingWindow:  # noqa: PYI034
         return self
 
     def __exit__(

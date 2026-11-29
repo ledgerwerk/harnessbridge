@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=45", "wheel", "setuptools_scm[toml]>=6.2"]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -9,10 +9,17 @@ include = ["harnessbridge*"]
 [tool.setuptools.package-data]
 harnessbridge = ["py.typed"]
 
+[tool.setuptools.dynamic]
+version = {attr = "harnessbridge._release_version.__version__"}
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = "test_*.py"
 
+markers = [
+    "core: tests runnable without provider or CLI extensions",
+    "integration: tests requiring the complete workspace",
+]
 [project]
 name = "harnessbridge"
 description = "Typed Python bridge around coding harness CLIs."
@@ -80,9 +87,6 @@ rich = [
     "rich",
 ]
 
-[tool.setuptools_scm]
-write_to = "harnessbridge/_version.py"
-fallback_version = "0.0.1"
 
 [tool.mypy]
 python_version = "3.10"

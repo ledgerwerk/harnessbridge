@@ -39,16 +39,17 @@ pip install harnessbridge
 Install the CLI and Pi commands:
 
 ```bash
-pip install harnessbridge-cli harnessbridge-pi
+pip install harnessbridge-cli 'harnessbridge-pi[cli]'
 ```
 
 Other provider commands are installed independently. Add the distributions you use:
 
 ```bash
-pip install harnessbridge-codex harnessbridge-opencode harnessbridge-copilot harnessbridge-custom
+pip install 'harnessbridge-codex[cli]' 'harnessbridge-opencode[cli]' \
+  'harnessbridge-copilot[cli]' 'harnessbridge-custom[cli]'
 ```
 
-The CLI mounts commands and options only for installed provider extensions. Provider packages can also be used without the CLI when only the Python API is needed.
+The CLI mounts provider commands and options only when the extension's optional CLI integration is installed. Provider packages can also be used without the CLI when only the Python API is needed.
 
 Optional rich terminal output:
 
@@ -63,11 +64,11 @@ git clone https://github.com/holgern/harnessbridge.git
 cd harnessbridge
 python -m pip install -e ".[dev,rich]" \
   -e ../harnessbridge-cli \
-  -e ../harnessbridge-pi \
-  -e ../harnessbridge-codex \
-  -e ../harnessbridge-opencode \
-  -e ../harnessbridge-copilot \
-  -e ../harnessbridge-custom
+  -e "../harnessbridge-pi[cli]" \
+  -e "../harnessbridge-codex[cli]" \
+  -e "../harnessbridge-opencode[cli]" \
+  -e "../harnessbridge-copilot[cli]" \
+  -e "../harnessbridge-custom[cli]"
 pytest -q
 ```
 
@@ -119,7 +120,7 @@ print(result.best_text)
 ## Preview without executing
 
 ```python
-preview = client.preview("Fix tests", pi_provider="openai")
+preview = client.preview("Fix tests", provider_options={"provider": "openai"})
 print(preview.command_display)
 print(preview.provider_settings)
 ```
@@ -147,14 +148,18 @@ runner = Runner(
     model="gpt-5.1-codex",
     timeout=600,
     disable_extensions=True,
-    codex_sandbox="workspace-write",
-    codex_add_dirs=("../shared",),
-    codex_config_overrides={"sandbox_policy.network_access": "enabled"},
+    provider_options={
+        "sandbox": "workspace-write",
+        "add_dirs": ("../shared",),
+        "config_overrides": {"sandbox_policy.network_access": "enabled"},
+    },
 )
 
 result = runner.run("Fix failing tests.")
 result.raise_for_status()
 ```
+
+Provider-specific Python options are passed through `provider_options` and validated by the selected extension. Their names belong to that extension. Provider-specific CLI flags remain on each extension's CLI command. Provider-prefixed Python keyword arguments are not part of the core API.
 
 ## CLI
 

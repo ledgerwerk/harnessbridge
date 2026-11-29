@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -26,10 +27,22 @@ from harnessbridge.requests import (
     ExtensionPolicy,
     HarnessRunSpec,
     RunRequest,
-    ToolPolicy,
     runtime_kwargs_from_spec,
 )
 from harnessbridge.slash_prompts import SlashPromptInvocation
+
+
+def _install_fake_provider(monkeypatch, apply_spec=None) -> None:
+    def fake_apply_spec(spec, provider_options) -> None:
+        if apply_spec is not None:
+            apply_spec(spec, provider_options)
+
+    plugin = SimpleNamespace(config=SimpleNamespace(apply_spec=fake_apply_spec))
+    monkeypatch.setattr(
+        "harnessbridge.plugins.registry.get_plugin",
+        lambda name: plugin,
+    )
+
 
 EXPECTED_RUN_RESULT_KEYS = [
     "harness",
@@ -588,6 +601,7 @@ def test_harness_client_run_request_metadata_merges_with_spec_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, object] = {}
+    _install_fake_provider(monkeypatch)
 
     def fake_run_once(*, prompt: str, **kwargs: object) -> RunResult:
         captured["prompt"] = prompt
@@ -597,7 +611,7 @@ def test_harness_client_run_request_metadata_merges_with_spec_metadata(
     monkeypatch.setattr("harnessbridge.client.run_once", fake_run_once)
 
     spec = HarnessRunSpec(
-        harness="pi",
+        harness="fake",
         metadata={"orchestrator": "agentroom", "room_id": "room-123", "turn_index": 0},
     )
     request = RunRequest(
@@ -615,44 +629,54 @@ def test_harness_client_run_request_metadata_merges_with_spec_metadata(
     }
 
 
-def test_runtime_kwargs_from_spec_maps_provider_neutral_fields() -> None:
+def test_runtime_kwargs_from_spec_maps_provider_neutral_fields(monkeypatch) -> None:
+    _install_fake_provider(
+        monkeypatch,
+        lambda spec, provider_options: provider_options.update(
+            {"plugin_option": "mapped"}
+        ),
+    )
     mapped = runtime_kwargs_from_spec(
         HarnessRunSpec(
-            harness="pi",
+            harness="fake",
             profile="review",
             model="gpt-5",
-            provider="openai",
-            thinking="high",
-            allow_tools=False,
+            variant="fast",
             allow_extensions=True,
-            tool_policy=ToolPolicy(enabled=False),
             extension_policy=ExtensionPolicy(enabled=False),
             timeout=45,
             cwd=Path("/tmp/work"),
             session_mode="harnessbridge",
             metadata={"room_id": "room-123"},
-            provider_options={"pi_offline": True},
+            provider_options={"custom": "value"},
         )
     )
 
-    assert mapped["harness"] == "pi"
+    assert mapped["harness"] == "fake"
     assert mapped["model"] == "gpt-5"
+    assert mapped["variant"] == "fast"
     assert mapped["config_profile"] == "review"
-    assert mapped["pi_provider"] == "openai"
-    assert mapped["pi_thinking"] == "high"
-    assert mapped["pi_no_tools"] is True
+    assert mapped["provider_options"] == {
+        "custom": "value",
+        "plugin_option": "mapped",
+    }
     assert mapped["disable_extensions"] is True
     assert mapped["timeout"] == 45
     assert mapped["cwd"] == "/tmp/work"
     assert mapped["session_mode"] == "harnessbridge"
     assert mapped["metadata"] == {"room_id": "room-123"}
-    assert mapped["pi_offline"] is True
 
 
 def test_harness_client_from_spec_applies_mapped_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, object] = {}
+    _install_fake_provider(
+        monkeypatch,
+        lambda spec, provider_options: provider_options.update(
+            {"plugin_option": "mapped"}
+        ),
+    )
 
     def fake_run_once(*, prompt: str, **kwargs: object) -> RunResult:
         captured["prompt"] = prompt
@@ -663,22 +687,23 @@ def test_harness_client_from_spec_applies_mapped_overrides(
 
     client = HarnessClient.from_spec(
         HarnessRunSpec(
-            harness="copilot",
+            harness="fake",
             profile="strict",
             model="gpt-5",
             allow_extensions=False,
-            tool_policy=ToolPolicy(allow=("bash",), deny=("write",)),
             metadata={"room_id": "room-123"},
+            provider_options={"mode": "strict"},
         )
     )
     client.run("fix tests")
 
-    assert captured["harness"] == "copilot"
+    assert captured["harness"] == "fake"
     assert captured["config_profile"] == "strict"
-    assert captured["copilot_permission_preset"] == "strict"
+    assert captured["provider_options"] == {
+        "mode": "strict",
+        "plugin_option": "mapped",
+    }
     assert captured["disable_extensions"] is True
-    assert captured["copilot_allow_tools"] == ("bash",)
-    assert captured["copilot_deny_tools"] == ("write",)
     assert captured["metadata"] == {"room_id": "room-123"}
 
 

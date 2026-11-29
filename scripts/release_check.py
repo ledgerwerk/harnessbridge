@@ -1,0 +1,622 @@
+from __future__ import annotations
+
+import configparser
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+from collections.abc import Sequence
+from email.parser import Parser
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from typing import NoReturn
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKSPACE = ROOT.parent
+DISTRIBUTIONS = (
+    ("harnessbridge", ROOT),
+    ("harnessbridge-cli", WORKSPACE / "harnessbridge-cli"),
+    ("harnessbridge-pi", WORKSPACE / "harnessbridge-pi"),
+    ("harnessbridge-codex", WORKSPACE / "harnessbridge-codex"),
+    ("harnessbridge-opencode", WORKSPACE / "harnessbridge-opencode"),
+    ("harnessbridge-copilot", WORKSPACE / "harnessbridge-copilot"),
+    ("harnessbridge-custom", WORKSPACE / "harnessbridge-custom"),
+)
+EXPECTED_WHEEL_MODULES = {
+    "harnessbridge-cli": "harnessbridge_cli/main.py",
+    "harnessbridge-pi": "harnessbridge_pi/plugin.py",
+    "harnessbridge-codex": "harnessbridge_codex/plugin.py",
+    "harnessbridge-opencode": "harnessbridge_opencode/plugin.py",
+    "harnessbridge-copilot": "harnessbridge_copilot/plugin.py",
+    "harnessbridge-custom": "harnessbridge_custom/plugin.py",
+}
+PROVIDER_DISTRIBUTIONS = (
+    ("pi", "harnessbridge-pi"),
+    ("codex", "harnessbridge-codex"),
+    ("opencode", "harnessbridge-opencode"),
+    ("copilot", "harnessbridge-copilot"),
+    ("custom", "harnessbridge-custom"),
+)
+
+EXPECTED_ENTRY_POINTS = {
+    "harnessbridge-cli": {
+        "console_scripts": {"hbridge": "harnessbridge_cli.main:cli_main"}
+    },
+    "harnessbridge-pi": {
+        "harnessbridge.providers": {"pi": "harnessbridge_pi.plugin:get_plugin"},
+        "harnessbridge.cli": {"pi": "harnessbridge_pi.cli:register_cli"},
+    },
+    "harnessbridge-codex": {
+        "harnessbridge.providers": {
+            "codex": "harnessbridge_codex.plugin:get_codex_plugin",
+            "code": "harnessbridge_codex.plugin:get_code_plugin",
+        },
+        "harnessbridge.cli": {"codex": "harnessbridge_codex.cli:register_cli"},
+    },
+    "harnessbridge-opencode": {
+        "harnessbridge.providers": {
+            "opencode": "harnessbridge_opencode.plugin:get_plugin"
+        },
+        "harnessbridge.cli": {"opencode": "harnessbridge_opencode.cli:register_cli"},
+    },
+    "harnessbridge-copilot": {
+        "harnessbridge.providers": {
+            "copilot": "harnessbridge_copilot.plugin:get_plugin"
+        },
+        "harnessbridge.cli": {"copilot": "harnessbridge_copilot.cli:register_cli"},
+    },
+    "harnessbridge-custom": {
+        "harnessbridge.providers": {"custom": "harnessbridge_custom.plugin:get_plugin"},
+        "harnessbridge.cli": {"custom": "harnessbridge_custom.cli:register_cli"},
+    },
+}
+EXPECTED_DEPENDENCIES = {
+    "harnessbridge-cli": {"harnessbridge": ">=0.1.0,<0.2.0"},
+    **{
+        package: {
+            "harnessbridge": ">=0.1.0,<0.2.0",
+            "harnessbridge-cli": ">=0.1.0,<0.2.0",
+        }
+        for _, package in PROVIDER_DISTRIBUTIONS
+    },
+}
+PYTHON_RELEASE_MATRIX = ("3.10", "3.11", "3.12", "3.13")
+
+
+class ReleaseGateFailure(RuntimeError):
+    pass
+
+
+def run_gate(
+    package: str,
+    gate: str,
+    command: Sequence[str],
+    *,
+    cwd: Path,
+    capture_output: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    label = f"{package} / {gate}"
+    print(f"[RUN] {label}: {' '.join(command)}", flush=True)
+    try:
+        result = subprocess.run(
+            list(command),
+            cwd=cwd,
+            check=True,
+            text=True,
+            capture_output=capture_output,
+        )
+    except FileNotFoundError as error:
+        raise ReleaseGateFailure(
+            f"[FAIL] {label}: executable {command[0]!r} was not found"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "").strip()
+        suffix = f": {detail.splitlines()[-1]}" if detail else ""
+        raise ReleaseGateFailure(
+            f"[FAIL] {label}: exited with status {error.returncode}{suffix}"
+        ) from error
+    print(f"[PASS] {label}", flush=True)
+    return result
+
+
+def _fail_gate(package: str, gate: str, detail: str) -> NoReturn:
+    raise ReleaseGateFailure(f"[FAIL] {package} / {gate}: {detail}")
+
+
+def _test_distributions() -> None:
+    for package, directory in DISTRIBUTIONS:
+        if package == "harnessbridge":
+            run_gate(
+                package,
+                "core tests",
+                [sys.executable, "-m", "pytest", "-q", "-m", "core"],
+                cwd=directory,
+            )
+            run_gate(
+                package,
+                "workspace integration tests",
+                [sys.executable, "-m", "pytest", "-q", "-m", "integration"],
+                cwd=directory,
+            )
+        else:
+            run_gate(
+                package,
+                "tests",
+                [sys.executable, "-m", "pytest", "-q"],
+                cwd=directory,
+            )
+
+
+def _quality_gates(build_root: Path) -> None:
+    ruff_config = ROOT / ".ruff.toml"
+    for package, directory in DISTRIBUTIONS:
+        run_gate(
+            package,
+            "Ruff lint",
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "check",
+                "--no-fix",
+                "--config",
+                str(ruff_config),
+                ".",
+            ],
+            cwd=directory,
+        )
+        run_gate(
+            package,
+            "Ruff format",
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "format",
+                "--check",
+                "--config",
+                str(ruff_config),
+                ".",
+            ],
+            cwd=directory,
+        )
+
+    run_gate(
+        "harnessbridge",
+        "mypy",
+        [sys.executable, "-m", "mypy", "harnessbridge"],
+        cwd=ROOT,
+    )
+    run_gate(
+        "harnessbridge",
+        "Sphinx warnings-as-errors",
+        [
+            sys.executable,
+            "-m",
+            "sphinx",
+            "-W",
+            "-b",
+            "html",
+            str(ROOT / "docs"),
+            str(build_root / "sphinx"),
+        ],
+        cwd=ROOT,
+    )
+
+
+def _build_artifacts(output_root: Path) -> dict[str, list[Path]]:
+    artifacts: dict[str, list[Path]] = {}
+    source_root = output_root.parent / "sources"
+    source_root.mkdir(parents=True)
+    ignore = shutil.ignore_patterns(
+        ".git",
+        ".venv",
+        ".ledger",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "build",
+        "dist",
+        "*.egg-info",
+        "*.pyc",
+        "_version.py",
+        ".coverage",
+    )
+    for package, directory in DISTRIBUTIONS:
+        source_directory = source_root / package
+        shutil.copytree(directory, source_directory, ignore=ignore)
+        package_output = output_root / package
+        package_output.mkdir(parents=True)
+        run_gate(
+            package,
+            "wheel and sdist build",
+            [
+                sys.executable,
+                "-m",
+                "build",
+                "--wheel",
+                "--sdist",
+                "--outdir",
+                str(package_output),
+                str(source_directory),
+            ],
+            cwd=source_directory,
+            capture_output=True,
+        )
+        package_artifacts = sorted(package_output.iterdir())
+        wheels = [path for path in package_artifacts if path.suffix == ".whl"]
+        sdists = [path for path in package_artifacts if path.name.endswith(".tar.gz")]
+        if len(wheels) != 1 or len(sdists) != 1:
+            _fail_gate(
+                package,
+                "artifact build",
+                f"expected one wheel and one sdist, found {package_artifacts}",
+            )
+        artifacts[package] = package_artifacts
+    return artifacts
+
+
+def _wheel_metadata(
+    wheel_path: Path,
+) -> tuple[set[str], str, str, str | None, list[str]]:
+    with zipfile.ZipFile(wheel_path) as wheel:
+        members = set(wheel.namelist())
+        metadata_files = [
+            member for member in members if member.endswith(".dist-info/METADATA")
+        ]
+        if len(metadata_files) != 1:
+            _fail_gate(
+                wheel_path.name,
+                "artifact contents",
+                f"expected one wheel METADATA file, found {metadata_files}",
+            )
+        metadata = Parser().parsestr(wheel.read(metadata_files[0]).decode("utf-8"))
+        return (
+            members,
+            metadata.get("Name", ""),
+            metadata.get("Version", ""),
+            metadata.get("Requires-Python"),
+            metadata.get_all("Requires-Dist", []),
+        )
+
+
+def _verify_wheel_metadata(package: str, wheel_path: Path) -> tuple[set[str], str]:
+    from packaging.requirements import Requirement
+    from packaging.specifiers import SpecifierSet
+
+    members, metadata_name, version, requires_python, dependency_texts = (
+        _wheel_metadata(wheel_path)
+    )
+    if metadata_name.lower().replace("_", "-") != package:
+        _fail_gate(
+            package,
+            "artifact metadata",
+            f"wheel metadata names {metadata_name!r}",
+        )
+    if requires_python != ">=3.10":
+        _fail_gate(
+            package,
+            "artifact metadata",
+            f"expected Requires-Python >=3.10, got {requires_python!r}",
+        )
+
+    parsed_requirements = [Requirement(value) for value in dependency_texts]
+    dependency_map = {
+        requirement.name.lower().replace("_", "-"): requirement
+        for requirement in parsed_requirements
+    }
+    for dependency, expected in EXPECTED_DEPENDENCIES.get(package, {}).items():
+        actual = dependency_map.get(dependency)
+        if actual is None or actual.specifier != SpecifierSet(expected):
+            _fail_gate(
+                package,
+                "artifact metadata",
+                f"expected {dependency}{expected}, got {actual}",
+            )
+    for requirement in parsed_requirements:
+        dependency = requirement.name.lower().replace("_", "-")
+        if dependency.startswith("harnessbridge-") and dependency not in {
+            "harnessbridge-cli",
+        }:
+            _fail_gate(
+                package,
+                "artifact metadata",
+                f"unexpected sibling dependency {requirement}",
+            )
+    return members, version
+
+
+def _verify_artifacts(
+    artifacts: dict[str, list[Path]],
+) -> dict[str, Path]:
+    from verify_install_matrix import verify_core_wheel_contents
+
+    wheels: dict[str, Path] = {}
+    versions: dict[str, str] = {}
+    for package, package_artifacts in artifacts.items():
+        wheel_path = next(path for path in package_artifacts if path.suffix == ".whl")
+        sdist_path = next(
+            path for path in package_artifacts if path.name.endswith(".tar.gz")
+        )
+        wheels[package] = wheel_path
+
+        members, version = _verify_wheel_metadata(package, wheel_path)
+        versions[package] = version
+
+        with zipfile.ZipFile(wheel_path) as wheel:
+            empty_modules = [
+                member
+                for member in members
+                if member.endswith(".py") and not wheel.read(member).strip()
+            ]
+            if empty_modules:
+                _fail_gate(
+                    package,
+                    "artifact contents",
+                    f"empty Python modules: {empty_modules}",
+                )
+            if any(
+                "/tests/" in member or member.startswith("tests/") for member in members
+            ):
+                _fail_gate(
+                    package,
+                    "artifact contents",
+                    "test sources are included in the wheel",
+                )
+
+            if package == "harnessbridge":
+                entry_point_text = None
+            else:
+                expected_module = EXPECTED_WHEEL_MODULES[package]
+                if expected_module not in members:
+                    _fail_gate(
+                        package,
+                        "artifact contents",
+                        f"missing provider/CLI module {expected_module}",
+                    )
+                entry_points = [
+                    member
+                    for member in members
+                    if member.endswith(".dist-info/entry_points.txt")
+                ]
+                if len(entry_points) != 1:
+                    _fail_gate(
+                        package,
+                        "artifact contents",
+                        f"expected one entry_points.txt, found {entry_points}",
+                    )
+                entry_point_text = wheel.read(entry_points[0]).decode("utf-8")
+
+        if package == "harnessbridge":
+            stale_version_files = {
+                member
+                for member in members
+                if member == "harnessbridge/_version.py"
+                or member.endswith(
+                    (".dist-info/scm_version.json", ".dist-info/scm_file_list.json")
+                )
+            }
+            if members & stale_version_files:
+                _fail_gate(
+                    package,
+                    "artifact contents",
+                    f"SCM-generated version files: {sorted(stale_version_files)}",
+                )
+            verify_core_wheel_contents(wheel_path)
+        else:
+            entry_point_parser = configparser.ConfigParser()
+            entry_point_parser.read_string(entry_point_text or "")
+            for group, expected_entries in EXPECTED_ENTRY_POINTS[package].items():
+                if not entry_point_parser.has_section(group):
+                    _fail_gate(
+                        package,
+                        "artifact contents",
+                        f"missing entry-point group {group!r}",
+                    )
+                for name, target in expected_entries.items():
+                    actual = entry_point_parser.get(group, name, fallback=None)
+                    if actual != target:
+                        _fail_gate(
+                            package,
+                            "artifact contents",
+                            f"expected {group} entry point {name}={target!r}, "
+                            f"got {actual!r}",
+                        )
+        with tarfile.open(sdist_path, "r:gz") as archive:
+            source_names = {
+                PurePosixPath(member.name).name for member in archive.getmembers()
+            }
+        if not {"pyproject.toml", "README.md", "LICENSE"} <= source_names:
+            _fail_gate(
+                package,
+                "sdist contents",
+                "pyproject.toml, README.md, and LICENSE must be included",
+            )
+        run_gate(
+            package,
+            "twine check",
+            [sys.executable, "-m", "twine", "check", *map(str, package_artifacts)],
+            cwd=ROOT,
+        )
+
+    if len(set(versions.values())) != 1:
+        _fail_gate(
+            "workspace",
+            "version parity",
+            f"distribution versions differ: {versions}",
+        )
+    print("[PASS] workspace / wheel metadata version parity", flush=True)
+    return wheels
+
+
+def _venv_python(env_dir: Path) -> Path:
+    if sys.platform == "win32":
+        return env_dir / "Scripts" / "python.exe"
+    return env_dir / "bin" / "python"
+
+
+def _install_all_wheels(
+    temp_root: Path,
+    wheels: dict[str, Path],
+    python_version: str,
+    base_python: Path,
+) -> Path:
+    env_dir = temp_root / f"all-distributions-py{python_version}"
+    expected_version = tuple(map(int, python_version.split(".")))
+    version_check = f"import sys; assert sys.version_info[:2] == {expected_version!r}"
+    run_gate(
+        "workspace",
+        f"Python {python_version} interpreter",
+        [str(base_python), "-c", version_check],
+        cwd=ROOT,
+    )
+    run_gate(
+        "workspace",
+        f"Python {python_version} clean wheel environment",
+        [str(base_python), "-m", "venv", str(env_dir)],
+        cwd=ROOT,
+    )
+    python = _venv_python(env_dir)
+    run_gate(
+        "workspace",
+        f"install built wheels on Python {python_version}",
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            *[str(wheels[package]) for package, _ in DISTRIBUTIONS],
+        ],
+        cwd=ROOT,
+    )
+    runtime_check = (
+        "from importlib.metadata import version; "
+        "import harnessbridge; "
+        f"names = {tuple(package for package, _ in DISTRIBUTIONS)!r}; "
+        "versions = {name: version(name) for name in names}; "
+        "assert len(set(versions.values())) == 1, versions; "
+        "assert harnessbridge.__version__ == versions['harnessbridge'], "
+        "(harnessbridge.__version__, versions)"
+    )
+    run_gate(
+        "workspace",
+        f"Python {python_version} runtime and metadata version parity",
+        [str(python), "-c", runtime_check],
+        cwd=ROOT,
+    )
+    return env_dir
+
+
+def _provider_dry_runs(temp_root: Path, env_dir: Path, python_version: str) -> None:
+    config_root = temp_root / "release-check-config"
+    profiles_dir = config_root / "profiles"
+    profiles_dir.mkdir(parents=True, exist_ok=True)
+    config_path = config_root / "config.toml"
+    config_path.write_text(
+        'default_harness = "custom"\n\n[default_profile]\ncustom = "release-check"\n',
+        encoding="utf-8",
+    )
+    profile_path = profiles_dir / "release-check.toml"
+    profile_path.write_text(
+        '[harness.custom]\nprofile = "release-check"\n\n'
+        "[harness.custom.profiles.release-check]\n"
+        'command = "hbridge-release-check-fixture"\n'
+        'prompt_mode = "stdin"\n',
+        encoding="utf-8",
+    )
+    hbridge_name = "Scripts/hbridge.exe" if sys.platform == "win32" else "bin/hbridge"
+    hbridge = env_dir / hbridge_name
+    for provider, package in PROVIDER_DISTRIBUTIONS:
+        result = run_gate(
+            package,
+            f"provider dry-run (Python {python_version})",
+            [
+                str(hbridge),
+                "--config-file",
+                str(config_path),
+                provider,
+                "run",
+                "Release readiness smoke check",
+                "--dry-run",
+                "--output",
+                "json",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+        )
+        try:
+            payload = json.loads(result.stdout or "")
+        except json.JSONDecodeError as error:
+            _fail_gate(package, "provider dry-run", f"stdout is not JSON: {error}")
+        if payload.get("kind") != "dry_run":
+            _fail_gate(package, "provider dry-run", f"unexpected payload: {payload}")
+        if payload.get("summary", {}).get("harness") != provider:
+            _fail_gate(
+                package,
+                "provider dry-run",
+                f"unexpected harness in payload: {payload.get('summary')}",
+            )
+
+
+def run_release_check() -> None:
+    for package, directory in DISTRIBUTIONS:
+        if not directory.is_dir():
+            _fail_gate(package, "workspace discovery", f"missing directory {directory}")
+
+    with TemporaryDirectory(prefix="harnessbridge-release-check-") as temporary:
+        temp_root = Path(temporary)
+        build_root = temp_root / "build"
+        build_root.mkdir()
+        _test_distributions()
+        _quality_gates(build_root)
+        artifacts = _build_artifacts(temp_root / "artifacts")
+        wheels = _verify_artifacts(artifacts)
+        run_gate(
+            "workspace",
+            "built-wheel install matrix",
+            [sys.executable, str(ROOT / "scripts" / "verify_install_matrix.py")],
+            cwd=ROOT,
+        )
+        missing_python_versions: list[str] = []
+        for python_version in PYTHON_RELEASE_MATRIX:
+            python_name = f"python{python_version}"
+            base_python = shutil.which(python_name)
+            expected_version = tuple(map(int, python_version.split(".")))
+            if base_python is None and sys.version_info[:2] == expected_version:
+                base_python = sys.executable
+            if base_python is None:
+                missing_python_versions.append(python_name)
+                print(
+                    f"[PENDING] workspace / Python {python_version}: "
+                    f"interpreter {python_name!r} was not found",
+                    flush=True,
+                )
+                continue
+            env_dir = _install_all_wheels(
+                temp_root, wheels, python_version, Path(base_python)
+            )
+            _provider_dry_runs(temp_root, env_dir, python_version)
+        if missing_python_versions:
+            _fail_gate(
+                "workspace",
+                "supported Python wheel installation matrix",
+                f"missing interpreters: {', '.join(missing_python_versions)}",
+            )
+
+
+def main() -> int:
+    try:
+        run_release_check()
+    except ReleaseGateFailure as error:
+        print(str(error), file=sys.stderr, flush=True)
+        return 1
+    print("All local release gates passed. Human publication gates remain pending.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,56 +1,74 @@
-Adapter and plugin development
+Provider plugins and adapters
 ==============================
 
-Third-party harness adapters can be distributed as Python packages and loaded
-through Python entry points.
-
-Entry point group
------------------
-
-Use the ``harnessbridge.adapters`` entry point group. Each entry should resolve
-to one of:
-
-- a harness instance,
-- a harness class (instantiated with no arguments), or
-- a zero-argument factory returning a harness instance.
-
-Minimal package example:
+New provider packages should register through the ``harnessbridge.providers``
+entry-point group. Each entry point must return a ``ProviderPlugin`` from ``harnessbridge.plugins.contracts``.
 
 .. code-block:: toml
 
-   [project.entry-points."harnessbridge.adapters"]
-   my-harness = "my_package.adapters:MyHarness"
+   [project.entry-points."harnessbridge.providers"]
+   my-provider = "my_package.plugin:get_plugin"
 
-Adapter protocol
-----------------
+A minimal plugin factory looks like:
 
-Adapters are expected to implement the :class:`harnessbridge.adapters.base.Harness`
-protocol. In practice, deriving from
-:class:`harnessbridge.adapters.base.BaseHarness` is usually easiest.
+.. code-block:: python
 
-Required behavior includes:
+   from harnessbridge.plugins.contracts import PLUGIN_API_VERSION, ProviderPlugin
+   from my_package.harness import MyHarness
 
-- command construction via ``build_command``,
-- capability reporting via ``capabilities`` and related helpers,
-- event parsing/classification for structured output harnesses.
+   def get_plugin() -> ProviderPlugin:
+       return ProviderPlugin(
+           api_version=PLUGIN_API_VERSION,
+           name="my-provider",
+           harness_factory=MyHarness,
+       )
 
-Command construction rules
---------------------------
+The core also reads the legacy ``harnessbridge.adapters`` entry-point group
+for existing harness adapters. Use ``harnessbridge.providers`` for new
+extensions so they can own provider configuration, sessions, events, and
+lifecycle hooks.
 
-Adapters must return an argv list and must not require shell execution. Prompt text, model names, and user options are data values in argv elements. Do not build commands such as ``"tool --prompt {prompt}"`` and do not rely on shell quoting.
+CLI extensions
+--------------
 
-Opaque orchestrator wrappers
-----------------------------
+Provider packages may register CLI commands through the separate
+``harnessbridge.cli`` entry-point group. Keep this integration optional when
+possible. The CLI distribution does not depend on provider packages, and only
+installed extensions contribute their commands and flags.
 
-An adapter may wrap another orchestrator CLI. In that case harnessbridge treats the orchestrator as an opaque child process. It captures stdout/stderr, status, and optional structured events if the child emits them. It does not manage subagents, worktrees, cost, retries, task IDs, or internal state inside that orchestrator.
+Provider option ownership
+-------------------------
+
+Python callers use the generic ``provider_options`` mapping on runtime APIs or
+:class:`harnessbridge.requests.HarnessRunSpec`. The selected extension validates
+and consumes its own option keys. Do not add provider-name-prefixed keyword
+arguments to core APIs.
+
+.. code-block:: python
+
+   from harnessbridge import HarnessClient
+
+   client = HarnessClient(harness="my-provider")
+   result = client.run("Inspect the project", provider_options={"mode": "safe"})
+
+Implement option validation in the provider's configuration hooks. Keep CLI
+flag names, configuration keys, command construction, and provider-specific
+event/session behavior in the extension that owns them.
 
 Declarative custom harnesses
 ----------------------------
 
-For local CLI agents that do not need a Python plugin, use the built-in custom harness:
+The built-in custom provider reads settings from a selected profile file. For
+example, set the default profile in ``config.toml`` and define the command in
+``profiles/local.toml``:
 
 .. code-block:: toml
 
+   # config.toml
+   [default_profile]
+   custom = "local"
+
+   # profiles/local.toml
    [harness.custom]
    profile = "local-agent"
 
@@ -60,26 +78,20 @@ For local CLI agents that do not need a Python plugin, use the built-in custom h
    prompt_arg = "--prompt"
    model_arg = "--model"
 
-Then run ``hbridge custom run local-agent "fix tests"``. The custom harness still constructs an argv list and never invokes a shell.
+The custom provider builds an argv list and never invokes a shell. Python
+callers may select a configured custom profile with
+``provider_options={"profile": "local-agent"}``.
 
-Capability flags
-----------------
+Capabilities and structured output
+----------------------------------
 
-Capabilities are surfaced through :class:`harnessbridge.HarnessCapabilities`,
-including structured output, session support, completion strategy, and usage
-reporting.
+Providers report structured-output, session, completion, and usage support
+through :class:`harnessbridge.HarnessCapabilities` and their plugin hooks.
+Keep raw provider event parsing and normalization in the owning extension.
 
-Structured output expectations
-------------------------------
+Testing
+-------
 
-If structured output is supported, adapters should emit newline-delimited JSON
-events that parse into dictionaries and can be normalized into runtime events.
-
-Testing template
-----------------
-
-For plugin packages, include tests that:
-
-1. assert entry point discovery resolves your adapter,
-2. verify command construction for representative options,
-3. verify terminal event classification and run status mapping.
+Provider packages should test entry-point discovery, option validation and
+command construction, and provider-specific event/session behavior. Generic
+plugin contracts belong in the core integration tests.

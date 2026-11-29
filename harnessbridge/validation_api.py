@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from harnessbridge.adapters import get_harness
 from harnessbridge.client import HarnessClient
 from harnessbridge.errors import HarnessError
 from harnessbridge.models import PreviewResult
+from harnessbridge.plugins.contracts import ProviderAccessPolicyHooks
+from harnessbridge.plugins.registry import get_plugin
 from harnessbridge.requests import AccessPolicy, HarnessRunSpec
 
 ValidationLevel = Literal["ok", "warn", "error"]
@@ -32,7 +34,7 @@ def validate_spec(spec: HarnessRunSpec) -> SpecValidationResult:
     preview: PreviewResult | None = None
     try:
         harness = get_harness(spec.harness)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         issues.append(
             ValidationIssue(
                 level="error",
@@ -78,33 +80,32 @@ def _access_policy_issues(
 ) -> list[ValidationIssue]:
     if access is None:
         return []
-    issues: list[ValidationIssue] = []
-    if harness not in {"codex", "copilot", "opencode"} and (
+    provider_config = get_plugin(harness).config
+    validator = getattr(provider_config, "validate_access_policy", None)
+    if callable(validator):
+        hooks = cast(ProviderAccessPolicyHooks, provider_config)
+        return [
+            ValidationIssue(
+                level=issue.level,
+                code=issue.code,
+                message=issue.message,
+                field=issue.field,
+            )
+            for issue in hooks.validate_access_policy(access, harness=harness)
+        ]
+    if not (
         access.sandbox is not None
         or access.approval is not None
         or access.network is not None
         or access.allow_urls
         or access.deny_urls
     ):
-        issues.append(
-            ValidationIssue(
-                level="warn",
-                code="access.unsupported",
-                message=(
-                    f"Harness {harness!r} does not map generic access policy fields."
-                ),
-                field="access",
-            )
+        return []
+    return [
+        ValidationIssue(
+            level="warn",
+            code="access.unsupported",
+            message=f"Harness {harness!r} does not map generic access policy fields.",
+            field="access",
         )
-    if harness == "codex" and access.network is not None:
-        issues.append(
-            ValidationIssue(
-                level="warn",
-                code="access.network_unmapped",
-                message=(
-                    "Codex mapping does not currently support explicit network policy."
-                ),
-                field="access.network",
-            )
-        )
-    return issues
+    ]

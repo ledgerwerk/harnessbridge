@@ -14,8 +14,8 @@ A structured request object that can be passed to :meth:`~harnessbridge.HarnessC
 .. note::
 
    ``RunRequest.session`` is reserved for a future generic request protocol.
-   For 0.1.x, use harness-specific resume options such as ``pi_resume`` or
-   ``copilot_resume`` via :meth:`~harnessbridge.HarnessClient.run` or
+   For provider-native session selection, pass extension-defined options in the
+   ``provider_options`` mapping to :meth:`~harnessbridge.HarnessClient.run` or
    :class:`~harnessbridge.Runner`.
 
 ``RunRequest.metadata`` and ``HarnessRunSpec.metadata`` are caller-owned

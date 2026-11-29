@@ -268,9 +268,11 @@ See ``examples/python/basic_run.py``.
             timeout=600,
             disable_extensions=True,
             collect_events=True,
-            pi_provider="openai",
-            pi_thinking="high",
-            pi_tools=("shell",),
+            provider_options={
+                "provider": "openai",
+                "thinking": "high",
+                "tools": ("shell",),
+            },
        )
        result.raise_for_status()
    except HarnessError as exc:
@@ -299,9 +301,11 @@ See ``examples/python/preview_command.py``.
        "Fix failing tests without editing unrelated files.",
        model="gpt-5.1-codex",
        disable_extensions=True,
-       codex_sandbox="workspace-write",
-       codex_add_dirs=("../shared",),
-       codex_config_overrides={"sandbox_policy.network_access": "enabled"},
+       provider_options={
+           "sandbox": "workspace-write",
+           "add_dirs": ("../shared",),
+           "config_overrides": {"sandbox_policy.network_access": "enabled"},
+       },
    )
 
    print(preview.summary_line)

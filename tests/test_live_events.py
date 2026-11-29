@@ -32,8 +32,9 @@ def test_normalize_live_event_maps_session_created() -> None:
     assert normalized.session_title == "rtd:123: fix tests"
 
 
-def test_apply_live_event_tracks_terminal_state() -> None:
-    state = new_live_presentation_state(harness="codex", model="gpt-5")
+def test_apply_live_event_tracks_terminal_state(monkeypatch) -> None:
+    monkeypatch.setattr("harnessbridge.rendering.live_events.iter_plugins", list)
+    state = new_live_presentation_state(harness="fake", model="gpt-5")
     started = normalize_live_event({"type": "turn.started", "message": "running tests"})
     completed = normalize_live_event({"type": "turn.completed", "message": "done"})
     assert started is not None
@@ -47,7 +48,8 @@ def test_apply_live_event_tracks_terminal_state() -> None:
     assert "done" in state.completed_steps[-1]
 
 
-def test_format_live_event_line_includes_label_and_text() -> None:
+def test_format_live_event_line_includes_label_and_text(monkeypatch) -> None:
+    monkeypatch.setattr("harnessbridge.rendering.live_events.iter_plugins", list)
     line = format_live_event_line(
         {"type": "turn.completed", "message": "done"},
     )
@@ -94,21 +96,3 @@ def test_non_pi_deltas_do_not_collapse_by_prefix() -> None:
     apply_live_event(state, second)
 
     assert state.recent_messages == ["run", "run tests"]
-
-
-def test_apply_live_event_tracks_pi_usage_updates() -> None:
-    state = new_live_presentation_state(harness="pi", model="gpt-5-mini")
-    event = normalize_live_event(
-        {
-            "type": "turn_end",
-            "usage": {"input_tokens": 177, "output_tokens": 47},
-        },
-        harness="pi",
-    )
-    assert event is not None
-
-    apply_live_event(state, event)
-
-    assert state.latest_usage is not None
-    assert state.latest_usage.total_tokens == 224
-    assert state.usage_source == "turn_end"

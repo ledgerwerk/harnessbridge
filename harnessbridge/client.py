@@ -103,28 +103,32 @@ class HarnessClient:
     ) -> PreparedNativeCommand:
         prepared_request = request or NativeLaunchRequest()
         runtime_overrides = {**self._spec_runtime_overrides, **overrides}
-        provider_kwargs = {
-            key: value
-            for key, value in runtime_overrides.items()
-            if key
-            not in {
-                "config_profile",
-                "config_file",
-                "disable_extensions",
-                "read_roots",
-                "write_roots",
-                "metadata",
-                "env",
-                "cwd",
-                "model",
-                "agent_name",
-                "variant",
-                "session_mode",
-                "title",
-                "harness",
-                "timeout",
+        provider_options = dict(runtime_overrides.get("provider_options", {}))
+        provider_options.update(
+            {
+                key: value
+                for key, value in runtime_overrides.items()
+                if key
+                not in {
+                    "config_profile",
+                    "config_file",
+                    "disable_extensions",
+                    "read_roots",
+                    "write_roots",
+                    "metadata",
+                    "env",
+                    "cwd",
+                    "model",
+                    "agent_name",
+                    "variant",
+                    "session_mode",
+                    "title",
+                    "harness",
+                    "timeout",
+                    "provider_options",
+                }
             }
-        }
+        )
         title = (
             prepared_request.title
             if prepared_request.title is not None
@@ -150,7 +154,7 @@ class HarnessClient:
             write_roots=runtime_overrides.get("write_roots"),
             extra_args=prepared_request.extra_args,
             command_override=prepared_request.command_override,
-            provider_kwargs=provider_kwargs,
+            provider_options=provider_options,
         )
 
     def launch_interactive(

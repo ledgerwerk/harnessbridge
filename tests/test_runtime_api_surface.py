@@ -219,13 +219,15 @@ def _fresh_runtime_surface() -> dict[str, object]:
             "blocked_modules": sorted(
                 name
                 for name in sys.modules
-                if name == "harnessbridge.workspace_services"
-                or name == "harnessbridge.cli.cli_workspace"
-                or name == "harnessbridge.loop_services"
-                or name == "harnessbridge.ingest_runner"
-                or name == "harnessbridge.ingest_materialize"
-                or name.startswith("harnessbridge.cli.main")
-                or name.startswith("harnessbridge.loops")
+                if name
+                in {
+                    "harnessbridge.workspace_services",
+                    "harnessbridge.cli.cli_workspace",
+                    "harnessbridge.loop_services",
+                    "harnessbridge.ingest_runner",
+                    "harnessbridge.ingest_materialize",
+                }
+                or name.startswith(("harnessbridge.cli.main", "harnessbridge.loops"))
             ),
         }
     finally:
@@ -320,7 +322,7 @@ def test_public_errors_are_importable_from_top_level_package() -> None:
 
 def test_recommended_downstream_import_block_is_valid() -> None:
     namespace: dict[str, object] = {}
-    exec(
+    exec(  # noqa: S102
         (
             "from harnessbridge import (\n"
             "    HarnessClient,\n"
@@ -419,3 +421,39 @@ def test_compat_facades_reexport_without_module_aliasing() -> None:
     )
     assert runtime_supervisor_facade is not supervisor_owner
     assert runtime_supervisor_facade.run_once is supervisor_owner.run_once
+
+
+def test_core_runtime_apis_use_generic_provider_options() -> None:
+    from inspect import signature
+
+    from harnessbridge.config.resolver import resolve_runtime_context
+    from harnessbridge.runtime._internal_supervisor import (
+        build_preview,
+        prepare_run,
+        run_once,
+        run_stream,
+    )
+    from harnessbridge.runtime.native_launch import prepare_native_interactive_command
+    from harnessbridge.runtime.runner import Runner
+
+    legacy_names = {
+        "codex_sandbox",
+        "codex_profile",
+        "opencode_auto_title",
+        "pi_provider",
+        "copilot_permission_preset",
+    }
+    callables = (
+        resolve_runtime_context,
+        prepare_native_interactive_command,
+        build_preview,
+        prepare_run,
+        run_once,
+        run_stream,
+    )
+    for callable_ in callables:
+        parameters = signature(callable_).parameters
+        assert "provider_options" in parameters
+        assert legacy_names.isdisjoint(parameters)
+
+    assert "provider_options" in signature(Runner).parameters
