@@ -96,7 +96,7 @@ def test_readme_public_import_list_matches_all() -> None:
         r"Stable imports for application code:\n\n```python\n"
         r"from harnessbridge import \(\n(?P<body>.*?)\)\n```",
         readme,
-        re.S,
+        re.DOTALL,
     )
     assert match is not None
 

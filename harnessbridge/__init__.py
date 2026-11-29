@@ -57,7 +57,7 @@ from harnessbridge.windows import CodingWindow, WindowResult
 
 __version__ = get_version()
 
-__all__ = [
+__all__ = [  # noqa: RUF022
     "__version__",
     "BenchmarkMatrix",
     "AccessPolicy",

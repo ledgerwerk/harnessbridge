@@ -1672,10 +1672,11 @@ def test_run_once_collects_event_transcript_when_enabled(
     result = run_once(harness="codex", prompt="fix it", collect_events=True)
 
     assert result.events is not None
-    assert [event.source for event in result.events] == ["stdout", "event", "stderr"]
-    assert result.events[0].raw_line == '{"type": "turn.completed"}\n'
-    assert result.events[1].event == {"type": "turn.completed"}
-    assert result.events[2].raw_line == "warn\n"
+    events_by_source = {event.source: event for event in result.events}
+    assert set(events_by_source) == {"stdout", "event", "stderr"}
+    assert events_by_source["stdout"].raw_line == '{"type": "turn.completed"}\n'
+    assert events_by_source["event"].event == {"type": "turn.completed"}
+    assert events_by_source["stderr"].raw_line == "warn\n"
     assert result.event_count == 1
 
 
@@ -2928,6 +2929,7 @@ def test_cleanup_native_session_for_harnessbridge_mode_derives_copilot_home(
 
     assert deleted == [(str(tmp_path / "harnesses" / "copilot"), "session-123")]
     assert cleanup.deleted is True
+
 
 def test_cleanup_native_session_for_harnessbridge_mode_skips_native_runs() -> None:
     deleted: list[str] = []

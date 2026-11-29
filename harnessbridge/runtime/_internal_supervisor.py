@@ -848,6 +848,11 @@ def _execute_run(  # noqa: C901
                 on_stderr_line=emit_stderr,
                 on_event=emit_event,
             )
+
+            def wait_for_capture() -> None:
+                for capture_thread in threads:
+                    capture_thread.join(timeout=resolved_thread_join_timeout_seconds)
+
             try:
                 status, completion_method = yield from _monitor_run_until_completion(
                     process,
@@ -860,6 +865,7 @@ def _execute_run(  # noqa: C901
                     kill_grace_seconds=resolved_kill_grace_seconds,
                     set_runtime_state=set_runtime_state,
                     current_runtime_state=lambda: runtime_state,
+                    wait_for_capture=wait_for_capture,
                 )
                 collected = _collect_execution_data(
                     capture,
@@ -1099,6 +1105,7 @@ def _monitor_run_until_completion(
     kill_grace_seconds: float,
     set_runtime_state: Callable[[_RuntimeState], None],
     current_runtime_state: Callable[[], _RuntimeState],
+    wait_for_capture: Callable[[], None],
 ) -> Generator[RunStreamItem, None, tuple[RunStatus, str]]:
     return (
         yield from _runtime_monitor_run_until_completion(
@@ -1112,6 +1119,7 @@ def _monitor_run_until_completion(
             kill_grace_seconds=kill_grace_seconds,
             set_runtime_state=set_runtime_state,
             current_runtime_state=current_runtime_state,
+            wait_for_capture=wait_for_capture,
             drain_stream_items=_drain_stream_items,
             stop_process_group=_stop_process_group,
             done_file_is_ready=_done_file_is_ready,

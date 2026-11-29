@@ -38,6 +38,7 @@ from harnessbridge.rendering.rich_optional import emit_rich_result
 def _echo(message: str, *, err: bool = False) -> None:
     print(message, file=sys.stderr if err else sys.stdout, flush=True)
 
+
 _ARTIFACT_NOTICE_LABELS = {
     "result file": "result file",
     "final message file": "final message file",
@@ -886,8 +887,6 @@ def _extract_structured_assistant_text(
     return None
 
 
-
-
 def _assistant_message_text(value: object) -> str | None:
     if not isinstance(value, dict):
         return None
@@ -924,13 +923,8 @@ def _append_filtered_chunks(
         if not normalized:
             continue
         plugin = get_plugin(harness)
-        if (
-            plugin.events is not None
-            and plugin.events.append_text_chunk(items, normalized)
+        if plugin.events is not None and plugin.events.append_text_chunk(
+            items, normalized
         ):
             continue
         items.append(normalized)
-
-
-
-

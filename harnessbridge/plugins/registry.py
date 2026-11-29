@@ -50,10 +50,10 @@ def _coerce_legacy_harness(loaded: object) -> Harness:
             "Legacy harness entry point must resolve to a harness instance."
         )
     return cast(Harness, harness)
+
+
 def _fixed_harness_factory(harness: Harness) -> Callable[[], Harness]:
     return lambda: harness
-
-
 
 
 def _load_registry() -> tuple[

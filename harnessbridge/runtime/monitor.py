@@ -48,6 +48,7 @@ def monitor_run_until_completion(
     ],
     stop_process_group: Callable[..., Literal["exit", "sigterm", "sigkill"]],
     done_file_is_ready: Callable[[str], bool],
+    wait_for_capture: Callable[[], None],
 ) -> Generator[RunStreamItem, None, tuple[RunStatus, str]]:
     deadline = time.monotonic() + timeout if timeout is not None else None
 
@@ -59,6 +60,11 @@ def monitor_run_until_completion(
         )
         returncode = process.poll()
         if returncode is not None:
+            wait_for_capture()
+            yield from drain_stream_items(item_queue)
+            terminal_status, terminal_event, terminal_seen_at = (
+                capture.snapshot_terminal_state()
+            )
             if terminal_status is not None and terminal_event is not None:
                 if current_runtime_state() is not RuntimeState.TERMINAL_EVENT_SEEN:
                     set_runtime_state(RuntimeState.TERMINAL_EVENT_SEEN)

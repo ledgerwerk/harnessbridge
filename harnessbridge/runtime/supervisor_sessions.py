@@ -50,4 +50,6 @@ def cleanup_native_session_for_harnessbridge_mode(
             session_mode=session_mode,
         ),
     )
-    return lifecycle_cleanup if isinstance(lifecycle_cleanup, SessionCleanup) else cleanup
+    return (
+        lifecycle_cleanup if isinstance(lifecycle_cleanup, SessionCleanup) else cleanup
+    )

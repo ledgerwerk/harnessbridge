@@ -28,7 +28,7 @@ from harnessbridge.runtime.runner import (
 )
 from harnessbridge.slash_prompts import SlashPromptInvocation
 
-__all__ = [
+__all__ = [  # noqa: RUF022
     "AssistantFrame",
     "CaptureStrategy",
     "SlashPromptInvocation",

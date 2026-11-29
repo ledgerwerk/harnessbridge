@@ -29,8 +29,7 @@ def _imports(source_root: Path) -> set[str]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 imported.update(
-                    alias.name.split(".", maxsplit=1)[0]
-                    for alias in node.names
+                    alias.name.split(".", maxsplit=1)[0] for alias in node.names
                 )
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".", maxsplit=1)[0])
@@ -80,7 +79,6 @@ def test_cli_mounts_registered_extensions_dynamically() -> None:
 
     assert 'entry_points(group="harnessbridge.cli")' in registry
     assert "register_cli_extensions(app)" in root_module
-
 
 
 def test_core_provider_dispatch_uses_registry_lookup() -> None:

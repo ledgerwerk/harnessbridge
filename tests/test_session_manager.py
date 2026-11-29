@@ -15,9 +15,7 @@ def test_session_manager_lists_plugin_sessions(monkeypatch) -> None:
         updated=2,
         directory="/workspace",
     )
-    monkeypatch.setattr(
-        OpenCodeSessionBackend, "list_sessions", lambda self: [session]
-    )
+    monkeypatch.setattr(OpenCodeSessionBackend, "list_sessions", lambda self: [session])
 
     assert SessionManager("opencode").list_sessions() == [
         SessionInfo(

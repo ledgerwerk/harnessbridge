@@ -90,9 +90,7 @@ def has_provider_live_events(
     return False
 
 
-def _provider_string(
-    payload: Mapping[str, object], key: str
-) -> str | None:
+def _provider_string(payload: Mapping[str, object], key: str) -> str | None:
     value = payload.get(key)
     return value if isinstance(value, str) else None
 
@@ -566,8 +564,6 @@ def _find_nested_string(
             if found is not None:
                 return found
     return None
-
-
 
 
 def _tool_has_completed_status(event: RuntimeEventPayload) -> bool:

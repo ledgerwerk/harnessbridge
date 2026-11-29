@@ -40,7 +40,7 @@ def test_provider_registry_sources() -> None:
     }
     assert sources["code"] == "plugin"
     assert sources["codex"] == "plugin"
-    assert sources["copilot"] == "builtin"
+    assert sources["copilot"] == "plugin"
     assert sources["opencode"] == "plugin"
     assert sources["pi"] == "plugin"
 

@@ -19,9 +19,7 @@ def main() -> int:
     final_status: RunStatus | None = None
 
     for item in runner.stream("Run lint and fix the first failure.", timeout=600):
-        if item.kind == "stdout" and item.text:
-            print(item.text, end="")
-        elif item.kind == "stderr" and item.text:
+        if item.kind == "stdout" and item.text or item.kind == "stderr" and item.text:
             print(item.text, end="")
         elif item.kind == "event" and item.event:
             event_type = item.event.get("type") or item.event.get("event")

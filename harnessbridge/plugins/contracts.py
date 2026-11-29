@@ -34,7 +34,6 @@ class ProviderConfigHooks(Protocol):
     ) -> None: ...
 
 
-
 class ProviderEventHooks(Protocol):
     def matches(self, payload: Mapping[str, object]) -> bool: ...
 
@@ -48,8 +47,8 @@ class ProviderEventHooks(Protocol):
 
     def extract_assistant_text(self, payload: Mapping[str, object]) -> str | None: ...
 
-
     def append_text_chunk(self, items: list[str], value: str) -> bool: ...
+
 
 class ProviderSessionBackend(Protocol):
     def list_sessions(self) -> list[object]: ...

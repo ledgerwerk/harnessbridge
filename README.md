@@ -26,11 +26,29 @@ Tools such as Bernstein can use harnessbridge underneath as a process/runtime la
 | Pi         | `hbridge pi run`               | yes               | yes                    | yes         | supports provider/thinking/tools                    |
 | Custom     | `hbridge custom run <profile>` | configurable      | no                     | no          | declarative argv-based wrapper for local CLI agents |
 
+The commands above are provided by independent extensions. Install only the provider distributions you need; the CLI exposes commands and options only for installed extensions.
+
 ## Install
+
+Install the provider-neutral Python API:
 
 ```bash
 pip install harnessbridge
 ```
+
+Install the CLI and Pi commands:
+
+```bash
+pip install harnessbridge-cli harnessbridge-pi
+```
+
+Other provider commands are installed independently. Add the distributions you use:
+
+```bash
+pip install harnessbridge-codex harnessbridge-opencode harnessbridge-copilot harnessbridge-custom
+```
+
+The CLI mounts commands and options only for installed provider extensions. Provider packages can also be used without the CLI when only the Python API is needed.
 
 Optional rich terminal output:
 
@@ -38,16 +56,24 @@ Optional rich terminal output:
 pip install "harnessbridge[rich]"
 ```
 
-Development:
+Development from this repository:
 
 ```bash
 git clone https://github.com/holgern/harnessbridge.git
 cd harnessbridge
-python -m pip install -e ".[dev,rich]"
+python -m pip install -e ".[dev,rich]" \
+  -e ../harnessbridge-cli \
+  -e ../harnessbridge-pi \
+  -e ../harnessbridge-codex \
+  -e ../harnessbridge-opencode \
+  -e ../harnessbridge-copilot \
+  -e ../harnessbridge-custom
 pytest -q
 ```
 
 ## Quick start: Python
+
+This example requires the `harnessbridge-pi` extension in addition to the core package.
 
 ```python
 from harnessbridge import HarnessClient, RunStatus

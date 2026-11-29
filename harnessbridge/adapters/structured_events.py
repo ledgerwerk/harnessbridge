@@ -111,10 +111,6 @@ def _codex_usage(payload: dict[str, Any]) -> TokenUsage | None:
     return usage
 
 
-
-
-
-
 def _usage_is_empty(usage: TokenUsage) -> bool:
     return (
         all(
@@ -145,5 +141,3 @@ def _optional_int(value: object) -> int | None:
     if isinstance(value, int) and value >= 0:
         return value
     return None
-
-

@@ -118,14 +118,6 @@ def _with_common_extensions(
     return replace(extensions, disable_extensions=runtime_config.disable_extensions)
 
 
-
-
-
-
-
-
-
-
 def _resolved_bool(section: dict[str, Any], key: str, default: bool) -> bool:
     value = _optional_bool(section, key)
     return default if value is None else value

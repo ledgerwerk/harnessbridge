@@ -161,7 +161,9 @@ def result_from_dict(data: dict[str, Any]) -> RunResult:
             prompt_preview=data.get("prompt_preview"),
             output_preview=data.get("output_preview"),
             prompt_after_template=data.get("prompt_after_template"),
-            prompt_after_slash_prompt_expansion=data.get("prompt_after_slash_prompt_expansion"),
+            prompt_after_slash_prompt_expansion=data.get(
+                "prompt_after_slash_prompt_expansion"
+            ),
             slash_prompt_invocations=slash_prompt_invocations,
             command_display=data.get("command_display"),
             env_keys_applied=data.get("env_keys_applied"),
