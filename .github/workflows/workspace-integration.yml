@@ -1,0 +1,130 @@
+name: Workspace integration
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a release tag and private-repository token
+        env:
+          WORKSPACE_READ_TOKEN: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::Run workspace integration from the same release tag in all seven repositories."
+            exit 1
+          fi
+          if [ -z "$WORKSPACE_READ_TOKEN" ]; then
+            echo "::error::Configure WORKSPACE_READ_TOKEN with read access to all six private sibling repositories."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-cli
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-cli
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-pi
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-pi
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-codex
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-codex
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-opencode
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-opencode
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-copilot
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-copilot
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ledgerwerk/harnessbridge-custom
+          ref: ${{ github.ref }}
+          path: workspace/harnessbridge-custom
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install core tools and CLI runtime dependencies
+        working-directory: workspace/harnessbridge
+        run: |
+          python -m pip install -e ".[dev,docs]" click typer "prompt-toolkit>=3.0.52"
+          python -m pip install --no-deps \
+            -e ../harnessbridge-cli \
+            -e ../harnessbridge-pi \
+            -e ../harnessbridge-codex \
+            -e ../harnessbridge-opencode \
+            -e ../harnessbridge-copilot \
+            -e ../harnessbridge-custom
+      - name: Run all seven repositories and built-wheel release gates
+        working-directory: workspace/harnessbridge
+        run: python scripts/release_check.py
+      - name: Enumerate installed provider and CLI entry points
+        working-directory: workspace/harnessbridge
+        run: |
+          python - <<'PY'
+          from importlib.metadata import entry_points
+
+          for group in ("harnessbridge.providers", "harnessbridge.cli", "console_scripts"):
+              entries = sorted(entry_points(group=group), key=lambda item: item.name)
+              print(f"{group}: {', '.join(item.name for item in entries)}")
+          providers = {item.name for item in entry_points(group="harnessbridge.providers")}
+          cli = {item.name for item in entry_points(group="harnessbridge.cli")}
+          assert {"pi", "codex", "code", "opencode", "copilot", "custom"} <= providers
+          assert {"pi", "codex", "opencode", "copilot", "custom"} <= cli
+          assert "hbridge" in {item.name for item in entry_points(group="console_scripts")}
+          PY

@@ -150,7 +150,6 @@ def _test_distributions() -> None:
 
 
 def _quality_gates(build_root: Path) -> None:
-    ruff_config = ROOT / ".ruff.toml"
     for package, directory in DISTRIBUTIONS:
         run_gate(
             package,
@@ -161,8 +160,6 @@ def _quality_gates(build_root: Path) -> None:
                 "ruff",
                 "check",
                 "--no-fix",
-                "--config",
-                str(ruff_config),
                 ".",
             ],
             cwd=directory,
@@ -176,8 +173,6 @@ def _quality_gates(build_root: Path) -> None:
                 "ruff",
                 "format",
                 "--check",
-                "--config",
-                str(ruff_config),
                 ".",
             ],
             cwd=directory,
@@ -206,28 +201,61 @@ def _quality_gates(build_root: Path) -> None:
     )
 
 
+def _git_value(package: str, directory: Path, gate: str, *arguments: str) -> str:
+    result = run_gate(
+        package,
+        gate,
+        ["git", *arguments],
+        cwd=directory,
+        capture_output=True,
+    )
+    return (result.stdout or "").strip()
+
+
+def _verify_git_worktree(package: str, directory: Path) -> None:
+    inside_worktree = _git_value(
+        package, directory, "Git worktree", "rev-parse", "--is-inside-work-tree"
+    )
+    if inside_worktree != "true":
+        _fail_gate(package, "Git worktree", "directory is not inside a Git worktree")
+    shallow = _git_value(
+        package, directory, "Git history", "rev-parse", "--is-shallow-repository"
+    )
+    if shallow != "false":
+        _fail_gate(
+            package, "Git history", "shallow checkouts do not provide release history"
+        )
+    head = _git_value(
+        package, directory, "Git history", "rev-parse", "--verify", "HEAD"
+    )
+    if not head:
+        _fail_gate(package, "Git history", "HEAD commit is unavailable")
+    tags = _git_value(package, directory, "Git tags", "tag", "--list")
+    if not tags:
+        _fail_gate(package, "Git tags", "no Git tags are available for SCM versioning")
+    status = _git_value(
+        package,
+        directory,
+        "clean worktree",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+    )
+    if status:
+        _fail_gate(package, "clean worktree", f"worktree has changes:\n{status}")
+    print(f"[PASS] {package} / full Git history and clean worktree", flush=True)
+
+
+def _verify_worktrees() -> None:
+    for package, directory in DISTRIBUTIONS:
+        if not directory.is_dir():
+            _fail_gate(package, "workspace discovery", f"missing directory {directory}")
+        _verify_git_worktree(package, directory)
+
+
 def _build_artifacts(output_root: Path) -> dict[str, list[Path]]:
     artifacts: dict[str, list[Path]] = {}
-    source_root = output_root.parent / "sources"
-    source_root.mkdir(parents=True)
-    ignore = shutil.ignore_patterns(
-        ".git",
-        ".venv",
-        ".ledger",
-        "__pycache__",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-        "build",
-        "dist",
-        "*.egg-info",
-        "*.pyc",
-        "_version.py",
-        ".coverage",
-    )
     for package, directory in DISTRIBUTIONS:
-        source_directory = source_root / package
-        shutil.copytree(directory, source_directory, ignore=ignore)
         package_output = output_root / package
         package_output.mkdir(parents=True)
         run_gate(
@@ -241,9 +269,9 @@ def _build_artifacts(output_root: Path) -> dict[str, list[Path]]:
                 "--sdist",
                 "--outdir",
                 str(package_output),
-                str(source_directory),
+                ".",
             ],
-            cwd=source_directory,
+            cwd=directory,
             capture_output=True,
         )
         package_artifacts = sorted(package_output.iterdir())
@@ -286,6 +314,7 @@ def _wheel_metadata(
 def _verify_wheel_metadata(package: str, wheel_path: Path) -> tuple[set[str], str]:
     from packaging.requirements import Requirement
     from packaging.specifiers import SpecifierSet
+    from packaging.version import InvalidVersion, Version
 
     members, metadata_name, version, requires_python, dependency_texts = (
         _wheel_metadata(wheel_path)
@@ -295,6 +324,14 @@ def _verify_wheel_metadata(package: str, wheel_path: Path) -> tuple[set[str], st
             package,
             "artifact metadata",
             f"wheel metadata names {metadata_name!r}",
+        )
+    try:
+        Version(version)
+    except InvalidVersion as error:
+        _fail_gate(
+            package,
+            "artifact metadata",
+            f"wheel version {version!r} is not PEP 440: {error}",
         )
     if requires_python != ">=3.10":
         _fail_gate(
@@ -345,6 +382,17 @@ def _verify_artifacts(
 
         members, version = _verify_wheel_metadata(package, wheel_path)
         versions[package] = version
+        license_files = [
+            member
+            for member in members
+            if member.endswith(".dist-info/licenses/LICENSE")
+        ]
+        if len(license_files) != 1:
+            _fail_gate(
+                package,
+                "artifact contents",
+                f"expected one bundled license file, found {license_files}",
+            )
 
         with zipfile.ZipFile(wheel_path) as wheel:
             empty_modules = [
@@ -391,20 +439,6 @@ def _verify_artifacts(
                 entry_point_text = wheel.read(entry_points[0]).decode("utf-8")
 
         if package == "harnessbridge":
-            stale_version_files = {
-                member
-                for member in members
-                if member == "harnessbridge/_version.py"
-                or member.endswith(
-                    (".dist-info/scm_version.json", ".dist-info/scm_file_list.json")
-                )
-            }
-            if members & stale_version_files:
-                _fail_gate(
-                    package,
-                    "artifact contents",
-                    f"SCM-generated version files: {sorted(stale_version_files)}",
-                )
             verify_core_wheel_contents(wheel_path)
         else:
             entry_point_parser = configparser.ConfigParser()
@@ -426,9 +460,35 @@ def _verify_artifacts(
                             f"got {actual!r}",
                         )
         with tarfile.open(sdist_path, "r:gz") as archive:
+            archive_members = archive.getmembers()
             source_names = {
-                PurePosixPath(member.name).name for member in archive.getmembers()
+                PurePosixPath(member.name).name for member in archive_members
             }
+            package_info = [
+                member
+                for member in archive_members
+                if PurePosixPath(member.name).name == "PKG-INFO"
+            ]
+            if len(package_info) != 1:
+                _fail_gate(
+                    package,
+                    "sdist metadata",
+                    f"expected one PKG-INFO file, found {len(package_info)}",
+                )
+            metadata_file = archive.extractfile(package_info[0])
+            if metadata_file is None:
+                _fail_gate(package, "sdist metadata", "PKG-INFO is unreadable")
+            source_metadata = Parser().parsestr(metadata_file.read().decode("utf-8"))
+            if (
+                source_metadata.get("Name", "").lower().replace("_", "-") != package
+                or source_metadata.get("Version") != version
+            ):
+                _fail_gate(
+                    package,
+                    "sdist metadata",
+                    f"sdist metadata does not match wheel name/version "
+                    f"{package!r}/{version!r}",
+                )
         if not {"pyproject.toml", "README.md", "LICENSE"} <= source_names:
             _fail_gate(
                 package,
@@ -496,11 +556,14 @@ def _install_all_wheels(
     runtime_check = (
         "from importlib.metadata import version; "
         "import harnessbridge; "
+        "from harnessbridge._version import __version__ as generated_version; "
         f"names = {tuple(package for package, _ in DISTRIBUTIONS)!r}; "
         "versions = {name: version(name) for name in names}; "
         "assert len(set(versions.values())) == 1, versions; "
         "assert harnessbridge.__version__ == versions['harnessbridge'], "
-        "(harnessbridge.__version__, versions)"
+        "(harnessbridge.__version__, versions); "
+        "assert generated_version == harnessbridge.__version__, "
+        "(generated_version, harnessbridge.__version__)"
     )
     run_gate(
         "workspace",
@@ -563,10 +626,7 @@ def _provider_dry_runs(temp_root: Path, env_dir: Path, python_version: str) -> N
 
 
 def run_release_check() -> None:
-    for package, directory in DISTRIBUTIONS:
-        if not directory.is_dir():
-            _fail_gate(package, "workspace discovery", f"missing directory {directory}")
-
+    _verify_worktrees()
     with TemporaryDirectory(prefix="harnessbridge-release-check-") as temporary:
         temp_root = Path(temporary)
         build_root = temp_root / "build"
@@ -574,6 +634,7 @@ def run_release_check() -> None:
         _test_distributions()
         _quality_gates(build_root)
         artifacts = _build_artifacts(temp_root / "artifacts")
+        _verify_worktrees()
         wheels = _verify_artifacts(artifacts)
         run_gate(
             "workspace",
@@ -581,6 +642,7 @@ def run_release_check() -> None:
             [sys.executable, str(ROOT / "scripts" / "verify_install_matrix.py")],
             cwd=ROOT,
         )
+        _verify_worktrees()
         missing_python_versions: list[str] = []
         for python_version in PYTHON_RELEASE_MATRIX:
             python_name = f"python{python_version}"

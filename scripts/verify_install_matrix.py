@@ -5,6 +5,7 @@ import subprocess
 import sys
 import venv
 import zipfile
+from email.parser import Parser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -122,7 +123,7 @@ PROVIDER_COMMAND_NAMES = {"code", "codex", "copilot", "custom", "opencode", "pi"
 
 def build_broken_provider_wheel(wheel_dir: Path) -> Path:
     source_dir = wheel_dir.parent / "broken-provider-source"
-    package_dir = source_dir / "src" / "broken_provider"
+    package_dir = source_dir / "broken_provider"
     package_dir.mkdir(parents=True)
     (source_dir / "pyproject.toml").write_text(
         """[build-system]
@@ -137,7 +138,7 @@ version = "0.0.1"
 broken-fixture = "broken_provider:broken_provider"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
 """,
         encoding="utf-8",
     )
@@ -188,13 +189,45 @@ def verify_core_wheel_contents(wheel_path: Path) -> None:
     with zipfile.ZipFile(wheel_path) as wheel:
         members = set(wheel.namelist())
         assert "harnessbridge/py.typed" in members
+        license_files = [
+            member
+            for member in members
+            if member.endswith(".dist-info/licenses/LICENSE")
+        ]
+        assert len(license_files) == 1, license_files
+        assert "harnessbridge/_version.py" in members, (
+            "generated SCM version module is missing"
+        )
+        metadata_files = [
+            member for member in members if member.endswith(".dist-info/METADATA")
+        ]
+        assert len(metadata_files) == 1, metadata_files
+        metadata = Parser().parsestr(wheel.read(metadata_files[0]).decode("utf-8"))
+        version = metadata.get("Version", "")
+        version_module = ast.parse(
+            wheel.read("harnessbridge/_version.py").decode("utf-8")
+        )
+        generated_version = next(
+            (
+                node.value.value
+                for node in version_module.body
+                if isinstance(node, ast.Assign)
+                and any(
+                    isinstance(target, ast.Name) and target.id == "__version__"
+                    for target in node.targets
+                )
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ),
+            None,
+        )
+        assert generated_version == version, (generated_version, version)
         empty_modules = [
             member
             for member in members
             if member.endswith(".py") and not wheel.read(member).strip()
         ]
         assert not empty_modules, f"Empty Python modules in core wheel: {empty_modules}"
-
         provider_packages = (
             "harnessbridge_pi/",
             "harnessbridge_codex/",

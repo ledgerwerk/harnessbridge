@@ -17,4 +17,4 @@ def test_get_version_falls_back_to_source_version(monkeypatch) -> None:
 
     monkeypatch.setattr(versioning, "pkg_version", missing_distribution)
 
-    assert versioning.get_version() == "0.1.0"
+    assert versioning.get_version() == versioning.SOURCE_VERSION

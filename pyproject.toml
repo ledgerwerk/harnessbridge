@@ -1,16 +1,19 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["harnessbridge*"]
+[tool.hatch.version]
+source = "vcs"
 
-[tool.setuptools.package-data]
-harnessbridge = ["py.typed"]
+[tool.hatch.build.hooks.vcs]
+version-file = "harnessbridge/_version.py"
 
-[tool.setuptools.dynamic]
-version = {attr = "harnessbridge._release_version.__version__"}
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+
+[tool.hatch.build.targets.wheel]
+packages = ["harnessbridge"]
+core-metadata-version = "2.4"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -27,6 +30,7 @@ authors = [{name = "The harnessbridge Authors"}]
 requires-python = ">=3.10"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 keywords = [
     "runtime",
     "cli",
@@ -60,22 +64,16 @@ dynamic = ["version"]
 
 
 [project.urls]
-Repository = "https://github.com/holgern/harnessbridge"
-Issues = "https://github.com/holgern/harnessbridge/issues"
-Changelog = "https://github.com/holgern/harnessbridge/releases"
+Repository = "https://github.com/ledgerwerk/harnessbridge"
+Issues = "https://github.com/ledgerwerk/harnessbridge/issues"
+Changelog = "https://github.com/ledgerwerk/harnessbridge/releases"
 
 [project.optional-dependencies]
 dev = [
-    "click",
-    "prompt-toolkit>=3.0.52",
-    "typer",
     "build",
     "mypy",
     "pytest",
     "ruff",
-    "sphinx",
-    "sphinx-autodoc-typehints",
-    "sphinx-rtd-theme",
     "twine",
 ]
 docs = [

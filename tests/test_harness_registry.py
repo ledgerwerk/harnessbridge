@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
 from harnessbridge.adapters import get_harness, iter_harnesses, supported_harnesses
 from harnessbridge.adapters.base import BaseHarness
 from harnessbridge.plugins.contracts import PLUGIN_API_VERSION, ProviderPlugin
-from harnessbridge.plugins.registry import load_failures
+from harnessbridge.plugins.registry import (
+    get_plugin,
+    iter_harness_registrations,
+    load_failures,
+)
 
 
 class PluginHarness(BaseHarness):
@@ -79,3 +88,64 @@ def test_registry_reports_plugin_load_and_duplicate_failures(monkeypatch) -> Non
     assert "Duplicate provider" in failures["copilot"].message
     assert failures["broken"].error_type == "RuntimeError"
     assert failures["broken"].message == "broken import"
+
+
+def test_registry_preserves_entry_point_metadata_and_defers_factory(
+    monkeypatch,
+) -> None:
+    factory_calls: list[str] = []
+
+    def make_harness() -> PluginHarness:
+        factory_calls.append("called")
+        return PluginHarness()
+
+    plugin = ProviderPlugin(PLUGIN_API_VERSION, "fixture", make_harness)
+    entry_point = DummyEntryPoint("fixture", plugin, "fixture.plugin:get_plugin")
+    entry_point.dist = SimpleNamespace(name="fixture-provider")
+    entries = {
+        "harnessbridge.providers": [entry_point],
+        "harnessbridge.adapters": [],
+    }
+    monkeypatch.setattr(
+        "harnessbridge.plugins.registry._entry_points",
+        lambda group: entries[group],
+    )
+
+    registration = next(
+        item for item in iter_harness_registrations() if item.name == "fixture"
+    )
+    assert registration.entry_point == "fixture.plugin:get_plugin"
+    assert registration.distribution == "fixture-provider"
+    assert factory_calls == []
+
+    assert get_plugin("fixture").harness_factory().name == "plugin"
+    assert factory_calls == ["called"]
+
+
+def test_core_import_does_not_load_provider_entry_points_or_implementations() -> None:
+    code = """
+import importlib.metadata
+import sys
+
+calls = []
+original_entry_points = importlib.metadata.entry_points
+
+def tracked_entry_points(*args, **kwargs):
+    calls.append(None)
+    return original_entry_points(*args, **kwargs)
+
+importlib.metadata.entry_points = tracked_entry_points
+import harnessbridge
+
+assert not calls
+provider_prefixes = (
+    'harnessbridge_pi', 'harnessbridge_codex', 'harnessbridge_opencode',
+    'harnessbridge_copilot', 'harnessbridge_custom',
+)
+assert not any(name.startswith(provider_prefixes) for name in sys.modules)
+"""
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+    )
