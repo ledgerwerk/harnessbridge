@@ -379,7 +379,7 @@ Dry-run output can include resolved environment values and provider settings.
 Redact secrets before sharing logs.
 
 
-Prompts and legacy commands
+Reusable prompts
 ---------------------------
 
 ``hbridge prompts list``
@@ -404,9 +404,6 @@ Prompts and legacy commands
 ``hbridge prompts test NAME [ARGS] ...``
     Test a slash prompt expansion.
 
-``hbridge prompts ...``
-    Compatibility alias for the legacy command surface. ``prompts/`` files still
-    resolve, but ``prompts/`` is the preferred location.
 
 
 CI-friendly final-message output

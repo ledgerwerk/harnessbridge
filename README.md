@@ -1,56 +1,43 @@
 # harnessbridge
 
-`harnessbridge` is the provider-neutral Python runtime for running coding-agent
-harnesses. It builds provider commands, supervises processes, captures output and
-events, and returns typed results. It does not bundle provider implementations
-or the terminal host.
+`harnessbridge` is the provider-neutral Python runtime and extension contract. It
+supervises processes, captures output and events, and returns typed results. It
+does not bundle coding-harness adapters or the `hbridge` terminal application.
 
 ## Package ownership
 
-| Distribution             | Responsibility                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------- |
-| `harnessbridge`          | Core runtime, Python API, configuration, plugin contracts, and provider discovery |
-| `harnessbridge-cli`      | Provider-agnostic `hbridge` terminal host                                         |
-| `harnessbridge-pi`       | Pi provider extension                                                             |
-| `harnessbridge-codex`    | Codex and Code provider extensions                                                |
-| `harnessbridge-opencode` | OpenCode provider extension                                                       |
-| `harnessbridge-copilot`  | GitHub Copilot provider extension                                                 |
-| `harnessbridge-custom`   | Configurable custom-command provider extension                                    |
+| Distribution             | Role                                                                         | Initial release status        |
+| ------------------------ | ---------------------------------------------------------------------------- | ----------------------------- |
+| `harnessbridge`          | Core runtime, Python API, configuration, plugin contract, provider discovery | Initial release target, 0.1.0 |
+| `harnessbridge-cli`      | Provider-neutral `hbridge` terminal host                                     | Planned independent release   |
+| `harnessbridge-pi`       | Pi provider extension                                                        | Planned independent release   |
+| `harnessbridge-codex`    | Codex and Code provider extensions                                           | Planned independent release   |
+| `harnessbridge-opencode` | OpenCode provider extension                                                  | Planned independent release   |
+| `harnessbridge-copilot`  | GitHub Copilot provider extension                                            | Planned independent release   |
+| `harnessbridge-custom`   | Custom-command provider extension                                            | Planned independent release   |
 
-The core works without any provider installed. Install only the extensions you
-need. Provider-specific settings and CLI options belong to their extensions.
+The provider-neutral core can be installed and used without any provider. A
+compatible extension is required only to execute a real coding harness.
+Provider-specific settings and CLI options belong to their extensions.
 
 ## Installation
 
-The Python API and CLI host are separate. To use a provider through Python only,
-install the core and the provider, without a CLI extra:
+The initial release installs only the provider-neutral core:
 
 ```bash
-python -m pip install harnessbridge harnessbridge-pi
+python -m pip install harnessbridge
 ```
 
-To install the generic CLI with Pi commands, install the CLI host and the
-provider's `[cli]` extra:
+This provides the Python API, configuration and plugin contracts, and provider
+discovery. It does not install a provider implementation, external coding
+harness, or the `hbridge` CLI. Installing `harnessbridge` alone does not run a
+real coding harness.
 
-```bash
-python -m pip install harnessbridge-cli 'harnessbridge-pi[cli]'
-hbridge pi run "Run the tests and report failures"
-```
-
-Install several providers together by listing each provider's `[cli]` extra:
-
-```bash
-python -m pip install harnessbridge-cli \
-  'harnessbridge-pi[cli]' \
-  'harnessbridge-codex[cli]' \
-  'harnessbridge-opencode[cli]' \
-  'harnessbridge-copilot[cli]' \
-  'harnessbridge-custom[cli]'
-```
-
-The Codex extension also exposes the `code` harness. Provider packages without
-the `[cli]` extra remain usable through the Python API, but do not install that
-provider's CLI command integration.
+To execute a real coding harness, install a compatible HarnessBridge provider
+extension and its external executable/runtime, then configure the credentials
+and settings required by that provider. Provider and CLI packages are planned
+as independent releases. Provider-specific options and CLI behavior belong to
+their owning extensions.
 
 ## Extension discovery
 
@@ -63,7 +50,18 @@ for installed extensions.
 
 ## Python API
 
-This example requires the Pi extension to be installed:
+The core API can be imported and used to construct requests with no provider
+installed:
+
+```python
+from harnessbridge import RunRequest
+
+request = RunRequest(prompt="Review this repository.")
+print(request.prompt)
+```
+
+Provider execution example. This requires the separately released Pi extension and
+is not part of the core-only install:
 
 ```python
 from harnessbridge import HarnessClient
@@ -146,16 +144,15 @@ version data reports `0.0.0+unknown`; that fallback is not a release version.
 Release artifacts must be built from a full Git checkout with the relevant tags
 available.
 
-## Development and tests
+## Core development and tests
 
-Install the core's development tools, with documentation dependencies available
-as a separate extra:
+Install the core development and documentation tools:
 
 ```bash
 python -m pip install -e ".[dev,docs]"
 ```
 
-The deterministic core suite does not launch provider executables or require
+The core suite does not require extension repositories, provider executables, or
 credentials:
 
 ```bash
@@ -166,42 +163,29 @@ python -m mypy harnessbridge
 python -m sphinx -W -b html docs build/docs
 ```
 
-The `integration` tests require the complete seven-repository workspace. From a
-clean, tagged workspace, run the authoritative cross-package gates with:
+The authoritative first-release gate uses
+`python scripts/release_check.py --scope core`. It requires a clean,
+full-history checkout at the `v0.1.0` tag and Python 3.10 through 3.13. It builds
+and inspects only the core distribution.
+
+Workspace compatibility is a separate optional gate. It needs the extension
+checkouts and validates them against declared compatibility ranges, not a
+synchronized version number:
 
 ```bash
-python scripts/release_check.py
+python scripts/release_check.py --scope workspace
 ```
 
-That checker runs core and extension tests, quality gates, builds and inspects
-all seven distributions, tests wheel installs in clean environments, and checks
-provider isolation and synchronized versions. Tests that require real provider
-executables, credentials, or network access are separate opt-in checks and are
-not part of normal core CI.
-
-For local development against sibling checkouts, place all seven repositories
-next to one another as described in [the release guide](docs/release.rst). If
-their development versions do not satisfy published dependency constraints,
-install the core and third-party CLI dependencies first, then install the
-sibling packages without resolving their external package dependencies:
-
-```bash
-python -m pip install -e ".[dev,docs]" click typer "prompt-toolkit>=3.0.52"
-python -m pip install --no-deps \
-  -e ../harnessbridge-cli \
-  -e ../harnessbridge-pi \
-  -e ../harnessbridge-codex \
-  -e ../harnessbridge-opencode \
-  -e ../harnessbridge-copilot \
-  -e ../harnessbridge-custom
-```
+See [the release guide](docs/release.rst) for workspace setup and operational
+release requirements.
 
 ## Releases
 
-The first split release uses one synchronized version across all seven
-distributions. Publish in dependency order: core, CLI host, then provider
-extensions. See [the release guide](docs/release.rst) for tag, workspace,
-artifact, and publication gates.
+The initial public release targets the provider-neutral `harnessbridge` core at
+version 0.1.0. The CLI host and provider extensions are planned as independent
+releases, and their repositories are not required to release or certify the
+core. See [the release guide](docs/release.rst) for the core and workspace
+release lanes.
 
 ## License
 

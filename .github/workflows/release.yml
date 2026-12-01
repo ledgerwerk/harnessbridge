@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - "v0.1.0"
 
 permissions:
   contents: read
@@ -16,6 +16,15 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -37,13 +46,8 @@ jobs:
               harnessbridge.__version__, expected
           )
           PY
-      - name: Run release quality gates
-        run: |
-          python -m ruff check --no-fix .
-          python -m ruff format --check .
-          python -m pytest -q -m core
-          python -m mypy harnessbridge
-          python -m sphinx -W -b html docs build/docs
+      - name: Run authoritative core release gate
+        run: python scripts/release_check.py --scope core
       - name: Build distributions
         run: python -m build
       - name: Check distributions

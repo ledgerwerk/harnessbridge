@@ -5,8 +5,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from harnessbridge.adapters import get_harness, iter_harnesses, supported_harnesses
 from harnessbridge.adapters.base import BaseHarness
+from harnessbridge.errors import UnsupportedHarnessError
 from harnessbridge.plugins.contracts import PLUGIN_API_VERSION, ProviderPlugin
 from harnessbridge.plugins.registry import (
     get_plugin,
@@ -19,7 +22,7 @@ class PluginHarness(BaseHarness):
     name = "plugin"
     executable = "plugin"
 
-    def build_command(self, prompt: str, **kwargs) -> list[str]:
+    def build_command(self, prompt: str, **kwargs: object) -> list[str]:
         del kwargs
         return [self.executable, prompt]
 
@@ -52,8 +55,7 @@ def test_registry_discovers_provider_and_legacy_entry_points(monkeypatch) -> Non
         ],
     }
     monkeypatch.setattr(
-        "harnessbridge.plugins.registry._entry_points",
-        lambda group: entries[group],
+        "harnessbridge.plugins.registry._entry_points", lambda group: entries[group]
     )
 
     registrations = {
@@ -67,27 +69,39 @@ def test_registry_discovers_provider_and_legacy_entry_points(monkeypatch) -> Non
     assert supported_harnesses() == tuple(sorted(registrations))
 
 
-def test_registry_reports_plugin_load_and_duplicate_failures(monkeypatch) -> None:
+def test_registry_reports_broken_duplicate_and_incompatible_plugins(
+    monkeypatch,
+) -> None:
     duplicate = ProviderPlugin(PLUGIN_API_VERSION, "copilot", PluginHarness)
+    incompatible = ProviderPlugin(
+        PLUGIN_API_VERSION + 1, "wrong-version", PluginHarness
+    )
     entries = {
         "harnessbridge.providers": [
             DummyEntryPoint("copilot", lambda: duplicate),
             DummyEntryPoint("copilot", lambda: duplicate),
+            DummyEntryPoint("wrong-version", lambda: incompatible),
             DummyEntryPoint("broken", RuntimeError("broken import")),
         ],
         "harnessbridge.adapters": [],
     }
     monkeypatch.setattr(
-        "harnessbridge.plugins.registry._entry_points",
-        lambda group: entries[group],
+        "harnessbridge.plugins.registry._entry_points", lambda group: entries[group]
     )
 
     failures = {failure.name: failure for failure in load_failures()}
 
     assert failures["copilot"].error_type == "ValueError"
     assert "Duplicate provider" in failures["copilot"].message
+    assert failures["wrong-version"].error_type == "ValueError"
+    assert "API version 2 is incompatible" in failures["wrong-version"].message
     assert failures["broken"].error_type == "RuntimeError"
     assert failures["broken"].message == "broken import"
+
+
+def test_unknown_provider_reports_installed_provider_names() -> None:
+    with pytest.raises(UnsupportedHarnessError, match="Unsupported harness 'missing'"):
+        get_harness("missing")
 
 
 def test_registry_preserves_entry_point_metadata_and_defers_factory(
@@ -107,8 +121,7 @@ def test_registry_preserves_entry_point_metadata_and_defers_factory(
         "harnessbridge.adapters": [],
     }
     monkeypatch.setattr(
-        "harnessbridge.plugins.registry._entry_points",
-        lambda group: entries[group],
+        "harnessbridge.plugins.registry._entry_points", lambda group: entries[group]
     )
 
     registration = next(

@@ -1,222 +1,91 @@
 Configuration
 =============
 
-harnessbridge uses a TOML config file for stable defaults. Create one with:
+HarnessBridge core owns generic TOML loading, configuration precedence, shared
+runtime options, and the session ledger settings. The core does not include
+providers or the ``hbridge`` CLI. Provider-specific keys, executable
+requirements, sessions, and CLI switches are owned by the corresponding
+provider extension.
 
-.. code-block:: bash
-
-   hbridge config init
-
-This creates a config root with ``config.toml`` and example
-``profiles/*.toml`` files.
-
-
-Config file location
+Configuration files
 --------------------
 
-harnessbridge looks for config in this order:
+The default configuration file is ``~/.harnessbridge/config.toml``. Set
+``HARNESSBRIDGE_HOME`` to change the global config root. A project may provide
+``.harnessbridge/config.toml``; an explicit config path takes precedence over
+both. When multiple files are discovered, later project and explicit layers
+override earlier global values.
 
-1. ``--config-file`` CLI option
-2. ``HARNESSBRIDGE_HOME/config.toml``
-3. ``./.harnessbridge/config.toml``
-4. ``~/.harnessbridge/config.toml``
+Profile files are stored under ``profiles/`` in the config root. The optional
+``[default_profile]`` table maps harness names to profile names. Harness names
+are supplied by installed extensions, not built into the core.
 
-The global home defaults to ``~/.harnessbridge`` and can be overridden with
-``HARNESSBRIDGE_HOME``.
-
-
-Example configuration
----------------------
+Example root ``config.toml``:
 
 .. code-block:: toml
 
-   # config.toml
-   default_harness = "opencode"
+   default_harness = "example-provider"
+
+   [default_profile]
+   example-provider = "review"
 
    [session_ledger]
+   enabled = true
    store_prompts = false
 
-    [default_profile]
-    opencode = "readonly"
-    copilot = "readonly"
-    code = "review"
-    codex = "review"
-    pi = "readonly"
-    custom = "local"
+Example ``profiles/review.toml`` with shared runtime settings:
 
-   # profiles/readonly.toml
-   [harness.opencode]
-   model = "github-copilot/gpt-5-mini"
+.. code-block:: toml
+
+   [harness.example-provider]
+   model = "example-model"
    timeout = 300
-   auto_title = true
-   title_prefix = "rtd"
-   disable_autocompact = true
+   session_mode = "native"
+   disable_extensions = true
 
-   # profiles/readonly.toml
-   [harness.copilot]
-   permission_preset = "allow-all-tools"
-   add_dirs = ["../shared"]
+The ``example-provider`` name is illustrative. A matching provider extension
+must be installed to resolve and execute runs for it.
 
-   # profiles/readonly.toml
-   [harness.pi]
-   provider = "openai"
-   tools = ["shell", "web"]
-   session_mode = "harnessbridge"
+Shared profile settings
+-----------------------
 
-   # profiles/local.toml
-   [harness.custom]
-   profile = "local-agent"
+The core recognizes common settings under ``[harness.<name>]``:
 
-   [harness.custom.profiles.local-agent]
-   command = "my-agent"
-   args = ["run"]
-   prompt_arg = "--prompt"
+* ``model``, ``agent_name``, and ``variant`` select runtime behavior when the
+  provider supports them.
+* ``cwd``, ``done_file``, and ``prompt_template_file`` control run paths and
+  prompt preparation.
+* ``timeout``, ``poll_interval_seconds``, ``terminate_grace_seconds``,
+  ``kill_grace_seconds``, and ``thread_join_timeout_seconds`` control run
+  supervision.
+* ``capture_strategy``, ``max_stdout_bytes``, ``max_stderr_bytes``, and
+  ``max_combined_output_bytes`` control captured output.
+* ``collect_events``, ``disable_extensions``, and ``json`` control shared
+  runtime behavior where supported.
+* ``session_mode`` selects ``harnessbridge``-owned or ``native`` session
+  behavior.
+* ``env``, ``env_policy``, ``pass_env``, and ``unset_env`` configure the child
+  process environment.
 
-Top-level options
------------------
+An installed provider extension may define additional keys for its own
+``[harness.<name>]`` section. Its ``ProviderConfigHooks`` implementation owns
+validation and resolution of those keys. Consult that extension's documentation
+for its settings; this page does not define provider-specific configuration.
 
-``default_harness``
-    Default harness to use when no CLI/API harness override is provided.
+Precedence and validation
+-------------------------
 
-``[default_profile]``
-    Mapping from harness name to the default profile name loaded from
-    ``profiles/<name>.toml`` for that harness.
+Explicit API or CLI values take precedence over the selected profile, which in
+turn takes precedence over core defaults. ``default_harness`` is used only when
+no harness is selected explicitly. Provider-specific options are validated by
+the selected extension; options for another provider are not silently applied.
 
-Root ``config.toml`` intentionally does not accept run-affecting
-``[harness.<name>]`` sections. Put harness-scoped runtime and provider settings
-in profile files instead.
+The core validates the shared configuration schema and delegates provider-owned
+settings to the selected extension. Provider extensions should implement
+``ProviderConfigHooks`` from ``harnessbridge.plugins.contracts`` and keep their
+configuration models and operational details in the extension package. The
+extension import contract is documented in ``docs/extending/adapters.rst``.
 
-``[session_ledger]``
-    Global harnessbridge-owned session ledger settings. Supported keys are
-    ``enabled``, ``store_prompts``, and ``store_assistant_text``. Harnessbridge
-    writes the generic JSONL session ledger under ``~/.harnessbridge/sessions``.
-    Usage rows are written only for harnessbridge-owned runs; native runs may
-    still write session, message, and result rows, but token usage is
-    intentionally omitted because the native harness session remains the source
-    of truth.
-
-
-Profile file key reference
---------------------------
-
-Common keys supported under ``[harness.<name>]`` inside profile files:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Key
-     - Description
-   * - ``model``
-     - Harness model identifier.
-   * - ``agent_name``
-     - Agent profile/name selector when supported.
-   * - ``variant``
-     - Variant preset for the selected harness.
-   * - ``cwd``
-     - Working directory override for execution.
-   * - ``done_file``
-     - Completion marker file path.
-   * - ``prompt_template_file``
-     - Prompt template to apply before execution.
-   * - ``timeout``
-     - Run timeout in seconds.
-   * - ``poll_interval_seconds``
-     - Polling interval while monitoring a run.
-   * - ``terminate_grace_seconds``
-     - Grace period after SIGTERM before escalation.
-   * - ``kill_grace_seconds``
-     - Grace period after SIGKILL request.
-   * - ``thread_join_timeout_seconds``
-     - Timeout for watcher thread joins.
-   * - ``capture_strategy``
-     - Output capture mode (``full``, ``tail``, ``off``).
-   * - ``max_stdout_bytes``
-     - Maximum captured stdout bytes.
-   * - ``max_stderr_bytes``
-     - Maximum captured stderr bytes.
-   * - ``max_combined_output_bytes``
-     - Combined output capture limit.
-   * - ``collect_events``
-     - Enable structured event collection.
-   * - ``disable_extensions``
-     - Disable external extension/plugin discovery.
-   * - ``json``
-     - Prefer JSON output mode in CLI.
-   * - ``session_mode``
-     - ``harnessbridge`` or ``native``.
-   * - ``env``
-     - Additional environment variables for child processes.
-   * - ``env_policy``
-     - Child environment policy: ``inherit`` (default), ``clean``, or ``allowlist``.
-   * - ``pass_env``
-     - Environment keys retained when using ``clean`` or ``allowlist``.
-   * - ``unset_env``
-     - Environment keys removed after synthesized and explicit env values are applied.
-
-Provider-specific keys:
-
-   ``[harness.code]``
-   Same keys as ``[harness.codex]``: ``sandbox``, ``profile``, ``add_dirs``,
-   ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
-
-   ``[harness.codex]``
-   ``sandbox``, ``profile``, ``add_dirs``,
-   ``config_overrides``, ``dangerously_bypass_approvals_and_sandbox``.
-
-``[harness.copilot]``
-   ``permission_preset``, ``add_dirs``, ``allow_all_paths``,
-   ``allow_tools``, ``deny_tools``, ``allow_urls``, ``deny_urls``,
-   ``allow_all_urls``, ``continue_last``, ``resume``.
-
-``[harness.opencode]``
-   ``auto_title``, ``title_prefix``, ``disable_prune``,
-   ``disable_autocompact``, ``disable_claude_code_skills``,
-   ``disable_default_plugins``, ``permission_json``.
-
-   ``[harness.pi]``
-   ``provider``, ``thinking``, ``tools``, ``no_tools``,
-   ``session_dir``, ``continue_last``, ``resume``, ``offline``.
-
-Use the common ``session_mode`` key for harnessbridge-owned versus native
-session behavior. ``no_session`` is intentionally not a config key.
-
-Provider examples
------------------
-
-.. code-block:: bash
-
-    # Codex: config profile + provider profile + extra read roots
-    hbridge codex run --profile review --sandbox workspace-write --codex-profile default --add-dir ../shared "Fix tests"
-
-    # Every Code: same Codex-family runtime options with the code executable
-    hbridge code run --profile review --sandbox workspace-write --code-profile default --add-dir ../shared "Fix tests"
-
-   # Pi: provider and reasoning/tool controls
-   hbridge pi run --provider openai --thinking high --tool shell "Refactor parser"
-
-   # Copilot: permission preset and scoped allowances
-   hbridge copilot run --permission-preset allow-all-tools --allow-url github.com "Update docs"
-
-   # OpenCode: title and plugin controls
-   hbridge opencode run --auto-title --title-prefix hb --disable-default-plugins "Run lint"
-
-
-Inspecting resolved config
---------------------------
-
-.. code-block:: bash
-
-   # Show the fully resolved config
-   hbridge config show
-
-   # Trace where each value came from
-   hbridge config trace
-
-   # Explain a specific value
-   hbridge config why model
-
-   # List discovered config profiles
-   hbridge config profiles
-
-   # Print a full example config
-   hbridge config example
+The optional CLI host may provide commands for initializing, inspecting, or
+tracing configuration. Those commands belong to the separate CLI distribution,
+not the core package.

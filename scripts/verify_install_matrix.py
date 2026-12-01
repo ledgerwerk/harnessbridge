@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import argparse
 import ast
+import re
 import subprocess
 import sys
 import venv
@@ -10,15 +12,33 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-DISTRIBUTIONS = {
-    "core": ("harnessbridge", ROOT),
-    "cli": ("harnessbridge-cli", ROOT.parent / "harnessbridge-cli"),
-    "pi": ("harnessbridge-pi", ROOT.parent / "harnessbridge-pi"),
-    "codex": ("harnessbridge-codex", ROOT.parent / "harnessbridge-codex"),
-    "opencode": ("harnessbridge-opencode", ROOT.parent / "harnessbridge-opencode"),
-    "copilot": ("harnessbridge-copilot", ROOT.parent / "harnessbridge-copilot"),
-    "custom": ("harnessbridge-custom", ROOT.parent / "harnessbridge-custom"),
-}
+CORE_DISTRIBUTION = ("harnessbridge", ROOT)
+WORKSPACE_PACKAGE_NAMES = (
+    ("cli", "harnessbridge-cli"),
+    ("pi", "harnessbridge-pi"),
+    ("codex", "harnessbridge-codex"),
+    ("opencode", "harnessbridge-opencode"),
+    ("copilot", "harnessbridge-copilot"),
+    ("custom", "harnessbridge-custom"),
+)
+
+
+def _distributions_for_scope(scope: str) -> dict[str, tuple[str, Path]]:
+    if scope == "core":
+        return {"core": CORE_DISTRIBUTION}
+    if scope == "workspace":
+        return {
+            "core": CORE_DISTRIBUTION,
+            **{
+                key: (distribution, ROOT.parent / distribution)
+                for key, distribution in WORKSPACE_PACKAGE_NAMES
+            },
+        }
+    raise ValueError(
+        f"unknown install-matrix scope {scope!r}; expected 'core' or 'workspace'"
+    )
+
+
 MATRIX = (
     ("core-only", ("core",), ()),
     ("core-pi", ("core", "pi"), ("pi",)),
@@ -162,9 +182,9 @@ where = ["."]
     return next(wheel_dir.glob("harnessbridge_broken_provider_fixture-*.whl"))
 
 
-def build_wheels(wheel_dir: Path) -> dict[str, Path]:
+def build_wheels(wheel_dir: Path, scope: str) -> dict[str, Path]:
     wheels: dict[str, Path] = {}
-    for key, (distribution, source_dir) in DISTRIBUTIONS.items():
+    for key, (distribution, source_dir) in _distributions_for_scope(scope).items():
         subprocess.run(
             [
                 sys.executable,
@@ -181,7 +201,8 @@ def build_wheels(wheel_dir: Path) -> dict[str, Path]:
         wheels[key] = next(
             path for path in wheel_dir.glob("*.whl") if path.name.startswith(prefix)
         )
-    wheels["broken"] = build_broken_provider_wheel(wheel_dir)
+    if scope == "workspace":
+        wheels["broken"] = build_broken_provider_wheel(wheel_dir)
     return wheels
 
 
@@ -203,6 +224,33 @@ def verify_core_wheel_contents(wheel_path: Path) -> None:
         ]
         assert len(metadata_files) == 1, metadata_files
         metadata = Parser().parsestr(wheel.read(metadata_files[0]).decode("utf-8"))
+        assert metadata.get("Name", "").lower().replace("_", "-") == "harnessbridge"
+        assert metadata.get("Requires-Python") == ">=3.10"
+        cli_packages = [
+            member for member in members if member.startswith("harnessbridge_cli/")
+        ]
+        assert not cli_packages, (
+            f"CLI implementation leaked into core wheel: {cli_packages}"
+        )
+        entry_point_files = [
+            member
+            for member in members
+            if member.endswith(".dist-info/entry_points.txt")
+        ]
+        for entry_point_file in entry_point_files:
+            entry_points = wheel.read(entry_point_file).decode("utf-8").lower()
+            assert "harnessbridge_cli" not in entry_points
+            assert "hbridge" not in entry_points
+        for requirement in metadata.get_all("Requires-Dist", []) or []:
+            dependency = requirement.split(";", 1)[0].strip()
+            name = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", dependency)
+            assert name is not None, requirement
+            normalized_name = re.sub(r"[-_.]+", "-", name.group(0)).lower()
+            assert normalized_name not in {
+                "click",
+                "typer",
+                "prompt-toolkit",
+            }, requirement
         version = metadata.get("Version", "")
         version_module = ast.parse(
             wheel.read("harnessbridge/_version.py").decode("utf-8")
@@ -288,13 +336,14 @@ def verify_case(
     subprocess.run(
         [str(python), "-m", "pip", "install", "--quiet", *selected_wheels],
         check=True,
+        cwd=temp_root,
     )
     provider_check = (
         "from harnessbridge.plugins.registry import installed_harnesses; "
         f"assert tuple(sorted(installed_harnesses())) == "
         f"{tuple(sorted(expected_providers))!r}"
     )
-    subprocess.run([str(python), "-c", provider_check], check=True)
+    subprocess.run([str(python), "-c", provider_check], check=True, cwd=temp_root)
 
     if "broken" in package_keys:
         failure_check = (
@@ -306,22 +355,48 @@ def verify_case(
             "assert failure.error_type == 'RuntimeError'; "
             "assert 'fixture provider factory failed' in failure.message"
         )
-        subprocess.run([str(python), "-c", failure_check], check=True)
+        subprocess.run([str(python), "-c", failure_check], check=True, cwd=temp_root)
     if name == "core-only":
         api_check = (
-            "import sys, harnessbridge; "
+            "import importlib.util, sys, harnessbridge; "
             "from harnessbridge import HarnessClient, Runner, RunRequest, RunResult, "
             "PreviewResult, RunStreamItem, RunStatus; "
-            "assert 'harnessbridge_custom' not in sys.modules; "
-            "assert 'typer' not in sys.modules"
+            "from harnessbridge.plugins.registry import installed_harnesses; "
+            "assert tuple(installed_harnesses()) == (); "
+            "assert not {'click', 'typer', 'prompt_toolkit'} & sys.modules.keys(), "
+            "sys.modules.keys(); "
+            "provider_modules = ('harnessbridge_cli', 'harnessbridge_pi', "
+            "'harnessbridge_codex', 'harnessbridge_opencode', "
+            "'harnessbridge_copilot', 'harnessbridge_custom'); "
+            "assert all(importlib.util.find_spec(name) is None "
+            "for name in provider_modules), "
+            "provider_modules; "
+            "assert not any(name.startswith('harnessbridge_') for name in sys.modules "
+            "if name != 'harnessbridge'); "
+            "from importlib.metadata import version; "
+            "from harnessbridge._version import __version__; "
+            "assert __version__ == version('harnessbridge')"
         )
-        subprocess.run([str(python), "-c", api_check], check=True)
+        subprocess.run([str(python), "-c", api_check], check=True, cwd=temp_root)
+
+        for example_path in sorted((ROOT / "examples" / "core").glob("*.py")):
+            subprocess.run(
+                [str(python), "-I", str(example_path)],
+                check=True,
+                cwd=temp_root,
+            )
 
     if "cli" not in package_keys:
         return
 
     hbridge = python.parent / ("hbridge.exe" if sys.platform == "win32" else "hbridge")
-    subprocess.run([str(hbridge), "--help"], check=True, capture_output=True, text=True)
+    subprocess.run(
+        [str(hbridge), "--help"],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=temp_root,
+    )
     root_check = (
         "from typer.main import get_command; "
         "from harnessbridge_cli.main import app; "
@@ -333,7 +408,7 @@ def verify_case(
         "(provider_names & commands, expected); "
         "assert generic <= commands, (generic, commands)"
     )
-    subprocess.run([str(python), "-c", root_check], check=True)
+    subprocess.run([str(python), "-c", root_check], check=True, cwd=temp_root)
     if name == "core-cli-all":
         cli_providers = tuple(PROVIDER_ONLY_FLAGS)
     elif name.startswith("core-cli-"):
@@ -349,6 +424,7 @@ def verify_case(
             check=True,
             capture_output=True,
             text=True,
+            cwd=temp_root,
         )
         expected_flags = set(PROVIDER_ONLY_FLAGS[provider])
         foreign_flags = tuple(
@@ -370,18 +446,33 @@ def verify_case(
             "assert expected <= options, (expected, options); "
             "assert foreign.isdisjoint(options), (foreign, options)"
         )
-        subprocess.run([str(python), "-c", option_check], check=True)
+        subprocess.run([str(python), "-c", option_check], check=True, cwd=temp_root)
 
 
-def main() -> None:
-    with TemporaryDirectory(prefix="harnessbridge-install-matrix-") as temp:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify wheel installation scenarios.")
+    parser.add_argument(
+        "--scope",
+        choices=("core", "workspace"),
+        required=True,
+        help="installation matrix to run",
+    )
+    arguments = parser.parse_args(argv)
+    with TemporaryDirectory(
+        prefix=f"harnessbridge-{arguments.scope}-install-matrix-"
+    ) as temp:
         temp_root = Path(temp)
         wheel_dir = temp_root / "wheels"
         wheel_dir.mkdir()
-        wheels = build_wheels(wheel_dir)
+        wheels = build_wheels(wheel_dir, arguments.scope)
         verify_core_wheel_contents(wheels["core"])
         print("passed core wheel contents")
-        for name, package_keys, expected_providers in MATRIX:
+        cases = (
+            MATRIX
+            if arguments.scope == "workspace"
+            else (("core-only", ("core",), ()),)
+        )
+        for name, package_keys, expected_providers in cases:
             verify_case(
                 temp_root,
                 wheels,
@@ -390,7 +481,8 @@ def main() -> None:
                 expected_providers,
             )
             print(f"passed {name}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

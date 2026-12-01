@@ -36,6 +36,8 @@ jobs:
         run: python -m ruff format --check .
       - name: Core tests
         run: python -m pytest -q -m core
+      - name: Core-only built-wheel smoke
+        run: python scripts/verify_install_matrix.py --scope core
       - name: Type check
         run: python -m mypy harnessbridge
       - name: Build documentation

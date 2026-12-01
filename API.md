@@ -105,6 +105,14 @@ Stable top-level symbols:
 | `SetupProfile`               | dataclass        | Benchmark setup descriptor.                                                           |
 | `CodingWindow`               | context helper   | Bounded repeated-run helper.                                                          |
 | `WindowResult`               | dataclass        | Result summary for a `CodingWindow`.                                                  |
+| `AccessPolicy`               | dataclass        | Generic sandbox, approval, network, path, and URL policy attached to a run spec.      |
+| `OrchestrationCategory`      | literal alias    | Provider-neutral event categories emitted from stream items.                          |
+| `OrchestrationEvent`         | dataclass        | Provider-neutral representation of stream output for UIs and orchestrators.           |
+| `OrchestratorContext`        | dataclass        | Caller metadata, default title, and stable session context helper.                    |
+| `NativeLaunchRequest`        | dataclass        | Messages, metadata, extra args, and terminal options for native interactive runs.     |
+| `validate_spec`              | function         | Validate a run specification and attempt a non-launching preview.                     |
+| `ValidationIssue`            | dataclass        | One warning or error produced while validating a run specification.                   |
+| `SpecValidationResult`       | dataclass        | Validation outcome, issues, and optional preview.                                     |
 
 ## 2. Runtime Contract Module
 
@@ -139,12 +147,15 @@ from harnessbridge.runtime.contracts import (
 
 Normal application code should prefer top-level imports.
 
+First-party extension imports have a separate, bounded `0.1.x` contract. See `docs/extending/adapters.rst` for the supported module list. Modules not on that list are not covered by the extension compatibility promise.
+
 The following are not stable import contracts:
 
 - `harnessbridge.runtime._internal_*`
 - `harnessbridge.cli.*`
-- `harnessbridge.config.*`, unless a separate config API contract is created
-- `harnessbridge.rendering.*`, except through documented CLI output behavior
+- `harnessbridge.adapters.*` except `harnessbridge.adapters` and `harnessbridge.adapters.base` as listed in the extension contract
+- `harnessbridge.config.*` except modules listed in the extension contract
+- `harnessbridge.rendering.*` except modules listed in the extension contract and documented CLI output behavior
 - provider implementation internals (use the installed extension and its `provider_options` contract)
 - provider session/event implementation modules
 

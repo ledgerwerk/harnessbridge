@@ -46,7 +46,6 @@ dependencies = [
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS :: MacOS X",
@@ -78,7 +77,6 @@ dev = [
 ]
 docs = [
     "sphinx",
-    "sphinx-autodoc-typehints",
     "sphinx-rtd-theme",
 ]
 rich = [

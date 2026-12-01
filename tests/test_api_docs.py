@@ -79,6 +79,44 @@ def test_api_docs_include_spec_and_metadata_contracts() -> None:
     assert "to_prompt_completion_dict()" in api_md
 
 
+def _top_level_public_exports() -> set[str]:
+    init_tree = ast.parse(Path("harnessbridge/__init__.py").read_text(encoding="utf-8"))
+    exported: list[str] | None = None
+    for node in init_tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id == "__all__":
+                exported = ast.literal_eval(node.value)
+    assert exported is not None
+    return set(exported) - {"__version__"}
+
+
+def test_top_level_exports_are_classified_in_api_and_sphinx_reference() -> None:
+    exported = _top_level_public_exports()
+
+    api_md = Path("API.md").read_text(encoding="utf-8")
+    markdown_inventory = api_md.split("Stable top-level symbols:", 1)[1]
+    markdown_inventory = markdown_inventory.lstrip("\n").split("\n\n", 1)[0]
+    markdown_symbols = re.findall(
+        r"^\|\s*`([^`]+)`\s*\|", markdown_inventory, re.MULTILINE
+    )
+
+    sphinx_index = Path("docs/api/index.rst").read_text(encoding="utf-8")
+    sphinx_symbols = re.findall(r"^\s+\* - ``([^`]+)``\s*$", sphinx_index, re.MULTILINE)
+
+    for label, symbols in (
+        ("API.md", markdown_symbols),
+        ("Sphinx API reference", sphinx_symbols),
+    ):
+        assert len(symbols) == len(set(symbols)), f"duplicate {label} exports"
+        assert set(symbols) == exported, (
+            f"{label} export mismatch: "
+            f"missing={sorted(exported - set(symbols))}, "
+            f"extra={sorted(set(symbols) - exported)}"
+        )
+
+
 def test_readme_public_import_list_matches_all() -> None:
     init_tree = ast.parse(Path("harnessbridge/__init__.py").read_text(encoding="utf-8"))
     exported: list[str] | None = None

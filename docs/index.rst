@@ -1,9 +1,8 @@
 harnessbridge documentation
 ===========================
-
-Run, resume, observe, compare, and clean up coding harness sessions through one typed Python API.
-
-``harnessbridge`` provides a unified interface for interacting with coding agent harnesses such as OpenCode, GitHub Copilot CLI, Codex, and Pi. It normalizes their different CLIs, output formats, and session models into a single typed surface for both programmatic use and shell scripting.
+The provider-neutral ``harnessbridge`` core provides a typed Python runtime and
+extension contract. It does not include coding-harness providers or the
+``hbridge`` terminal application.
 
 
 .. toctree::
@@ -25,6 +24,7 @@ Run, resume, observe, compare, and clean up coding harness sessions through one 
    :maxdepth: 2
    :caption: API reference
 
+   api/index
    api/client
    api/runner
    api/functions
@@ -34,11 +34,10 @@ Run, resume, observe, compare, and clean up coding harness sessions through one 
 
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: CLI reference
 
    cli/index
-
 
 .. toctree::
    :maxdepth: 2

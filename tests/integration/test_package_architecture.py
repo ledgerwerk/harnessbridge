@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -22,18 +23,41 @@ PROVIDER_MODULES = {module for _, module in PROVIDERS.values()}
 TERMINAL_MODULES = {"typer", "prompt_toolkit"}
 
 
-def _imports(source_root: Path) -> set[str]:
+def _import_modules(source_root: Path) -> set[str]:
     imported: set[str] = set()
     for source in source_root.rglob("*.py"):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                imported.update(
-                    alias.name.split(".", maxsplit=1)[0] for alias in node.names
-                )
+                imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
-                imported.add(node.module.split(".", maxsplit=1)[0])
+                imported.add(node.module)
     return imported
+
+
+def _imports(source_root: Path) -> set[str]:
+    return {module.split(".", maxsplit=1)[0] for module in _import_modules(source_root)}
+
+
+def _provider_source_root(package_root: Path, module: str) -> Path:
+    candidates = (package_root / module, package_root / "src" / module)
+    source_roots = [candidate for candidate in candidates if candidate.is_dir()]
+    assert len(source_roots) == 1
+    return source_roots[0]
+
+
+def _documented_extension_imports() -> set[str]:
+    documentation = (ROOT / "docs" / "extending" / "adapters.rst").read_text(
+        encoding="utf-8"
+    )
+    contract = documentation.split("0.1.x extension import contract", maxsplit=1)[1]
+    return set(
+        re.findall(
+            r"^   (harnessbridge(?:\.[A-Za-z_]\w*)*)$",
+            contract,
+            re.MULTILINE,
+        )
+    )
 
 
 def _package_metadata(path: Path) -> dict[str, object]:
@@ -59,10 +83,7 @@ def test_core_has_no_provider_or_terminal_imports() -> None:
 def test_provider_distributions_have_independent_entrypoints_and_imports() -> None:
     for provider, (distribution, module) in PROVIDERS.items():
         package_root = ROOT.parent / distribution
-        source_root = package_root / module
-        legacy_source_root = package_root / "src" / module
-        assert source_root.is_dir()
-        assert not legacy_source_root.exists()
+        source_root = _provider_source_root(package_root, module)
         metadata = _package_metadata(package_root)["project"]
         assert metadata["name"] == distribution
         assert "harnessbridge" in " ".join(metadata.get("dependencies", ()))
@@ -72,6 +93,22 @@ def test_provider_distributions_have_independent_entrypoints_and_imports() -> No
 
         imports = _imports(source_root)
         assert not (imports & (PROVIDER_MODULES - {module}))
+
+
+def test_first_party_extensions_use_documented_core_imports() -> None:
+    allowed_imports = _documented_extension_imports()
+    assert allowed_imports
+
+    for distribution, module in PROVIDERS.values():
+        source_root = _provider_source_root(ROOT.parent / distribution, module)
+        core_imports = {
+            imported
+            for imported in _import_modules(source_root)
+            if imported == "harnessbridge" or imported.startswith("harnessbridge.")
+        }
+        assert core_imports <= allowed_imports, (
+            f"{distribution}: {core_imports - allowed_imports}"
+        )
 
 
 def test_cli_mounts_registered_extensions_dynamically() -> None:

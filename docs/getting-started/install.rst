@@ -1,27 +1,32 @@
 Installation
 ============
 
-Install from PyPI:
+Install the provider-neutral core from PyPI:
 
-.. code-block:: bash
+.. code-block:: console
 
-   pip install harnessbridge
+   python -m pip install harnessbridge
 
-For development, install with dev extras:
+The core package supports Python 3.10 and newer. It provides the Python runtime,
+configuration, plugin contracts, and provider discovery. It does not install a
+provider implementation or the ``hbridge`` terminal application.
 
-.. code-block:: bash
-
-   pip install -e ".[dev]"
-
-Optional: install the ``rich`` extra for enhanced terminal output:
-
-.. code-block:: bash
-
-   pip install harnessbridge[rich]
-
-
-Requirements
-------------
+Core requirements
+-----------------
 
 - Python 3.10 or newer
-- At least one supported coding harness installed and on ``PATH``: OpenCode, GitHub Copilot CLI, Codex, or Pi.
+- ``harnessbridge``
+
+Requirements for executing a real coding harness
+-------------------------------------------------
+
+A real run also requires all of the following:
+
+- a compatible HarnessBridge provider extension;
+- that provider's external executable or runtime;
+- any provider-specific credentials and configuration.
+
+The CLI host is a separate distribution, ``harnessbridge-cli``. Installing only
+``harnessbridge`` does not provide ``hbridge`` or any provider. Provider
+and CLI packages are planned as independent releases and are documented by
+their owning repositories.

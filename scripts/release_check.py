@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import configparser
 import json
 import shutil
@@ -7,7 +8,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from email.parser import Parser
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -15,15 +16,29 @@ from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT.parent
-DISTRIBUTIONS = (
-    ("harnessbridge", ROOT),
-    ("harnessbridge-cli", WORKSPACE / "harnessbridge-cli"),
-    ("harnessbridge-pi", WORKSPACE / "harnessbridge-pi"),
-    ("harnessbridge-codex", WORKSPACE / "harnessbridge-codex"),
-    ("harnessbridge-opencode", WORKSPACE / "harnessbridge-opencode"),
-    ("harnessbridge-copilot", WORKSPACE / "harnessbridge-copilot"),
-    ("harnessbridge-custom", WORKSPACE / "harnessbridge-custom"),
+CORE_DISTRIBUTIONS = (("harnessbridge", ROOT),)
+WORKSPACE_PACKAGE_NAMES = (
+    "harnessbridge-cli",
+    "harnessbridge-pi",
+    "harnessbridge-codex",
+    "harnessbridge-opencode",
+    "harnessbridge-copilot",
+    "harnessbridge-custom",
 )
+CORE_RELEASE_VERSION = "0.1.0"
+CORE_RELEASE_TAG = "v0.1.0"
+
+
+def _distributions_for_scope(scope: str) -> tuple[tuple[str, Path], ...]:
+    if scope == "core":
+        return CORE_DISTRIBUTIONS
+    if scope == "workspace":
+        return CORE_DISTRIBUTIONS + tuple(
+            (package, WORKSPACE / package) for package in WORKSPACE_PACKAGE_NAMES
+        )
+    raise ValueError(f"unknown release scope {scope!r}; expected 'core' or 'workspace'")
+
+
 EXPECTED_WHEEL_MODULES = {
     "harnessbridge-cli": "harnessbridge_cli/main.py",
     "harnessbridge-pi": "harnessbridge_pi/plugin.py",
@@ -125,8 +140,10 @@ def _fail_gate(package: str, gate: str, detail: str) -> NoReturn:
     raise ReleaseGateFailure(f"[FAIL] {package} / {gate}: {detail}")
 
 
-def _test_distributions() -> None:
-    for package, directory in DISTRIBUTIONS:
+def _test_distributions(
+    distributions: tuple[tuple[str, Path], ...], *, scope: str
+) -> None:
+    for package, directory in distributions:
         if package == "harnessbridge":
             run_gate(
                 package,
@@ -134,12 +151,13 @@ def _test_distributions() -> None:
                 [sys.executable, "-m", "pytest", "-q", "-m", "core"],
                 cwd=directory,
             )
-            run_gate(
-                package,
-                "workspace integration tests",
-                [sys.executable, "-m", "pytest", "-q", "-m", "integration"],
-                cwd=directory,
-            )
+            if scope == "workspace":
+                run_gate(
+                    package,
+                    "workspace integration tests",
+                    [sys.executable, "-m", "pytest", "-q", "-m", "integration"],
+                    cwd=directory,
+                )
         else:
             run_gate(
                 package,
@@ -149,8 +167,10 @@ def _test_distributions() -> None:
             )
 
 
-def _quality_gates(build_root: Path) -> None:
-    for package, directory in DISTRIBUTIONS:
+def _quality_gates(
+    build_root: Path, distributions: tuple[tuple[str, Path], ...]
+) -> None:
+    for package, directory in distributions:
         run_gate(
             package,
             "Ruff lint",
@@ -212,7 +232,9 @@ def _git_value(package: str, directory: Path, gate: str, *arguments: str) -> str
     return (result.stdout or "").strip()
 
 
-def _verify_git_worktree(package: str, directory: Path) -> None:
+def _verify_git_worktree(
+    package: str, directory: Path, *, expected_tag: str | None = None
+) -> None:
     inside_worktree = _git_value(
         package, directory, "Git worktree", "rev-parse", "--is-inside-work-tree"
     )
@@ -231,6 +253,23 @@ def _verify_git_worktree(package: str, directory: Path) -> None:
     if not head:
         _fail_gate(package, "Git history", "HEAD commit is unavailable")
     tags = _git_value(package, directory, "Git tags", "tag", "--list")
+    if expected_tag is not None:
+        current_tag = _git_value(
+            package,
+            directory,
+            "release tag",
+            "describe",
+            "--exact-match",
+            "--tags",
+            "HEAD",
+        )
+        if current_tag != expected_tag:
+            _fail_gate(
+                package,
+                "release tag",
+                f"expected HEAD at {expected_tag!r}, "
+                f"got {current_tag or 'no exact tag'}",
+            )
     if not tags:
         _fail_gate(package, "Git tags", "no Git tags are available for SCM versioning")
     status = _git_value(
@@ -246,16 +285,24 @@ def _verify_git_worktree(package: str, directory: Path) -> None:
     print(f"[PASS] {package} / full Git history and clean worktree", flush=True)
 
 
-def _verify_worktrees() -> None:
-    for package, directory in DISTRIBUTIONS:
+def _verify_worktrees(
+    distributions: tuple[tuple[str, Path], ...], *, expected_tag: str | None = None
+) -> None:
+    for package, directory in distributions:
         if not directory.is_dir():
             _fail_gate(package, "workspace discovery", f"missing directory {directory}")
-        _verify_git_worktree(package, directory)
+        _verify_git_worktree(
+            package,
+            directory,
+            expected_tag=expected_tag if package == "harnessbridge" else None,
+        )
 
 
-def _build_artifacts(output_root: Path) -> dict[str, list[Path]]:
+def _build_artifacts(
+    output_root: Path, distributions: tuple[tuple[str, Path], ...]
+) -> dict[str, list[Path]]:
     artifacts: dict[str, list[Path]] = {}
-    for package, directory in DISTRIBUTIONS:
+    for package, directory in distributions:
         package_output = output_root / package
         package_output.mkdir(parents=True)
         run_gate(
@@ -366,8 +413,49 @@ def _verify_wheel_metadata(package: str, wheel_path: Path) -> tuple[set[str], st
     return members, version
 
 
+def _verify_release_versions(versions: Mapping[str, str], *, scope: str) -> None:
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import Version
+
+    core_version_text = versions.get("harnessbridge")
+    if core_version_text is None:
+        _fail_gate(scope, "artifact versions", "harnessbridge wheel is missing")
+    core_version = Version(core_version_text)
+    if scope == "core":
+        if core_version != Version(CORE_RELEASE_VERSION):
+            _fail_gate(
+                "harnessbridge",
+                "release version",
+                f"expected {CORE_RELEASE_VERSION}, got {core_version}",
+            )
+        print("[PASS] core / release version 0.1.0", flush=True)
+        return
+
+    for package, dependency_ranges in EXPECTED_DEPENDENCIES.items():
+        if package not in versions:
+            continue
+        for dependency, expected_range in dependency_ranges.items():
+            dependency_version = versions.get(dependency)
+            if dependency_version is None:
+                _fail_gate(
+                    package,
+                    "workspace compatibility",
+                    f"required distribution {dependency!r} is missing",
+                )
+            if not SpecifierSet(expected_range).contains(
+                Version(dependency_version), prereleases=True
+            ):
+                _fail_gate(
+                    package,
+                    "workspace compatibility",
+                    f"{dependency} {dependency_version} is outside declared range "
+                    f"{expected_range}",
+                )
+    print("[PASS] workspace / declared compatibility ranges", flush=True)
+
+
 def _verify_artifacts(
-    artifacts: dict[str, list[Path]],
+    artifacts: dict[str, list[Path]], *, scope: str
 ) -> dict[str, Path]:
     from verify_install_matrix import verify_core_wheel_contents
 
@@ -502,13 +590,7 @@ def _verify_artifacts(
             cwd=ROOT,
         )
 
-    if len(set(versions.values())) != 1:
-        _fail_gate(
-            "workspace",
-            "version parity",
-            f"distribution versions differ: {versions}",
-        )
-    print("[PASS] workspace / wheel metadata version parity", flush=True)
+    _verify_release_versions(versions, scope=scope)
     return wheels
 
 
@@ -523,25 +605,28 @@ def _install_all_wheels(
     wheels: dict[str, Path],
     python_version: str,
     base_python: Path,
+    distributions: tuple[tuple[str, Path], ...],
+    *,
+    scope: str,
 ) -> Path:
-    env_dir = temp_root / f"all-distributions-py{python_version}"
+    env_dir = temp_root / f"{scope}-py{python_version}"
     expected_version = tuple(map(int, python_version.split(".")))
     version_check = f"import sys; assert sys.version_info[:2] == {expected_version!r}"
     run_gate(
-        "workspace",
+        scope,
         f"Python {python_version} interpreter",
         [str(base_python), "-c", version_check],
         cwd=ROOT,
     )
     run_gate(
-        "workspace",
+        scope,
         f"Python {python_version} clean wheel environment",
         [str(base_python), "-m", "venv", str(env_dir)],
         cwd=ROOT,
     )
     python = _venv_python(env_dir)
     run_gate(
-        "workspace",
+        scope,
         f"install built wheels on Python {python_version}",
         [
             str(python),
@@ -549,7 +634,7 @@ def _install_all_wheels(
             "pip",
             "install",
             "--quiet",
-            *[str(wheels[package]) for package, _ in DISTRIBUTIONS],
+            *[str(wheels[package]) for package, _ in distributions],
         ],
         cwd=ROOT,
     )
@@ -557,17 +642,16 @@ def _install_all_wheels(
         "from importlib.metadata import version; "
         "import harnessbridge; "
         "from harnessbridge._version import __version__ as generated_version; "
-        f"names = {tuple(package for package, _ in DISTRIBUTIONS)!r}; "
+        f"names = {tuple(package for package, _ in distributions)!r}; "
         "versions = {name: version(name) for name in names}; "
-        "assert len(set(versions.values())) == 1, versions; "
         "assert harnessbridge.__version__ == versions['harnessbridge'], "
         "(harnessbridge.__version__, versions); "
         "assert generated_version == harnessbridge.__version__, "
         "(generated_version, harnessbridge.__version__)"
     )
     run_gate(
-        "workspace",
-        f"Python {python_version} runtime and metadata version parity",
+        scope,
+        f"Python {python_version} runtime and metadata version match",
         [str(python), "-c", runtime_check],
         cwd=ROOT,
     )
@@ -625,24 +709,33 @@ def _provider_dry_runs(temp_root: Path, env_dir: Path, python_version: str) -> N
             )
 
 
-def run_release_check() -> None:
-    _verify_worktrees()
-    with TemporaryDirectory(prefix="harnessbridge-release-check-") as temporary:
+def run_release_check(scope: str) -> None:
+    distributions = _distributions_for_scope(scope)
+    expected_tag = CORE_RELEASE_TAG if scope == "core" else None
+    _verify_worktrees(distributions, expected_tag=expected_tag)
+    with TemporaryDirectory(
+        prefix=f"harnessbridge-{scope}-release-check-"
+    ) as temporary:
         temp_root = Path(temporary)
         build_root = temp_root / "build"
         build_root.mkdir()
-        _test_distributions()
-        _quality_gates(build_root)
-        artifacts = _build_artifacts(temp_root / "artifacts")
-        _verify_worktrees()
-        wheels = _verify_artifacts(artifacts)
+        _test_distributions(distributions, scope=scope)
+        _quality_gates(build_root, distributions)
+        artifacts = _build_artifacts(temp_root / "artifacts", distributions)
+        _verify_worktrees(distributions, expected_tag=expected_tag)
+        wheels = _verify_artifacts(artifacts, scope=scope)
         run_gate(
-            "workspace",
+            scope,
             "built-wheel install matrix",
-            [sys.executable, str(ROOT / "scripts" / "verify_install_matrix.py")],
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "verify_install_matrix.py"),
+                "--scope",
+                scope,
+            ],
             cwd=ROOT,
         )
-        _verify_worktrees()
+        _verify_worktrees(distributions, expected_tag=expected_tag)
         missing_python_versions: list[str] = []
         for python_version in PYTHON_RELEASE_MATRIX:
             python_name = f"python{python_version}"
@@ -653,26 +746,40 @@ def run_release_check() -> None:
             if base_python is None:
                 missing_python_versions.append(python_name)
                 print(
-                    f"[PENDING] workspace / Python {python_version}: "
+                    f"[PENDING] {scope} / Python {python_version}: "
                     f"interpreter {python_name!r} was not found",
                     flush=True,
                 )
                 continue
             env_dir = _install_all_wheels(
-                temp_root, wheels, python_version, Path(base_python)
+                temp_root,
+                wheels,
+                python_version,
+                Path(base_python),
+                distributions,
+                scope=scope,
             )
-            _provider_dry_runs(temp_root, env_dir, python_version)
+            if scope == "workspace":
+                _provider_dry_runs(temp_root, env_dir, python_version)
         if missing_python_versions:
             _fail_gate(
-                "workspace",
+                scope,
                 "supported Python wheel installation matrix",
                 f"missing interpreters: {', '.join(missing_python_versions)}",
             )
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run HarnessBridge release checks.")
+    parser.add_argument(
+        "--scope",
+        choices=("core", "workspace"),
+        required=True,
+        help="release lane to certify",
+    )
+    arguments = parser.parse_args(argv)
     try:
-        run_release_check()
+        run_release_check(arguments.scope)
     except ReleaseGateFailure as error:
         print(str(error), file=sys.stderr, flush=True)
         return 1

@@ -80,7 +80,6 @@ def test_build_artifacts_uses_each_real_repository_directory(
 ) -> None:
     source = tmp_path / "harnessbridge"
     source.mkdir()
-    monkeypatch.setattr(release_check, "DISTRIBUTIONS", (("harnessbridge", source),))
 
     def fake_run_gate(package, gate, command, *, cwd, capture_output=False):
         assert cwd == source
@@ -92,7 +91,9 @@ def test_build_artifacts_uses_each_real_repository_directory(
 
     monkeypatch.setattr(release_check, "run_gate", fake_run_gate)
 
-    artifacts = release_check._build_artifacts(tmp_path / "artifacts")
+    artifacts = release_check._build_artifacts(
+        tmp_path / "artifacts", (("harnessbridge", source),)
+    )
 
     assert len(artifacts["harnessbridge"]) == 2
 
@@ -112,7 +113,8 @@ def _write_core_wheel(
         )
         wheel.writestr(
             "harnessbridge-1.2.3.dist-info/METADATA",
-            f"Name: harnessbridge\nVersion: {metadata_version}\n",
+            f"Name: harnessbridge\nVersion: {metadata_version}\n"
+            "Requires-Python: >=3.10\n",
         )
 
 
@@ -129,3 +131,144 @@ def test_core_wheel_rejects_generated_version_metadata_mismatch(tmp_path: Path) 
 
     with pytest.raises(AssertionError, match="1.2.3.*1.2.4"):
         verify_core_wheel_contents(wheel)
+
+
+def test_core_scope_does_not_resolve_sibling_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class UnavailableWorkspace:
+        def __truediv__(self, value: str) -> Path:
+            raise AssertionError(f"core scope accessed workspace path {value}")
+
+    monkeypatch.setattr(release_check, "WORKSPACE", UnavailableWorkspace())
+
+    assert release_check._distributions_for_scope("core") == (
+        ("harnessbridge", release_check.ROOT),
+    )
+
+
+def test_workspace_scope_resolves_all_distribution_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release_check, "WORKSPACE", tmp_path)
+
+    distributions = release_check._distributions_for_scope("workspace")
+
+    assert tuple(package for package, _ in distributions) == (
+        "harnessbridge",
+        *release_check.WORKSPACE_PACKAGE_NAMES,
+    )
+    assert distributions[1][1] == tmp_path / "harnessbridge-cli"
+
+
+def test_unknown_release_scope_fails_clearly() -> None:
+    with pytest.raises(ValueError, match="expected 'core' or 'workspace'"):
+        release_check._distributions_for_scope("provider")
+
+
+def test_core_release_scope_requires_the_target_release_version() -> None:
+    release_check._verify_release_versions({"harnessbridge": "0.1.0"}, scope="core")
+
+    with pytest.raises(ReleaseGateFailure, match="expected 0.1.0, got 0.1.1"):
+        release_check._verify_release_versions({"harnessbridge": "0.1.1"}, scope="core")
+
+
+def test_workspace_scope_accepts_independent_compatible_versions() -> None:
+    release_check._verify_release_versions(
+        {
+            "harnessbridge": "0.1.1",
+            "harnessbridge-cli": "0.1.5",
+            "harnessbridge-pi": "1.2.0",
+        },
+        scope="workspace",
+    )
+
+
+def test_workspace_scope_rejects_incompatible_core_version() -> None:
+    with pytest.raises(ReleaseGateFailure, match="outside declared range"):
+        release_check._verify_release_versions(
+            {
+                "harnessbridge": "0.2.0",
+                "harnessbridge-cli": "0.1.5",
+                "harnessbridge-pi": "1.2.0",
+            },
+            scope="workspace",
+        )
+
+
+def test_core_release_orchestration_uses_only_core_distribution(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    core_only = (("harnessbridge", release_check.ROOT),)
+    observed: list[tuple[str, object]] = []
+
+    class UnavailableWorkspace:
+        def __truediv__(self, value: str) -> Path:
+            raise AssertionError(f"core release scope accessed {value}")
+
+    monkeypatch.setattr(release_check, "WORKSPACE", UnavailableWorkspace())
+    monkeypatch.setattr(
+        release_check,
+        "_verify_worktrees",
+        lambda distributions, *, expected_tag=None: observed.append(
+            ("worktrees", (distributions, expected_tag))
+        ),
+    )
+    monkeypatch.setattr(
+        release_check,
+        "_test_distributions",
+        lambda distributions, *, scope: observed.append(
+            ("tests", (distributions, scope))
+        ),
+    )
+    monkeypatch.setattr(
+        release_check,
+        "_quality_gates",
+        lambda build_root, distributions: observed.append(("quality", distributions)),
+    )
+    monkeypatch.setattr(
+        release_check,
+        "_build_artifacts",
+        lambda output_root, distributions: {"harnessbridge": []},
+    )
+    monkeypatch.setattr(
+        release_check,
+        "_verify_artifacts",
+        lambda artifacts, *, scope: {"harnessbridge": tmp_path / "core.whl"},
+    )
+    monkeypatch.setattr(
+        release_check,
+        "run_gate",
+        lambda package, gate, command, **kwargs: observed.append(
+            ("matrix", (package, command))
+        ),
+    )
+    monkeypatch.setattr(release_check.shutil, "which", lambda name: "/python")
+    monkeypatch.setattr(
+        release_check,
+        "_install_all_wheels",
+        lambda *args, **kwargs: tmp_path / "venv",
+    )
+    monkeypatch.setattr(
+        release_check,
+        "_provider_dry_runs",
+        lambda *args: pytest.fail("core scope must not run provider dry-runs"),
+    )
+
+    release_check.run_release_check("core")
+
+    assert ("tests", (core_only, "core")) in observed
+    assert ("quality", core_only) in observed
+    assert all(
+        value[0] == core_only for label, value in observed if label == "worktrees"
+    )
+    assert all(
+        value[1] == release_check.CORE_RELEASE_TAG
+        for label, value in observed
+        if label == "worktrees"
+    )
+    assert all(
+        value[1][-2:] == ["--scope", "core"]
+        for label, value in observed
+        if label == "matrix"
+    )
